@@ -36,6 +36,22 @@ view_static() {
     pause "$(t K_press_enter)"
 }
 
+# view_static_ask <collect fn> <draw fn> — the same, for a screen that offers
+# options: the answer is left in REPLY.
+view_static_ask() {
+    if (( UI_COLOR == 1 )); then
+        act_open ""
+        printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
+    fi
+    "$1"
+    act_open ""
+    "$2"
+    printf '\n'
+    mon_hint "$(t K_mon_opt)"
+    printf '\n'
+    ui_prompt
+}
+
 # ---------------------------------------------------------------- status rows
 # sec_rows [full] — the short set is reused by the quick check.
 sec_rows() {
@@ -119,3 +135,84 @@ sec_draw() {
 }
 
 screen_secstat() { view_static sec_read sec_draw; }
+
+# ---------------------------------------------------------------- MDM
+# Read-only. macopt never removes the hosts lines, renews enrollment or helps
+# get around MDM: a Mac assigned in Apple Business Manager belongs to that
+# organisation until it releases it.
+yes_no() { [[ "$1" == yes ]] && t K_yes || { [[ "$1" == no ]] && t K_no || t K_st_unknown; }; }
+
+mdm_draw() {
+    local f v
+    ADV=()
+    if [[ "$MDM_ENROLLED" == yes ]]; then
+        v="$(t K_yes)"
+        (( MDM_APPROVED == 1 )) && v+=" ($(t K_mdm_approved))"
+        mon_row "$(t K_mdm_enrolled)" "$(st "$C_RED" "$v")"
+        adv "$C_RED" "$(t K_fix_mdm_on)"
+    else
+        mon_row "$(t K_mdm_enrolled)" "$(yes_no "$MDM_ENROLLED")"
+    fi
+    if [[ "$MDM_DEP" == yes ]]; then
+        mon_row "$(t K_mdm_dep)" "$(st "$C_RED" "$(t K_yes)")"
+        [[ "$MDM_ENROLLED" == yes ]] || adv "$C_RED" "$(t K_fix_mdm_dep)"
+    else
+        mon_row "$(t K_mdm_dep)" "$(yes_no "$MDM_DEP")"
+    fi
+    mon_row "$(t K_mdm_uprof)" "$MDM_USER_PROFILES"
+
+    if (( MDM_HOSTS > 0 )); then
+        mon_row "/etc/hosts" "$(st "$C_YELLOW" "$(printf "$(t K_mdm_hosts_n)" "$MDM_HOSTS")")"
+        adv "$C_YELLOW" "$(t K_fix_mdm_hosts)"
+    else
+        mon_row "/etc/hosts" "$(t K_mdm_hosts_none)"
+    fi
+
+    if (( ${#MDM_TRACE[@]} > 0 )); then
+        section "$(t K_mdm_traces)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        for f in "${MDM_TRACE[@]}"; do
+            printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" "$f"
+        done
+        printf '\n'
+        note "$(t K_mdm_traces_note)"
+    fi
+    if mdm_has_trace .cloudConfigHasActivationRecord || mdm_has_trace .cloudConfigRecordFound; then
+        [[ "$MDM_DEP" == yes ]] || adv "$C_YELLOW" "$(t K_fix_mdm_record)"
+    fi
+
+    printf '\n'
+    note "$(t K_mdm_note)"
+    adv_draw
+    printf '\n'
+    ui_item 1 "$(t K_mdm_sys)"
+}
+
+# System-wide profiles need root; `profiles list` only reads them locally.
+mdm_profiles() {
+    local rc id n=0
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_mdm_sys_run)" sudo -n profiles list
+    rc=$?
+    if (( rc == 0 )); then
+        printf '\n'
+        while read -r id; do
+            printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$id")"
+            n=$(( n + 1 ))
+        done < <(sed -n 's/.*profileIdentifier: *//p' "$TASK_LOG" | sort -u)
+        (( n == 0 )) && ok "$(t K_mdm_sys_none)"
+    fi
+    act_result "$rc" K_act_run "$(printf "$(t K_mdm_sys_n)" "$n")"
+}
+
+screen_mdm() {
+    while :; do
+        view_static_ask mdm_read mdm_draw
+        case "$REPLY" in
+            1) mdm_profiles ;;
+            q|Q|__quit__) ui_quit ;;
+            *) return 0 ;;
+        esac
+    done
+}
