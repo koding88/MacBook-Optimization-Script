@@ -5,7 +5,7 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > **Status: in development.** Real commands are being added group by group.
 > Items that are not built yet, or that do not fit your Mac, stay in the menu
 > greyed out with the reason next to them. What runs today: the whole
-> *Monitoring* group (live, read-only); in *Overview*, the quick check, Time
+> *Monitoring* group (live, read-only, with SMC temperature sensors and fans); in *Overview*, the quick check, Time
 > Machine, Intel-only apps and the diagnostic report; *Security status* and
 > the read-only *MDM check* and *Login and background items*; in *Power &
 > battery*, battery and charging, why the Mac stays awake, and the SMC/NVRAM
