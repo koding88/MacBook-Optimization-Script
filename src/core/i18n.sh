@@ -1,0 +1,82 @@
+# shellcheck shell=bash
+# i18n.sh — language detection, picker, persistence.
+
+i18n_load() {
+    local code="$1"
+    local file
+
+    case "$code" in
+        en|vi|zh) ;;
+        *) return 1 ;;
+    esac
+
+    file="$MACOPT_ROOT/src/i18n/${code}.sh"
+    [[ -f "$file" ]] || return 1
+
+    # shellcheck source=/dev/null
+    . "$file"
+    MACOPT_LANG="$code"
+    export MACOPT_LANG
+    return 0
+}
+
+i18n_detect() {
+    local l="${LC_ALL:-${LANG:-}}"
+    case "$l" in
+        vi*) printf 'vi' ;;
+        zh*) printf 'zh' ;;
+        *)   printf 'en' ;;
+    esac
+}
+
+i18n_save() {
+    config_write_lang "$1"
+}
+
+# Sets PICK_RESULT instead of printing, so the UI stays on the terminal.
+i18n_pick() {
+    local choice
+
+    while :; do
+        screen_clear
+        ui_header
+        section "Language ${G_SEP} Ngôn ngữ ${G_SEP} 语言"
+        printf '\n'
+        ui_item 1 "English"    "en"
+        ui_item 2 "Tiếng Việt" "vi"
+        ui_item 3 "中文"       "zh"
+        printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
+
+        read -r choice || { PICK_RESULT="en"; return 0; }
+        case "$choice" in
+            1|"") PICK_RESULT="en"; return 0 ;;
+            2)    PICK_RESULT="vi"; return 0 ;;
+            3)    PICK_RESULT="zh"; return 0 ;;
+        esac
+    done
+}
+
+i18n_change() {
+    local saved=1
+    i18n_pick
+    i18n_save "$PICK_RESULT" || saved=0
+    i18n_load "$PICK_RESULT"
+
+    screen_clear
+    ui_header
+    printf '\n'
+    if (( saved == 1 )); then
+        ok "$(t K_lang_saved)"
+        note "$(t K_lang_hint)"
+    else
+        note "$(printf "$(t K_state_warn)" "$(tilde "$MACOPT_CONFIG")")"
+    fi
+    sleep 1
+}
+
+# t <key> — falls back to the key itself when a translation is missing.
+t() {
+    local key="$1"
+    local value="${!1:-}"
+    printf '%s' "${value:-$key}"
+}

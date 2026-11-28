@@ -1,0 +1,110 @@
+# Repository structure
+
+```
+MacBook-Optimization-Script/
+├── bin/
+│   └── macopt                  entry point, argument parsing, main loop
+├── src/
+│   ├── core/
+│   │   ├── theme.sh            palette, group hues, glyphs, width, disp_width, trunc_text
+│   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
+│   │   ├── system.sh           read-only machine facts and live stats for the header
+│   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
+│   │   ├── state.sh            atomic file writes, language config, history, saved values
+│   │   ├── i18n.sh             detection, picker, persistence, t()
+│   │   ├── ui.sh               header, prompt, quit
+│   │   └── action.sh           sudo once per session, task_run, result card
+│   ├── i18n/
+│   │   ├── en.sh
+│   │   ├── vi.sh
+│   │   └── zh.sh
+│   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
+│   └── screens/
+│       ├── about.sh
+│       ├── history.sh
+│       ├── network.sh          Flush DNS cache
+│       └── cleanup.sh          .DS_Store on network drives (with undo)
+├── tools/
+│   └── check-i18n.sh           key parity + missing-key check
+├── docs/
+│   └── repository-structure.md
+├── reports/                    research report behind the feature list
+├── research_notes/             per-topic notes with sources
+├── assets/
+├── legacy/                     pre-redesign shell script, untouched
+└── README.md
+```
+
+## Rules
+
+1. `bin/macopt` only wires things together. No UI strings, no command logic.
+2. `src/core/*` is generic. It must never know about a specific action.
+3. `src/menu.sh` is data: one row per item. Rendering and dispatch are generic.
+4. All user-visible text lives in `src/i18n/*.sh` behind `K_` keys.
+5. `t <key>` resolves a key. A missing key prints the key itself, and
+   `tools/check-i18n.sh` fails.
+6. `legacy/` is reference only. Nothing sources it.
+7. macopt runs as the user. Only the commands that need root go through
+   `sudo -n`, after `auth_sudo` has asked once for the session. Starting
+   macopt itself with sudo is refused.
+8. Every command that changes something runs through `task_run`, so its real
+   exit status is shown and recorded. Nothing reports success it did not see.
+9. macopt's own files (`state.sh`) are plain text, mode 600, written with
+   `file_write` (temp file + `mv`), read line by line, never sourced. A saved
+   value is checked against an allowlist before it is used.
+
+## Item row format
+
+```
+<group>|<label key>|<requirement tokens>|<desc key>|<function>
+```
+
+- `group` is 1–9, an index into `MENU_GROUPS` plus one. Rows stay sorted by
+  group; an item's number is its place inside the group.
+- `requirement tokens` decide whether the item can run on this Mac. They are
+  checked in order and documented at `item_req` in `src/core/platform.sh`:
+  `as`, `intel`, `batt`, `min:1500`, `upto:14`, `cmd:<name>`, `autoboot`,
+  `sms`, `todo`. An item that fails stays in the list, greyed out, with the
+  reason instead of its description; typing its number only shows the reason.
+- `desc key` is the short description shown next to an available item.
+- `function` is called when the item is chosen. `CUR_G` and `CUR_ITEM` are
+  set first, so `act_open` can draw the breadcrumb.
+
+The group screen uses letter keys from `APP_KEYS` (About, History, Language,
+Quit). Inside a group, `0` goes back and `Q` quits.
+
+## Rendering
+
+- `menu_prepare` builds every line once per language and width; a redraw only
+  prints cached strings.
+- Widths use `disp_width` (CJK and emoji = 2 cells) and `vis_width` (the same,
+  ignoring colour codes). `trunc_text` cuts text to a width with `…`;
+  `wrap_text` wraps by words and cuts words that are too long by character.
+- The width comes from `stty size` on `/dev/tty` (`COLUMNS` overrides), clamped
+  to 50–78.
+
+## Writing an action screen
+
+```bash
+screen_example() {
+    local rc
+    act_open "$(t K_example_body)"                 # breadcrumb + explanation
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }   # only if root is needed
+    task_run "$(t K_example_step)" sudo -n some-command --flag
+    rc=$?
+    act_result "$rc" K_act_run "$(t K_example_ok)" # card + history + pause
+}
+```
+
+To make a change undoable, save the old value with `saved_set` before
+writing, and on undo read it with `saved_get`, check it against the values the
+setting allows, write it back, read it again to confirm, then `saved_del`.
+`src/screens/cleanup.sh` is the reference.
+
+## Adding an item
+
+1. Add `K_it_<name>` (and `K_it_<name>_d` once it is built) to all three
+   language files.
+2. Add one row to `ITEMS` in `src/menu.sh`, in its group, with `todo` until
+   the screen exists.
+3. Run `bash tools/check-i18n.sh`.

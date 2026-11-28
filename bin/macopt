@@ -1,0 +1,119 @@
+#!/bin/bash
+# =============================================================================
+#  macopt — MacBook Optimizer
+#  Runs as your user and asks for admin rights only for the actions that need
+#  them. Greyed-out menu items are not built yet or do not fit this Mac.
+#
+#  usage: macopt [--lang en|vi|zh] [--no-clear] [--version]
+# =============================================================================
+
+set -u
+
+MACOPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MACOPT_VERSION="0.3.0"
+MACOPT_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/macopt"
+MACOPT_CONFIG="$MACOPT_CONFIG_DIR/config"
+MACOPT_PID=$$
+export MACOPT_ROOT MACOPT_VERSION MACOPT_CONFIG_DIR MACOPT_CONFIG
+
+for f in core/theme core/log core/system core/platform core/state core/i18n \
+         core/ui core/action menu screens/about screens/history \
+         screens/network screens/cleanup; do
+    # shellcheck source=/dev/null
+    . "$MACOPT_ROOT/src/$f.sh"
+done
+
+usage() {
+    cat <<'EOF'
+macopt — MacBook Optimizer
+
+usage:
+  macopt                 start with the saved language, or pick one
+  macopt --lang en|vi|zh start in a specific language
+  macopt --no-clear      do not clear the screen (good for logs)
+  macopt --version       print version
+EOF
+}
+
+# ---------------------------------------------------------------- arguments
+CLI_LANG=""
+while (( $# )); do
+    case "$1" in
+        --lang)
+            CLI_LANG="${2:-}"
+            shift 2 2>/dev/null || shift
+            ;;
+        --lang=*)
+            CLI_LANG="${1#*=}"
+            shift
+            ;;
+        --no-clear)
+            MACOPT_NO_CLEAR=1
+            shift
+            ;;
+        --version|-v)
+            printf 'macopt %s\n' "$MACOPT_VERSION"
+            exit 0
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'macopt: unknown option: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+# Running the whole tool as root would leave root-owned files in your home
+# folder; macopt calls sudo itself for the few commands that need it.
+if (( EUID == 0 )); then
+    printf 'macopt: run it as your normal user, without sudo.\n' >&2
+    exit 1
+fi
+
+theme_init
+plat_init
+TASK_LOG="$(mktemp -t macopt)" || exit 1
+TASK_ERR="$TASK_LOG.err"
+# The spinner hides the cursor; always give it back, even on Ctrl-C.
+trap 'ui_restore_tty; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"' EXIT
+trap 'exit 130' INT
+MACOPT_NO_CLEAR="${MACOPT_NO_CLEAR:-0}"
+
+# ------------------------------------------------------------------- language
+CODE="$CLI_LANG"
+[[ -n "$CODE" ]] || CODE="$(config_read_lang)"
+
+if [[ -z "$CODE" ]]; then
+    # The picker draws the header, which needs some strings already.
+    i18n_load "$(i18n_detect)" || i18n_load en
+    i18n_pick
+    CODE="${PICK_RESULT:-en}"
+    i18n_save "$CODE"
+fi
+
+case "$CODE" in
+    en|vi|zh) ;;
+    *) CODE="en" ;;
+esac
+
+if ! i18n_load "$CODE"; then
+    i18n_load en || {
+        printf 'macopt: cannot load translations\n' >&2
+        exit 1
+    }
+fi
+
+# ----------------------------------------------------------------- main loop
+while :; do
+    ui_main_menu
+
+    case "$REPLY" in
+        q|Q|__quit__) ui_quit ;;
+        "") : ;;
+        *) menu_dispatch "$REPLY" || MENU_MSG="$(t K_bad_key)" ;;
+    esac
+done
