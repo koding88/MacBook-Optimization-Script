@@ -373,3 +373,46 @@ nq_parse() {
     [[ "$text" =~ Idle\ Latency:\ ([0-9.]+) ]] && NQ_IDLE=$(printf '%.0f' "${BASH_REMATCH[1]}")
     return 0
 }
+
+# ---------------------------------------------------------------- diagnostic reports
+# cr_kind <file name> — "kind process", or nothing for reports we skip. File
+# names carry the user name, so only the process part is kept.
+cr_kind() {
+    local base="$1" kind proc
+    case "$base" in
+        *.panic|panic-*|Kernel*.ips) kind=panic ;;
+        JetsamEvent*)                kind=memory ;;
+        *.cpu_resource.diag)         kind=cpu ;;
+        *.wakeups_resource.diag)     kind=wakeups ;;
+        *.diskwrites_resource.diag)  kind=disk ;;
+        *.hang|*.spin)               kind=hang ;;
+        *.ips|*.crash)               kind=crash ;;
+        *)                           return 0 ;;
+    esac
+    proc="$base"
+    [[ "$base" =~ ^(.+)[-_][0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6} ]] && proc="${BASH_REMATCH[1]}"
+    printf '%s %s\n' "$kind" "$proc"
+}
+
+# cr_read [days] — reports from the last N days (default 30) in the system and
+# user DiagnosticReports folders, read without sudo. CR_LINES[] "kind count
+# process", most frequent first; kinds: panic crash hang memory cpu wakeups
+# disk. CR_PANIC[] "epoch|first panic line" per kernel panic.
+cr_read() {
+    local days="${1:-30}" f line
+    local -a dirs=(/Library/Logs/DiagnosticReports "$HOME/Library/Logs/DiagnosticReports")
+    CR_LINES=(); CR_PANIC=()
+    while IFS= read -r line; do
+        CR_LINES[${#CR_LINES[@]}]="$line"
+    done < <(find "${dirs[@]}" -maxdepth 1 -type f -mtime "-$days" 2>/dev/null \
+        | while IFS= read -r f; do cr_kind "${f##*/}"; done \
+        | sort | uniq -c | sort -rn \
+        | awk '{ c = $1; k = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); print k, c, $0 }')
+
+    while IFS= read -r f; do
+        line=$(grep -o 'panic(cpu[^"\\]*' "$f" 2>/dev/null | head -1)
+        CR_PANIC[${#CR_PANIC[@]}]="$(stat -f %m "$f" 2>/dev/null)|${line:-?}"
+    done < <(find "${dirs[@]}" -maxdepth 1 -type f -mtime "-$days" \
+        \( -name '*.panic' -o -name 'panic-*' -o -name 'Kernel*.ips' \) 2>/dev/null)
+    return 0
+}
