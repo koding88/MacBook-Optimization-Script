@@ -167,7 +167,7 @@ mon_mem_draw() {
 screen_mon_mem() { mon_live mem_read mon_mem_draw 2; }
 
 # ---------------------------------------------------------------- battery
-mon_batt_draw() {
+mon_batt_rows() {
     local state cond
     case "$BATT_STATE" in
         charging*)       state="$(t K_bat_charging)" ;;
@@ -191,6 +191,11 @@ mon_batt_draw() {
     esac
     [[ -n "$BATT_CYCLES" ]] && mon_row "$(t K_bat_cycles)" "$BATT_CYCLES${BATT_CYCLES_MAX:+ / $BATT_CYCLES_MAX}"
     [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
+    return 0
+}
+
+mon_batt_draw() {
+    mon_batt_rows
     printf '\n'
     note "$(t K_bat_note)"
 }

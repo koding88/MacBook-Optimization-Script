@@ -30,9 +30,9 @@ ITEMS=(
     "2|K_it_pmode|todo||"
     "2|K_it_sleep|todo||"
     "2|K_it_autoboot|autoboot todo||"
-    "2|K_it_batt|batt todo||"
-    "2|K_it_awake|todo||"
-    "2|K_it_smc|todo||"
+    "2|K_it_batt|batt|K_it_batt_d|screen_batt"
+    "2|K_it_awake||K_it_awake_d|screen_awake"
+    "2|K_it_smc||K_it_smc_d|screen_smc"
     "2|K_it_sms|sms todo||"
 
     "3|K_it_netq|min:1200 todo||"

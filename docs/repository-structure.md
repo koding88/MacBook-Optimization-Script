@@ -10,6 +10,8 @@ MacBook-Optimization-Script/
 │   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
 │   │   ├── system.sh           read-only machine facts and live stats for the header
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
+│   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
+│   │   ├── power.sh            read-only collectors: power flow, charge limit, sleep blockers
 │   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
@@ -20,6 +22,8 @@ MacBook-Optimization-Script/
 │   │   ├── en.sh
 │   │   ├── vi.sh
 │   │   └── zh.sh
+│   ├── jxa/
+│   │   └── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
 │   └── screens/
 │       ├── about.sh
@@ -28,7 +32,8 @@ MacBook-Optimization-Script/
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
-│       └── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
+│       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
+│       └── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/

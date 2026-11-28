@@ -35,14 +35,13 @@ cpu_static() {
     fi
 }
 
-# cpu_read — two top samples one second apart; the first one is not reliable.
-# Sets CPU_USER CPU_SYS CPU_BUSY CPU_LOAD and TOP_PCT[] TOP_CMD[] (5 processes,
-# not counting top itself).
-cpu_read() {
-    local out line i=0 in_procs=0 pid name pids=""
+# top_read <cpu|power> — two top samples one second apart; the first one is not
+# reliable. Sets CPU_USER CPU_SYS CPU_BUSY CPU_LOAD and TOP_PCT[] TOP_CMD[]: the
+# 5 processes highest in that column, not counting top itself.
+top_read() {
+    local col="$1" out line i=0 in_procs=0 pid name pids=""
     local -a top_pid=()
-    cpu_static
-    out=$(top -l 2 -n 6 -s 1 -o cpu -stats pid,cpu,command 2>/dev/null)
+    out=$(top -l 2 -n 6 -s 1 -o "$col" -stats "pid,$col,command" 2>/dev/null)
     CPU_USER=""; CPU_SYS=""; CPU_BUSY=""; CPU_LOAD=""
     TOP_PCT=(); TOP_CMD=()
     while IFS= read -r line; do
@@ -80,6 +79,8 @@ cpu_read() {
         done
     done < <(ps -o pid=,comm= -p "$pids" 2>/dev/null)
 }
+
+cpu_read() { cpu_static; top_read cpu; }
 
 # ---------------------------------------------------------------- GPU
 # One row per accelerator: model, cores (Apple silicon), busy %, memory in use.
@@ -138,6 +139,7 @@ batt_read() {
     BATT_PCT=""; BATT_STATE=""; BATT_LEFT=""
     [[ "$line" =~ ([0-9]+)%\;\ ([^;]+) ]] && { BATT_PCT="${BASH_REMATCH[1]}"; BATT_STATE="${BASH_REMATCH[2]}"; }
     [[ "$line" =~ ([0-9]+:[0-9]+)\ remaining ]] && BATT_LEFT="${BASH_REMATCH[1]}"
+    [[ "$BATT_LEFT" == 0:00 ]] && BATT_LEFT=""
     BATT_AC=0
     pmset -g batt 2>/dev/null | head -1 | grep -q "AC Power" && BATT_AC=1
 
