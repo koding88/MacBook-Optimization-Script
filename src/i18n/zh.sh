@@ -490,6 +490,17 @@ K_cr_disk_d="该应用在短时间内向磁盘写入了大量数据。"
 K_cr_none="最近 30 天没有报告。"
 K_cr_note="读取自 /Library/Logs/DiagnosticReports 和 ~/Library/Logs/DiagnosticReports。在控制台 › 崩溃报告中可阅读报告内容。"
 
+# ---------------------------------------------------------------- displays
+K_it_dispinfo_d="当前模式及所有尺寸，含 HiDPI"
+K_dp_kind="类型"
+K_dp_builtin="内建显示器"
+K_dp_external="外接显示器"
+K_dp_now="当前"
+K_dp_1x="标准 (1x)"
+K_dp_more="另有 %s 种尺寸"
+K_dp_none="macOS 未报告任何显示器。"
+K_dp_note="尺寸以点为单位，即应用看到的大小。HiDPI 用四个像素绘制一个点，因此更清晰；macOS 会在系统设置中隐藏部分 HiDPI 尺寸，这里会全部列出。BetterDisplay 等应用可能会添加自己的尺寸。"
+
 # ---------------------------------------------------------------- 关于
 K_about_title="关于"
 K_about_ver_label="版本"

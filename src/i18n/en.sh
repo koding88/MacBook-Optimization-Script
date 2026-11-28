@@ -490,6 +490,17 @@ K_cr_disk_d="The app wrote a lot to the disk in a short time."
 K_cr_none="No reports in the last 30 days."
 K_cr_note="Read from /Library/Logs/DiagnosticReports and ~/Library/Logs/DiagnosticReports. Open Console › Crash Reports to read a report."
 
+# ---------------------------------------------------------------- displays
+K_it_dispinfo_d="Current mode and every size, HiDPI included"
+K_dp_kind="Type"
+K_dp_builtin="Built-in"
+K_dp_external="External"
+K_dp_now="In use"
+K_dp_1x="Standard (1x)"
+K_dp_more="and %s more sizes"
+K_dp_none="macOS reported no display."
+K_dp_note="Sizes are in points, what apps see. HiDPI draws each point with four pixels, which looks sharper; macOS hides some HiDPI sizes from System Settings, and they are listed here. Apps such as BetterDisplay can add sizes of their own."
+
 # ---------------------------------------------------------------- about
 K_about_title="About"
 K_about_ver_label="Version"

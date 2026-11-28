@@ -490,6 +490,17 @@ K_cr_disk_d="App ghi rất nhiều dữ liệu xuống ổ trong thời gian ng�
 K_cr_none="Không có báo cáo nào trong 30 ngày qua."
 K_cr_note="Đọc từ /Library/Logs/DiagnosticReports và ~/Library/Logs/DiagnosticReports. Mở Console › Crash Reports để đọc chi tiết."
 
+# ---------------------------------------------------------------- displays
+K_it_dispinfo_d="Chế độ đang dùng và mọi kích thước, kể cả HiDPI"
+K_dp_kind="Loại"
+K_dp_builtin="Màn hình trong máy"
+K_dp_external="Màn hình rời"
+K_dp_now="Đang dùng"
+K_dp_1x="Thường (1x)"
+K_dp_more="và %s kích thước khác"
+K_dp_none="macOS không báo màn hình nào."
+K_dp_note="Kích thước tính theo điểm, là thứ app nhìn thấy. HiDPI vẽ mỗi điểm bằng bốn điểm ảnh nên nét hơn; macOS ẩn bớt một số kích thước HiDPI khỏi Cài đặt hệ thống, ở đây liệt kê cả những kích thước đó. App như BetterDisplay có thể thêm kích thước riêng."
+
 # ---------------------------------------------------------------- giới thiệu
 K_about_title="Giới thiệu"
 K_about_ver_label="Phiên bản"
