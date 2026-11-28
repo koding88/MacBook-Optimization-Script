@@ -1,0 +1,130 @@
+# shellcheck shell=bash
+# action.sh — running real commands: one admin prompt per session, tasks that
+# report their true exit status, a result card, and a line in the history.
+
+SUDO_KEEPALIVE=""
+SUDO_ASKED=0
+TASK_PID=""
+
+# auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
+# it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
+auth_sudo() {
+    if ! sudo -n true 2>/dev/null; then
+        note "$(t K_auth_why)"
+        printf '\n'
+        sudo -v -p "  $(t K_auth_prompt) " || return 1
+        SUDO_ASKED=1
+    fi
+    if [[ -z "$SUDO_KEEPALIVE" ]]; then
+        (
+            # Stopping this subshell must also stop its sleep.
+            nap=""
+            trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+            while kill -0 "$MACOPT_PID" 2>/dev/null; do
+                sudo -n -v 2>/dev/null || exit 0
+                sleep 50 &
+                nap=$!
+                wait "$nap"
+            done
+        ) &
+        SUDO_KEEPALIVE=$!
+        # Out of the job table, so stopping it at exit prints nothing.
+        disown "$SUDO_KEEPALIVE" 2>/dev/null
+    fi
+    return 0
+}
+
+# auth_end — on exit: stop a task still running (Ctrl-C), stop the keep-alive,
+# and forget the admin rights macopt asked for, so they do not outlive it.
+auth_end() {
+    [[ -n "$TASK_PID" ]] && kill "$TASK_PID" 2>/dev/null
+    [[ -n "$SUDO_KEEPALIVE" ]] && kill "$SUDO_KEEPALIVE" 2>/dev/null
+    (( SUDO_ASKED == 1 )) && sudo -k 2>/dev/null
+    SUDO_KEEPALIVE=""
+    return 0
+}
+
+# act_open <description> — the screen every action starts from. The caller's
+# group and item come from menu_dispatch (CUR_G, CUR_ITEM).
+act_open() {
+    screen_clear
+    ui_header
+    printf '\n'
+    breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
+    [[ -n "${1:-}" ]] && { printf '\n'; note "$1"; }
+    printf '\n'
+    : > "$TASK_ERR"
+}
+
+# task_run <text> <command...> — run it, spin while it works, print the real
+# result. The output of the first step that fails is kept in TASK_ERR for the
+# result card.
+task_run() {
+    local text="$1" rc i=0
+    shift
+    : > "$TASK_LOG"
+
+    if (( UI_COLOR == 1 )); then
+        "$@" >> "$TASK_LOG" 2>&1 < /dev/null &
+        TASK_PID=$!
+        printf '\033[?25l'
+        while kill -0 "$TASK_PID" 2>/dev/null; do
+            printf '\r  %s%s%s %s%s%s' \
+                "$C_ACCENT" "${G_SPIN[i % ${#G_SPIN[@]}]}" "$C_RESET" \
+                "$C_MUTED" "$text" "$C_RESET"
+            sleep 0.08
+            i=$(( i + 1 ))
+        done
+        wait "$TASK_PID"
+        rc=$?
+        TASK_PID=""
+        printf '\r\033[K\033[?25h'
+    else
+        "$@" >> "$TASK_LOG" 2>&1 < /dev/null
+        rc=$?
+    fi
+
+    if (( rc == 0 )); then
+        printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$text"
+    else
+        [[ -s "$TASK_ERR" ]] || cp "$TASK_LOG" "$TASK_ERR" 2>/dev/null
+        printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$G_FAIL" "$C_RESET" "$text" \
+            "$C_MUTED" "$(printf "$(t K_exit_code)" "$rc")" "$C_RESET"
+    fi
+    return "$rc"
+}
+
+# act_result <exit code> <action key> <text when it worked>
+# Prints the result card, records the run, waits for Enter.
+act_result() {
+    local rc="$1" action="$2" ok_text="$3" line n=0
+
+    printf '\n'
+    if (( rc == 0 )); then
+        box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
+        wrap_text "$(( W - 8 ))" "$ok_text"
+        for line in "${WRAPPED[@]}"; do
+            box_row "$line"
+        done
+    else
+        box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
+        # The last lines the failing command printed, made safe to display.
+        while IFS= read -r line; do
+            [[ -n "$line" ]] || continue
+            box_row "${C_MUTED}$(trunc_text "$(( W - 8 ))" "$line")${C_RESET}"
+            n=$(( n + 1 ))
+        done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_ERR" | tail -n 3)
+        (( n == 0 )) && box_row "$(printf "$(t K_exit_code)" "$rc")"
+    fi
+    box_bottom
+
+    history_add "$CUR_ITEM" "$action" "$rc" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+    pause "$(t K_press_enter)"
+}
+
+# act_cancel <text> — stop before anything ran (e.g. no admin rights).
+act_cancel() {
+    printf '\n'
+    note "$1"
+    pause "$(t K_press_enter)"
+}

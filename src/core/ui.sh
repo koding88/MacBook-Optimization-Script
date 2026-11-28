@@ -1,0 +1,122 @@
+# shellcheck shell=bash
+# ui.sh — header, prompt, quit.
+
+# The spinner hides the cursor; give it back on any exit.
+ui_restore_tty() {
+    (( ${UI_COLOR:-0} == 1 )) && printf '\033[0m\033[?25h'
+    return 0
+}
+
+screen_clear() {
+    if [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
+        printf '\n'
+        return 0
+    fi
+    clear 2>/dev/null || printf '\033[H\033[2J'
+}
+
+# stat_cell <label> <percent> <bar cells> — empty when the value is unknown
+stat_cell() {
+    [[ -n "$2" ]] || return 0
+    printf '%s%s%s %s %s%3s%%%s' \
+        "$C_MUTED" "$1" "$C_RESET" "$(bar "$2" "$3")" "$C_BOLD" "$2" "$C_RESET"
+}
+
+# Live, read-only numbers. Bars shrink until every cell fits; at the
+# smallest size, cells that still do not fit are dropped.
+ui_stats_row() {
+    local inner=$(( W - 8 )) cells row cell part dropped
+    local disk mem batt
+    disk=$(sys_disk_pct); mem=$(sys_mem_pct); batt=$(sys_batt_pct)
+
+    for cells in 10 8 6 4; do
+        row=""; dropped=0
+        for part in disk mem batt; do
+            case "$part" in
+                disk) cell=$(stat_cell "$(t K_stat_disk)" "$disk" "$cells") ;;
+                mem)  cell=$(stat_cell "$(t K_stat_mem)"  "$mem"  "$cells") ;;
+                batt) cell=$(stat_cell "$(t K_stat_batt)" "$batt" "$cells") ;;
+            esac
+            [[ -n "$cell" ]] || continue
+            if [[ -z "$row" ]] && (( $(vis_width "$cell") <= inner )); then
+                row="$cell"
+            elif [[ -n "$row" ]] && (( $(vis_width "$row   $cell") <= inner )); then
+                row+="   $cell"
+            else
+                dropped=1
+            fi
+        done
+        (( dropped == 0 )) && break
+    done
+    printf '%s' "$row"
+}
+
+# ui_uptime — "13d 21h" style, in the current language; empty when unknown
+ui_uptime() {
+    local d h m
+    read -r d h m <<< "$(sys_uptime)"
+    [[ -n "$m" ]] || return 0
+    if (( d > 0 )); then
+        printf "$(t K_up_dh)" "$d" "$h"
+    elif (( h > 0 )); then
+        printf "$(t K_up_hm)" "$h" "$m"
+    else
+        printf "$(t K_up_m)" "$m"
+    fi
+}
+
+ui_header() {
+    local left right sub up machine
+
+    left="${C_ACCENT}${G_BRAND}${C_RESET} ${C_BOLD}macopt${C_RESET}  ${C_MUTED}$(t K_app_sub)${C_RESET}"
+    right="${C_MUTED}v${MACOPT_VERSION}${C_RESET}"
+    if [[ -n "${MACOPT_LANG:-}" ]]; then
+        right+=" ${C_BORDER}${G_SEP}${C_RESET} ${C_MUTED}$(printf '%s' "$MACOPT_LANG" | tr '[:lower:]' '[:upper:]')${C_RESET}"
+    fi
+    # Narrow panes keep the brand and drop the subtitle.
+    if (( $(vis_width "$left") + $(vis_width "$right") > W - 9 )); then
+        left="${C_ACCENT}${G_BRAND}${C_RESET} ${C_BOLD}macopt${C_RESET}"
+    fi
+
+    machine="$(sys_machine_line)"
+    # Narrow panes drop the model identifier first.
+    (( $(disp_width "$machine") > W - 8 )) && machine="${machine#* $G_SEP }"
+    up="$(ui_uptime)"
+    sub="${C_MUTED}${machine}${C_RESET}"
+    if [[ -n "$up" ]] && (( $(disp_width "$machine $G_SEP $(t K_stat_up) $up") <= W - 8 )); then
+        sub+=" ${C_BORDER}${G_SEP}${C_RESET} ${C_MUTED}$(t K_stat_up) ${up}${C_RESET}"
+    fi
+
+    printf '\n'
+    box_top
+    box_row "$left" "$right"
+    box_row "$sub"
+    box_row
+    box_row "$(ui_stats_row)"
+    box_bottom
+}
+
+ui_item() { # ui_item <key> <label> [description]
+    local key="$1" label="$2" desc="${3:-}"
+
+    printf '  %s  %s%s%s' "$(kbd "$key")" "$C_BOLD" "$label" "$C_RESET"
+
+    if [[ -n "$desc" ]]; then
+        printf '  %s%s%s' "$C_MUTED" "$desc" "$C_RESET"
+    fi
+    printf '\n'
+}
+
+ui_prompt() {
+    printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
+    # EOF (pipe closed, Ctrl-D) is a quit, never an infinite redraw.
+    if ! read -r REPLY; then
+        REPLY="__quit__"
+    fi
+}
+
+ui_quit() {
+    screen_clear
+    printf '\n  %s%s%s %s%s%s\n\n' "$C_ACCENT" "$G_BRAND" "$C_RESET" "$C_MUTED" "$(t K_bye)" "$C_RESET"
+    exit 0
+}

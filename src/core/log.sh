@@ -1,0 +1,159 @@
+# shellcheck shell=bash
+# log.sh — the visual vocabulary: rules, sections, boxes, tasks, key/value, states.
+# Every line starts with two spaces so the UI breathes inside a terminal.
+
+rule() {
+    local ch="${1:-─}"
+    printf '  %s%s%s\n' "$C_BORDER" "$(repeat_utf "$((W - 2))" "$ch")" "$C_RESET"
+}
+
+section() { # section <title> [color] — a blank line, then a titled rule
+    local title="$1" color="${2:-$C_ACCENT}"
+    local pad=$(( W - 5 - $(disp_width "$title") ))
+    (( pad < 2 )) && pad=2
+    printf '\n  %s%s%s %s%s%s %s%s%s\n' \
+        "$color" "$G_DOT" "$C_RESET" \
+        "$C_BOLD" "$title" "$C_RESET" \
+        "$C_BORDER" "$(repeat_utf "$pad" '─')" "$C_RESET"
+}
+
+# ---------------------------------------------------------------- inline bits
+kbd() { # kbd <key> — a keycap; brackets when there is no color
+    if [[ -n "$C_KBD" ]]; then
+        printf '%s %s %s' "$C_KBD" "$1" "$C_RESET"
+    else
+        printf '[%s]' "$1"
+    fi
+}
+
+bar() { # bar <percent> <cells> — green, yellow past 70, red past 90
+    local pct="$1" len="$2" on color
+    on=$(( (pct * len + 50) / 100 ))
+    (( on > len )) && on=$len
+    if (( pct >= 90 )); then
+        color="$C_RED"
+    elif (( pct >= 70 )); then
+        color="$C_YELLOW"
+    else
+        color="$C_GREEN"
+    fi
+    printf '%s%s%s%s%s' \
+        "$color" "$(repeat_utf "$on" "$G_BAR_ON")" \
+        "$C_BORDER" "$(repeat_utf "$(( len - on ))" "$G_BAR_OFF")" \
+        "$C_RESET"
+}
+
+# ---------------------------------------------------------------- boxes
+# A box spans the full width. Rows take colored text; width ignores SGR codes.
+box_top() { # box_top [title] [color]
+    local title="${1:-}" color="${2:-$C_BORDER}" fill=$(( W - 4 ))
+    if [[ -z "$title" ]]; then
+        printf '  %s╭%s╮%s\n' "$C_BORDER" "$(repeat_utf "$fill" '─')" "$C_RESET"
+        return 0
+    fi
+    fill=$(( fill - 3 - $(vis_width "$title") ))
+    (( fill < 1 )) && fill=1
+    printf '  %s╭─%s %s%s%s %s%s╮%s\n' \
+        "$C_BORDER" "$C_RESET" \
+        "$color" "$title" "$C_RESET" \
+        "$C_BORDER" "$(repeat_utf "$fill" '─')" "$C_RESET"
+}
+
+box_row() { # box_row [left] [right]
+    local left="${1:-}" right="${2:-}"
+    local gap=$(( W - 8 - $(vis_width "$left") - $(vis_width "$right") ))
+    (( gap < 0 )) && gap=0
+    printf '  %s│%s  %s%*s%s  %s│%s\n' \
+        "$C_BORDER" "$C_RESET" "$left" "$gap" '' "$right" "$C_BORDER" "$C_RESET"
+}
+
+box_bottom() {
+    printf '  %s╰%s╯%s\n' "$C_BORDER" "$(repeat_utf "$(( W - 4 ))" '─')" "$C_RESET"
+}
+
+# ---------------------------------------------------------------- text
+# wrap_text <width> <text> — greedy word wrap by display width into WRAPPED.
+# A word wider than <width> (a URL, or Chinese without spaces) is cut by
+# character, and the function returns 1 so callers can give it more room.
+wrap_text() {
+    local width="$1" word line="" ww lw=0 long=0 words=() j ch cw
+    WRAPPED=()
+    read -r -a words <<< "$2"
+    for word in ${words[@]+"${words[@]}"}; do
+        ww=$(disp_width "$word")
+        if (( ww > width )); then
+            long=1
+            [[ -n "$line" ]] && WRAPPED[${#WRAPPED[@]}]="$line"
+            line=""; lw=0
+            for (( j = 0; j < ${#word}; j++ )); do
+                ch="${word:j:1}"
+                cw=$(disp_width "$ch")
+                if (( lw + cw > width )); then
+                    WRAPPED[${#WRAPPED[@]}]="$line"
+                    line=""; lw=0
+                fi
+                line+="$ch"; lw=$(( lw + cw ))
+            done
+            continue
+        fi
+        if [[ -z "$line" ]]; then
+            line="$word"; lw=$ww
+        elif (( lw + 1 + ww <= width )); then
+            line+=" $word"; lw=$(( lw + 1 + ww ))
+        else
+            WRAPPED[${#WRAPPED[@]}]="$line"
+            line="$word"; lw=$ww
+        fi
+    done
+    WRAPPED[${#WRAPPED[@]}]="$line"
+    return "$long"
+}
+
+# kv <key> <value> — the value sits in a column 18 cells in and wraps there.
+# A value with a word too long for that column moves under its key instead.
+kv() {
+    local key="$1" value="$2" col=18 i
+    local pad=$(( col - 2 - $(disp_width "$key") ))
+    (( pad < 1 )) && pad=1
+
+    if wrap_text "$(( W - col ))" "$value"; then
+        printf '  %s%s%s%*s%s\n' "$C_MUTED" "$key" "$C_RESET" "$pad" '' "${WRAPPED[0]}"
+        for (( i = 1; i < ${#WRAPPED[@]}; i++ )); do
+            printf '%*s%s\n' "$col" '' "${WRAPPED[i]}"
+        done
+    else
+        printf '  %s%s%s\n' "$C_MUTED" "$key" "$C_RESET"
+        # Indent under the key; drop to the margin if even that is too narrow.
+        local ind=4
+        wrap_text "$(( W - ind ))" "$value" || { ind=2; wrap_text "$(( W - ind ))" "$value"; }
+        for (( i = 0; i < ${#WRAPPED[@]}; i++ )); do
+            printf '%*s%s\n' "$ind" '' "${WRAPPED[i]}"
+        done
+    fi
+}
+
+breadcrumb() { # breadcrumb <parent> <current> [parent color]
+    local color="${3:-$C_ACCENT}"
+    printf '  %s%s%s %s%s%s %s%s%s\n' \
+        "$color" "$1" "$C_RESET" \
+        "$C_BORDER" "$G_CHEV" "$C_RESET" \
+        "$C_BOLD" "$2" "$C_RESET"
+}
+
+ok()   { printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$1"; }
+
+note() { # note <text> — wraps, continuation lines line up with the text
+    local i
+    wrap_text "$(( W - 4 ))" "$1"
+    printf '  %s%s%s %s%s%s\n' \
+        "$C_BLUE" "$G_INFO" "$C_RESET" \
+        "$C_MUTED" "${WRAPPED[0]}" "$C_RESET"
+    for (( i = 1; i < ${#WRAPPED[@]}; i++ )); do
+        printf '    %s%s%s\n' "$C_MUTED" "${WRAPPED[i]}" "$C_RESET"
+    done
+}
+
+pause() {
+    printf '\n  %s %s%s%s ' "$(kbd '↵')" "$C_MUTED" "$1" "$C_RESET"
+    read -r _ || true
+}

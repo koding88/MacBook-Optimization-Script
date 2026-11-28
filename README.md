@@ -1,163 +1,140 @@
-# 🚀 MacBook Optimization Script
+# macopt — MacBook Optimization Script
 
-## 📋 Overview
+A terminal UI for macOS maintenance, rebuilt from the ground up.
 
-MacBook Optimization Script is a comprehensive tool designed to enhance your MacBook's performance through various optimizations and provide real-time system monitoring. Built with modularity in mind, it offers an intuitive interface and extensive customization options.
+> **Status: in development.** Real commands are being added group by group.
+> Items that are not built yet, or that do not fit your Mac, stay in the menu
+> greyed out with the reason next to them. Today two actions run for real:
+> *Flush DNS cache* and *.DS_Store on network drives* (with undo).
 
-### 🌟 Key Highlights
+```
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │  ◆ macopt  Tối ưu MacBook                                   v0.3.0 · VI  │
+  │  Mac14,10 · Apple M2 Pro · 32 GB · macOS 13.2 · Đã chạy 14 ngày 1 giờ    │
+  │                                                                          │
+  │  Ổ đĩa █████░░░░░  48%   Bộ nhớ █████████░  85%   Pin ████████░░  80%    │
+  ╰──────────────────────────────────────────────────────────────────────────╯
 
--   📊 Real-time system monitoring
--   🔧 One-click optimizations
--   🔄 Automatic status tracking
--   🛡️ Safe and reversible changes
--   📱 User-friendly interface
--   🔍 MDM Status Detection
--   💻 Intel/Apple Silicon compatibility checks
+   1  ● Tổng quan        Kiểm tra nhanh, máy cũ, báo cáo
+   2  ● Nguồn & pin      Chế độ năng lượng, ngủ, sức khỏe pin
+   3  ● Mạng             DNS, Wi-Fi, chất lượng mạng
+   4  ● Bảo mật          Tường lửa, MDM, Touch ID, app chạy nền
+   5  ● Dọn dẹp          Dung lượng, cache, log, gỡ app
+   6  ● Giao diện        Hiệu ứng, Dock, Finder, bàn phím
+   7  ● Giám sát         CPU, GPU, bộ nhớ, pin, ổ đĩa, nhiệt
+   8  ● Khắc phục sự cố  Crash, dịch vụ treo, công cụ nâng cao
+   9  ● Màn hình         Độ phân giải, HiDPI cho màn rời
 
-## 🚀 Quick Start
+  ────────────────────────────────────────────────────────────────────────────
+   A  Giới thiệu    H  Lịch sử    L  Ngôn ngữ    Q  Thoát
+  Gõ số rồi nhấn Enter
+
+  ❯
+```
+
+The disk, memory and battery bars are read-only (`df`, `vm_stat`, `pmset`) and
+are read again each time a screen is drawn. Memory uses the same formula as
+Activity Monitor's "Memory Used" (app memory + wired + compressed).
+
+## Menu
+
+Two levels: type a group number, then an item number. `0` goes back, `Q`
+quits from anywhere.
+
+| # | Group | Items |
+|---|---|---|
+| 1 | Overview | Quick check · Used Mac check · Intel-only apps · Time Machine · Diagnostic report |
+| 2 | Power & battery | Energy mode · Sleep mode · Start up on lid open · Battery health · Why the Mac stays awake · SMC/NVRAM guide · Hard drive protection |
+| 3 | Network | Network quality · **Flush DNS cache** · DNS and interfaces · DHCP · Wi-Fi · TCP (advanced) |
+| 4 | Security | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · App privacy reset |
+| 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
+| 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
+| 7 | Monitoring | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot |
+| 8 | Troubleshooting | Crashes · Restart a stuck service · Laggy Electron apps · Fonts · Home permissions · Verify disk · Purge · Open file limit · TRIM · periodic |
+| 9 | Displays | Display info and modes · Change resolution · HiDPI on external displays |
+
+`A` About · `H` History · `L` Language · `Q` Quit.
+
+Why each item exists, and what it does on Intel and Apple silicon Macs, is in
+`reports/Đánh giá chức năng macopt theo chip.md`.
+
+## How actions run
+
+- macopt runs as you. Starting it with `sudo` is refused.
+- An action that needs admin rights asks once per session (password, or Touch
+  ID if sudo is set up for it); macopt keeps the sudo timestamp fresh while it
+  runs and never stores the password.
+- Each step shows its real exit status (`✓`, or `✗ (exit code N)` with the
+  command's last lines). Nothing reports success it did not see.
+- Settings macopt changes are saved first, so they can be put back exactly.
+- Every run is recorded in `~/Library/Application Support/macopt/history.tsv`
+  (press `H`). macopt's files are plain text, mode 600, written atomically and
+  never executed.
+
+## Languages
+
+Chosen on first run, saved to `~/.config/macopt/config`, switchable later with `L`.
+
+| Code | Language |
+|------|----------|
+| `en` | English |
+| `vi` | Tiếng Việt |
+| `zh` | 中文 (简体) |
+
+Override per run: `./bin/macopt --lang zh`.
+
+## Requirements
+
+- macOS 10.15 Catalina or later (`bash` 3.2 is enough, no Homebrew needed)
+- A terminal with UTF-8; 256 colours look best, 16 work, `NO_COLOR=1` turns
+  colour off
+
+## Run
 
 ```bash
-# Clone this repository
 git clone https://github.com/koding88/MacBook-Optimization-Script.git
-
-# Go into the repository
 cd MacBook-Optimization-Script
-
-# Make the script executable
-chmod +x script.sh
-
-# Run the script
-./script.sh
+./bin/macopt
 ```
 
-## 📚 Documentation
+Flags:
 
-### System Requirements
-
--   macOS 10.15 (Catalina) or later
--   Administrative privileges
--   Terminal access
--   Internet connection (for some features)
-
-### Directory Structure
-
-```
-MacBook-Optimization-Script/
-├── script.sh              # Main script
-├── modules/              # Module directory
-│   ├── config.sh         # Configuration module
-│   ├── ui_components.sh  # UI components
-│   ├── menu_handler.sh   # Menu handling
-│   ├── power_management.sh # Power and boot management
-│   ├── system_monitoring.sh # System monitoring
-│   └── ...              # Other modules
-├── assets/              # Images and resources
-└── docs/               # Documentation
+```bash
+./bin/macopt --lang vi      # start in Vietnamese
+./bin/macopt --no-clear     # keep scrollback (good for logs, demos)
+./bin/macopt --version
 ```
 
-## ✨ Features
+## Structure
 
-### 🖥 System Optimizations
+```
+bin/macopt              entry point
+src/menu.sh             groups + items as data, two-level renderer, dispatch
+src/core/               theme, layout, system facts, platform rules, state, i18n, ui, actions
+src/screens/            one file per group of action screens
+src/i18n/               en · vi · zh
+tools/check-i18n.sh     translation guard
+reports/                research behind the feature list
+legacy/                 the old shell script, kept for reference
+```
 
--   CPU and Memory optimization
--   SSD performance tuning
--   Security enhancements
--   Power management optimization
--   AutoBoot control (Intel Macs)
--   MDM status detection
+See `docs/repository-structure.md` for the rules and how to add an item.
 
-### 🌐 Network Optimizations
+## Roadmap
 
--   TCP/IP stack optimization
--   DNS cache management
--   Firewall configuration
--   Network performance tuning
+1. **Foundations** — real exit codes, history, undo store, sudo once per
+   session, grey-out rules, two-level menu. *(this branch)*
+2. Read-only groups: Overview, Monitoring, Security, MDM.
+3. Power & battery.
+4. Cleanup (always a dry run first, a whitelist, files go to the Trash).
+5. Interface and Displays.
+6. Self-update.
 
-### 💾 Storage Optimizations
+## Legacy
 
--   System cache cleanup
--   Unused language removal
--   Font cache optimization
--   .DS_Store file management
+The previous single-file script and its modules live in `legacy/`, untouched.
+They still run, but they are no longer the product.
 
-### ⚡ Performance Tweaks
+## License
 
--   Spotlight indexing control
--   Animation optimization
--   Dashboard management
--   Dock performance tuning
-
-### 🔋 Power Management
-
--   Power saving mode toggle
--   AutoBoot control (Intel Macs)
--   Sleep/Wake optimization
--   Battery life enhancement
-
-### 🔍 System Monitoring
-
--   Real-time performance tracking
--   MDM status detection
--   System health checks
--   Optimization status tracking
-
-## 📊 Status Tracking
-
-The script includes a comprehensive status tracking system that provides:
-
-| Feature           | Description                               |
-| ----------------- | ----------------------------------------- |
-| Real-time Updates | Immediate feedback on optimization status |
-| History Logging   | Track all performed optimizations         |
-| Success Metrics   | Monitor success/failure rates             |
-| Timestamps        | Record when optimizations were performed  |
-| MDM Detection     | Check for Mobile Device Management        |
-
-## 🤝 Contributing
-
-We welcome contributions! Here's how you can help:
-
-1. Fork the repository at https://github.com/koding88/MacBook-Optimization-Script/fork
-2. Create your feature branch:
-    ```
-    git checkout -b feature/AmazingFeature
-    ```
-3. Commit your changes:
-    ```
-    git commit -m 'Add some AmazingFeature'
-    ```
-4. Push to the branch:
-    ```
-    git push origin feature/AmazingFeature
-    ```
-5. Open a Pull Request at https://github.com/koding88/MacBook-Optimization-Script/pulls
-
-For more details, please see our [Contributing Guidelines](CONTRIBUTING.md).
-
-## 🔒 Security
-
-This script requires administrative privileges. Please:
-
--   Review the code before running
--   Keep your system up to date
--   Back up important data
--   Report security issues through our [Security Policy](SECURITY.md)
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
--   [Apple Developer Documentation](https://developer.apple.com/documentation/)
--   [MacOS Command Line Tools](https://developer.apple.com/library/archive/technotes/tn2002/tn2002.html)
--   All [contributors](https://github.com/koding88/MacBook-Optimization-Script/graphs/contributors)
-
-## 📞 Support
-
-Need help? Here are some resources:
-
--   🐛 Report bugs in [Issues](https://github.com/koding88/MacBook-Optimization-Script/issues)
--   📧 Contact: [duongngocanh2k03@gmail.com](mailto:duongngocanh2k03@gmail.com)
-
----
+MIT

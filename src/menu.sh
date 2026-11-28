@@ -1,0 +1,266 @@
+# shellcheck shell=bash
+# menu.sh — the whole menu as data, shown in two levels: the groups, then the
+# items of one group. Items this Mac cannot run stay visible, greyed out, with
+# the reason in place of their description.
+#
+# ITEMS row: <group 1-9>|<label key>|<requirement tokens>|<desc key>|<function>
+# Rows must stay sorted by group; an item's number is its place in the group.
+# Requirement tokens are documented at item_req (src/core/platform.sh).
+
+MENU_GROUPS=(
+    K_g_overview
+    K_g_power
+    K_g_network
+    K_g_security
+    K_g_cleanup
+    K_g_ui
+    K_g_monitor
+    K_g_fix
+    K_g_display
+)
+GROUP_COUNT=${#MENU_GROUPS[@]}
+
+ITEMS=(
+    "1|K_it_quick|todo||"
+    "1|K_it_used|todo||"
+    "1|K_it_intelapps|as todo||"
+    "1|K_it_tm|todo||"
+    "1|K_it_report|todo||"
+
+    "2|K_it_pmode|todo||"
+    "2|K_it_sleep|todo||"
+    "2|K_it_autoboot|autoboot todo||"
+    "2|K_it_batt|batt todo||"
+    "2|K_it_awake|todo||"
+    "2|K_it_smc|todo||"
+    "2|K_it_sms|sms todo||"
+
+    "3|K_it_netq|min:1200 todo||"
+    "3|K_it_dns||K_it_dns_d|screen_dns"
+    "3|K_it_netinfo|todo||"
+    "3|K_it_dhcp|todo||"
+    "3|K_it_wifi|todo||"
+    "3|K_it_tcp|todo||"
+
+    "4|K_it_secstat|todo||"
+    "4|K_it_fw|todo||"
+    "4|K_it_mdm|todo||"
+    "4|K_it_touchid|min:1400 todo||"
+    "4|K_it_login|todo||"
+    "4|K_it_tcc|todo||"
+
+    "5|K_it_space|todo||"
+    "5|K_it_cache|todo||"
+    "5|K_it_devcache|todo||"
+    "5|K_it_logs|todo||"
+    "5|K_it_junk|todo||"
+    "5|K_it_uninstall|todo||"
+    "5|K_it_snap|todo||"
+    "5|K_it_ds||K_it_ds_d|screen_dsstore"
+    "5|K_it_spot|todo||"
+
+    "6|K_it_anim|todo||"
+    "6|K_it_dock|todo||"
+    "6|K_it_glass|min:2601 todo||"
+    "6|K_it_finder|todo||"
+
+    "7|K_it_cpu|todo||"
+    "7|K_it_gpu|todo||"
+    "7|K_it_mem|todo||"
+    "7|K_it_battm|batt todo||"
+    "7|K_it_disk|todo||"
+    "7|K_it_net|todo||"
+    "7|K_it_therm|todo||"
+    "7|K_it_slow|todo||"
+
+    "8|K_it_crash|todo||"
+    "8|K_it_restart|todo||"
+    "8|K_it_electron|min:2600 upto:26 todo||"
+    "8|K_it_font|todo||"
+    "8|K_it_homeperm|todo||"
+    "8|K_it_verify|todo||"
+    "8|K_it_purge|todo||"
+    "8|K_it_maxfiles|todo||"
+    "8|K_it_trim|intel todo||"
+    "8|K_it_periodic|upto:14 cmd:periodic todo||"
+
+    "9|K_it_dispinfo|todo||"
+    "9|K_it_res|todo||"
+    "9|K_it_hidpi|todo||"
+)
+
+# Letter keys on the group screen: <key>|<label key>|<function>
+APP_KEYS=(
+    "A|K_menu_about|screen_about"
+    "H|K_menu_history|screen_history"
+    "L|K_menu_language|i18n_change"
+    "Q|K_menu_quit|ui_quit"
+)
+
+MENU_AT=0     # 0 = group list, 1..9 = inside that group
+MENU_MSG=""   # one-shot line shown above the prompt
+
+# ---------------------------------------------------------------- prepare
+# Every line is built once per language and width; a redraw only prints.
+MENU_PREP=""
+
+menu_prepare() {
+    local stamp="${MACOPT_LANG:-}:$W"
+    [[ "$MENU_PREP" == "$stamp" ]] && return 0
+    MENU_PREP="$stamp"
+
+    local entry ig label req desc fn g k=0 n lw maxw text key lkey line keys
+
+    for (( g = 0; g < GROUP_COUNT; g++ )); do
+        GROUP_N[g]=0
+        GROUP_W[g]=0
+        GROUP_BODY[g]=""
+    done
+
+    # Pass 1: availability, and the widest label of each group.
+    for entry in "${ITEMS[@]}"; do
+        IFS='|' read -r ig label req desc fn <<< "$entry"
+        g=$(( ig - 1 ))
+        (( GROUP_N[g] == 0 )) && GROUP_FIRST[g]=$k
+        GROUP_N[g]=$(( GROUP_N[g] + 1 ))
+
+        ITEM_LABEL[k]="$label"
+        ITEM_FN[k]="$fn"
+        if item_req "$req"; then
+            ITEM_OK[k]=1
+            ITEM_TEXT[k]="$( [[ -n "$desc" ]] && t "$desc" )"
+        else
+            ITEM_OK[k]=0
+            ITEM_TEXT[k]="$REQ_WHY"
+        fi
+        lw=$(disp_width "$(t "$label")")
+        (( lw > GROUP_W[g] )) && GROUP_W[g]=$lw
+        k=$(( k + 1 ))
+    done
+
+    # Pass 2: the lines of each group screen.
+    for (( g = 0; g < GROUP_COUNT; g++ )); do
+        GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n\n'
+        for (( n = 1; n <= GROUP_N[g]; n++ )); do
+            k=$(( GROUP_FIRST[g] + n - 1 ))
+            label="$(t "${ITEM_LABEL[k]}")"
+            lw=$(disp_width "$label")
+            maxw=$(( W - 10 - GROUP_W[g] ))
+            text=""
+            [[ -n "${ITEM_TEXT[k]}" ]] && (( maxw > 3 )) && text="$(trunc_text "$maxw" "${ITEM_TEXT[k]}")"
+            if (( ITEM_OK[k] == 1 )); then
+                printf -v line '  %s%s%2s%s  %s%*s  %s%s%s' \
+                    "${C_HUE[g]}" "$C_BOLD" "$n" "$C_RESET" "$label" \
+                    "$(( GROUP_W[g] - lw ))" '' "$C_MUTED" "$text" "$C_RESET"
+            else
+                printf -v line '  %s%2s  %s%*s  %s%s' \
+                    "$C_DIM" "$n" "$label" "$(( GROUP_W[g] - lw ))" '' "$text" "$C_RESET"
+            fi
+            GROUP_BODY[g]+="$line"$'\n'
+        done
+        GROUP_BODY[g]+=$'\n'"$(menu_footer "$(kbd 0) $(t K_menu_back)" "$(kbd Q) $(t K_menu_quit)")"
+    done
+
+    # The group screen: one line per group.
+    maxw=0
+    for (( g = 0; g < GROUP_COUNT; g++ )); do
+        lw=$(disp_width "$(t "${MENU_GROUPS[g]}")")
+        (( lw > maxw )) && maxw=$lw
+    done
+    MAIN_BODY=""
+    for (( g = 0; g < GROUP_COUNT; g++ )); do
+        label="$(t "${MENU_GROUPS[g]}")"
+        lw=$(disp_width "$label")
+        text="$(trunc_text "$(( W - 14 - maxw ))" "$(t "${MENU_GROUPS[g]}_d")")"
+        printf -v line '  %s%s%2s%s  %s%s%s %s%s%s%*s  %s%s%s' \
+            "${C_HUE[g]}" "$C_BOLD" "$(( g + 1 ))" "$C_RESET" \
+            "${C_HUE[g]}" "$G_DOT" "$C_RESET" \
+            "$C_BOLD" "$label" "$C_RESET" "$(( maxw - lw ))" '' \
+            "$C_MUTED" "$text" "$C_RESET"
+        MAIN_BODY+="$line"$'\n'
+    done
+
+    keys=()
+    for entry in "${APP_KEYS[@]}"; do
+        IFS='|' read -r key lkey fn <<< "$entry"
+        keys[${#keys[@]}]="$(kbd "$key") $(t "$lkey")"
+    done
+    MAIN_BODY+=$'\n'"$(menu_footer "${keys[@]}")"
+}
+
+# menu_footer <key>... — a rule, the keys (wrapped to the width), and the
+# input hint on the right of the last line, or below it when there is no room.
+menu_footer() {
+    local item line="" hint gap
+    rule
+    for item in "$@"; do
+        if [[ -n "$line" ]] && (( $(vis_width "$line   $item") > W - 2 )); then
+            printf '  %s\n' "$line"
+            line="$item"
+        else
+            line="${line:+$line   }$item"
+        fi
+    done
+    hint="${C_MUTED}$(t K_hint_pick)${C_RESET}"
+    gap=$(( W - 2 - $(vis_width "$line") - $(vis_width "$hint") ))
+    if (( gap >= 2 )); then
+        printf '  %s%*s%s' "$line" "$gap" '' "$hint"
+    else
+        printf '  %s\n  %s' "$line" "$hint"
+    fi
+}
+
+# ---------------------------------------------------------------- dispatch
+# Returns 1 for a key that means nothing here.
+menu_dispatch() {
+    local key entry k lkey fn n
+
+    # Letters work in either case; leading zeros are not octal.
+    key=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
+    [[ "$key" =~ ^[0-9]+$ ]] && key=$(( 10#$key ))
+
+    if (( MENU_AT == 0 )); then
+        for entry in "${APP_KEYS[@]}"; do
+            IFS='|' read -r k lkey fn <<< "$entry"
+            [[ "$k" == "$key" ]] || continue
+            "$fn"
+            return 0
+        done
+        [[ "$key" =~ ^[0-9]+$ ]] && (( key >= 1 && key <= GROUP_COUNT )) || return 1
+        MENU_AT=$key
+        return 0
+    fi
+
+    case "$key" in
+        0|B) MENU_AT=0; return 0 ;;
+    esac
+    CUR_G=$(( MENU_AT - 1 ))
+    [[ "$key" =~ ^[0-9]+$ ]] && (( key >= 1 && key <= GROUP_N[CUR_G] )) || return 1
+
+    n=$(( GROUP_FIRST[CUR_G] + key - 1 ))
+    CUR_ITEM="${ITEM_LABEL[n]}"
+    if (( ITEM_OK[n] == 0 )); then
+        MENU_MSG="$(t "$CUR_ITEM"): ${ITEM_TEXT[n]}"
+        return 0
+    fi
+    "${ITEM_FN[n]}"
+    return 0
+}
+
+ui_main_menu() {
+    theme_width
+    menu_prepare
+    screen_clear
+    ui_header
+    if (( MENU_AT == 0 )); then
+        printf '\n%s\n' "$MAIN_BODY"
+    else
+        printf '%s\n' "${GROUP_BODY[MENU_AT-1]}"
+    fi
+    if [[ -n "$MENU_MSG" ]]; then
+        printf '\n'
+        note "$MENU_MSG"
+        MENU_MSG=""
+    fi
+    ui_prompt
+}
