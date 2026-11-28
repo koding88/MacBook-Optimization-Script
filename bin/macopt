@@ -26,11 +26,12 @@ MACOPT_CONFIG="$MACOPT_CONFIG_DIR/config"
 MACOPT_PID=$$
 export MACOPT_ROOT MACOPT_VERSION MACOPT_CONFIG_DIR MACOPT_CONFIG
 
-for f in core/theme core/log core/system core/metrics core/checks core/smc core/power core/platform core/state core/i18n \
+for f in core/theme core/log core/system core/metrics core/checks core/smc core/power core/usedmac core/platform core/state core/i18n \
          core/ui core/action menu screens/about screens/history \
          screens/network screens/cleanup \
          screens/monitor screens/security screens/overview \
-         screens/power screens/fix screens/display; do
+         screens/power screens/fix screens/display \
+         screens/usedmac; do
     # shellcheck source=/dev/null
     . "$MACOPT_ROOT/src/$f.sh"
 done

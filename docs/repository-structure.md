@@ -12,6 +12,7 @@ MacBook-Optimization-Script/
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
 │   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
 │   │   ├── power.sh            read-only collectors: power flow, charge limit, sleep blockers
+│   │   ├── usedmac.sh          read-only collectors for the Used Mac check (SMART tiers, battery age)
 │   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures, network details, diagnostic reports, Electron apps
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
@@ -24,7 +25,8 @@ MacBook-Optimization-Script/
 │   │   └── zh.sh
 │   ├── jxa/
 │   │   ├── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
-│   │   └── displays.js         read-only list of displays and modes, hidden HiDPI included
+│   │   ├── displays.js         read-only list of displays and modes, hidden HiDPI included
+│   │   └── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
 │   └── screens/
 │       ├── about.sh
@@ -36,7 +38,11 @@ MacBook-Optimization-Script/
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
-│       └── display.sh          Displays: info and every mode
+│       ├── display.sh          Displays: info and every mode
+│       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags
+├── helpers/
+│   └── nvme_smart.c            read-only SSD SMART reader (public IOKit API); built on demand
+├── .github/workflows/helper.yml  builds it universal on tags, attests it, ships it in the release
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/

@@ -22,7 +22,7 @@ GROUP_COUNT=${#MENU_GROUPS[@]}
 
 ITEMS=(
     "1|K_it_quick||K_it_quick_d|screen_quick"
-    "1|K_it_used|todo||"
+    "1|K_it_used||K_it_used_d|screen_used"
     "1|K_it_intelapps|as|K_it_intelapps_d|screen_intelapps"
     "1|K_it_tm||K_it_tm_d|screen_tm"
     "1|K_it_report||K_it_report_d|screen_report"

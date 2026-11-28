@@ -5,7 +5,8 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > **Status: in development.** Real commands are being added group by group.
 > Items that are not built yet, or that do not fit your Mac, stay in the menu
 > greyed out with the reason next to them. What runs today: the whole
-> *Monitoring* group (live, read-only, with SMC temperature sensors and fans); in *Overview*, the quick check, Time
+> *Monitoring* group (live, read-only, with SMC temperature sensors and fans);
+> the *Used Mac check* (lifetime SSD counters, battery age, locks); in *Overview*, the quick check, Time
 > Machine, Intel-only apps and the diagnostic report; *Security status* and
 > the read-only *MDM check* and *Login and background items*; in *Power &
 > battery*, battery and charging, why the Mac stays awake, and the SMC/NVRAM
@@ -49,7 +50,7 @@ quits from anywhere.
 
 | # | Group | Items |
 |---|---|---|
-| 1 | Overview | **Quick check** · Used Mac check · **Intel-only apps · Time Machine · Diagnostic report** |
+| 1 | Overview | **Quick check · Used Mac check** · **Intel-only apps · Time Machine · Diagnostic report** |
 | 2 | Power & battery | Energy mode · Sleep mode · Start up on lid open · **Battery and charging · Why the Mac stays awake · SMC/NVRAM guide** · Hard drive protection |
 | 3 | Network | **Network quality · Flush DNS cache · DNS and interfaces** · DHCP · **Wi-Fi** · TCP (advanced) |
 | 4 | Security | **Security status** · Firewall · **MDM check** · Touch ID for sudo · **Login and background items** · App privacy reset |
@@ -110,6 +111,24 @@ Flags:
 ./bin/macopt --no-clear     # keep scrollback (good for logs, demos)
 ./bin/macopt --version
 ```
+
+### The SSD helper (Used Mac check)
+
+Lifetime SSD counters (data written, power cycles, wear) come from a small
+read-only C program, `helpers/nvme_smart.c`, that uses Apple's public IOKit
+NVMe SMART API. macopt tries, in order:
+
+1. build it from that source into `~/Library/Application Support/macopt/helpers`
+   when the Command Line Tools are installed (`xcode-select --install`);
+2. the prebuilt universal copy shipped in the release tarball
+   (`helpers/bin/nvme_smart`), built by GitHub Actions from the tagged commit;
+   macopt checks its `.sha256` and skips a quarantined copy. To check where
+   it came from:
+   `gh attestation verify helpers/bin/nvme_smart --repo koding88/MacBook-Optimization-Script`
+3. JXA (`osascript`), which relies on an undocumented Apple symbol;
+4. only the Verified/Failing status from `diskutil`.
+
+The screen says which one it used.
 
 ## Structure
 
