@@ -505,6 +505,12 @@ K_fo_as="关机。按住电源按钮直到出现“正在载入启动选项”�
 K_fo_intel="开机或重新启动后立即按住 Shift，直到出现登录窗口。设置了固件密码的 Mac 无法进入安全模式。"
 K_fo_after="从苹果菜单正常重新启动。如果问题消失，原因是缓存。如果问题再次出现，通常是某个登录项或你安装的字体；在字体册中移除最近安装的字体后再试。"
 
+K_it_electron_d="导致 macOS 26 卡顿的应用"
+K_el_bad="仍受影响"
+K_el_fix="请更新这些应用：Electron 36.9.2、37.6.0、38.2.0、39.0.0 及更高版本已修复。如果应用还没有更新，不用时退出即可消除卡顿。"
+K_el_none="未发现受影响的 Electron 应用（已检查 %s 个 Electron 应用）。"
+K_el_note="覆盖了 macOS 私有函数的 Electron 应用会让 WindowServer 在 macOS 26 上大量占用 GPU，使整个系统变慢（electron#48311）。已按框架内容检查 /Applications 和 ~/Applications。"
+
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="当前模式及所有尺寸，含 HiDPI"
 K_dp_kind="类型"

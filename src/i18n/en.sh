@@ -505,6 +505,12 @@ K_fo_as="Shut down. Press and hold the power button until \"Loading startup opti
 K_fo_intel="Turn on or restart the Mac and immediately hold Shift until the login window appears. A Mac with a firmware password cannot start in safe mode."
 K_fo_after="Restart normally from the Apple menu. If the problem is gone, the caches were the cause. If it comes back, a login item or a font you installed is likely; remove recent fonts in Font Book and try again."
 
+K_it_electron_d="Apps that make macOS 26 lag"
+K_el_bad="Still affected"
+K_el_fix="Update these apps: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 and later no longer cause it. If an app has no update yet, quitting it while you do not need it stops the lag."
+K_el_none="No affected Electron app found (%s Electron apps checked)."
+K_el_note="Electron apps that override a private macOS function make WindowServer use the GPU heavily on macOS 26, so the whole system feels slow (electron#48311). Checked: /Applications and ~/Applications, by the framework's content."
+
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Current mode and every size, HiDPI included"
 K_dp_kind="Type"

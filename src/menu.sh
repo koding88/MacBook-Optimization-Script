@@ -75,7 +75,7 @@ ITEMS=(
 
     "8|K_it_crash||K_it_crash_d|screen_crash"
     "8|K_it_restart|todo||"
-    "8|K_it_electron|min:2600 upto:26 todo||"
+    "8|K_it_electron|min:2600 upto:26|K_it_electron_d|screen_electron"
     "8|K_it_font||K_it_font_d|screen_font"
     "8|K_it_homeperm|todo||"
     "8|K_it_verify|todo||"
