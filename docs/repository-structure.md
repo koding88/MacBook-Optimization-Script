@@ -23,7 +23,8 @@ MacBook-Optimization-Script/
 │   │   ├── vi.sh
 │   │   └── zh.sh
 │   ├── jxa/
-│   │   └── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
+│   │   ├── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
+│   │   └── displays.js         read-only list of displays and modes, hidden HiDPI included
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
 │   └── screens/
 │       ├── about.sh
@@ -34,7 +35,8 @@ MacBook-Optimization-Script/
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide
-│       └── fix.sh              Troubleshooting: crashes and panics
+│       ├── fix.sh              Troubleshooting: crashes and panics
+│       └── display.sh          Displays: info and every mode
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/

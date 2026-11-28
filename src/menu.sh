@@ -84,7 +84,7 @@ ITEMS=(
     "8|K_it_trim|intel todo||"
     "8|K_it_periodic|upto:14 cmd:periodic todo||"
 
-    "9|K_it_dispinfo|todo||"
+    "9|K_it_dispinfo||K_it_dispinfo_d|screen_dispinfo"
     "9|K_it_res|todo||"
     "9|K_it_hidpi|todo||"
 )
