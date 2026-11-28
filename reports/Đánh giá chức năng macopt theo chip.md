@@ -287,9 +287,10 @@ Toàn bộ cấu trúc dưới đây là INFERENCE. Ký hiệu chip: **Cả hai*
 | | Giữ máy thức (`caffeinate`) / nâng cao `disablesleep` | Cả hai | — / opt | tự hoàn tác |
 | | Chế độ ngủ (hibernatemode) | Cả hai | có | `autopoweroff` chỉ Intel |
 | | Tự bật khi mở nắp/cắm sạc | Intel 2016+ (`AutoBoot`) / AS 15+ (`BootPreference`) | có | AS < 15: không hỗ trợ |
-| | Sức khỏe pin & giới hạn sạc | Cả hai; Charge Limit chỉ AS 26.4+ | — | chỉ đọc + mở Settings |
+| | Sức khỏe pin & giới hạn sạc | Cả hai | — đọc / có ghi | đọc trạng thái trên mọi bản; đặt giới hạn: AS 26.4+ dùng Charge Limit gốc, máy khác ghi SMC qua helper C + sudo, có hoàn tác (quyết định 28/11, xem mục AlDente/TG Pro) |
+| | Luồng điện & % pin phần cứng (adapter W, tải hệ thống, nạp/xả, `NotChargingReason`, đèn MagSafe) | Cả hai, laptop | — | `ioreg -rn AppleSmartBattery`, chỉ đọc |
 | | Hướng dẫn reset SMC/NVRAM | AS / Intel T2 / Intel non-T2 | — | chỉ in hướng dẫn |
-| | N1 Vì sao máy không ngủ / hao pin | Cả hai | — | |
+| | N1 Vì sao máy không ngủ / hao pin, kèm app tốn điện (`top -o power`) | Cả hai | — | |
 | | Bật lại bảo vệ ổ HDD (`sms 1`) | Intel laptop có HDD | có | chỉ khi `pmset -g cap` có `sms` (thực tế 10.15) |
 | **3. Mạng** | Kiểm tra chất lượng mạng (`networkQuality`) | Cả hai | — | macOS 12+ |
 | | Xóa DNS cache | Cả hai | có | |
@@ -316,7 +317,7 @@ Toàn bộ cấu trúc dưới đây là INFERENCE. Ký hiệu chip: **Cả hai*
 | | Dock | Cả hai | — | `springboard-*` chỉ ≤ 15 |
 | | Liquid Glass | Cả hai | — | 26.1+ (Intel tối đa 26) |
 | | N12 Finder, ảnh chụp màn hình, bàn phím | Cả hai | — | có hoàn tác |
-| **7. Giám sát** | CPU, GPU, Bộ nhớ, Pin, Ổ đĩa, Mạng, Nhiệt | Cả hai (parser rẽ nhánh) | — / opt (`powermetrics`) | |
+| **7. Giám sát** | CPU, GPU, Bộ nhớ, Pin, Ổ đĩa, Mạng, Nhiệt (cảm biến SMC + quạt qua JXA, không sudo) | Cả hai (parser rẽ nhánh) | — / opt (`powermetrics`) | bảng tên khóa theo đời chip |
 | | N5 “Mac chậm/nóng” có giải thích | Cả hai | — | |
 | **8. Khắc phục sự cố (nâng cao)** | Lỗi font → hướng dẫn Safe Mode | Cả hai (thao tác khác nhau) | — | |
 | | N7 Crash, kernel panic, vi phạm tài nguyên | Cả hai | — | |
@@ -336,6 +337,14 @@ Toàn bộ cấu trúc dưới đây là INFERENCE. Ký hiệu chip: **Cả hai*
 
 Mục cuối cùng của lộ trình là tính năng tự cập nhật mà tác giả muốn, với ưu tiên thấp nhất. Phần này **chưa được nghiên cứu**, nên toàn bộ là đề xuất (INFERENCE). Có hai cách cài cần hai cách cập nhật. Nếu cài bằng `git clone`, macopt chạy `git fetch` rồi `git pull --ff-only` (cũng nên kiểm tra thư mục làm việc sạch trước khi pull). Nếu cài từ tarball của GitHub Release, macopt tải bản mới, kiểm tra trước khi thay thế (checksum hoặc chữ ký, giải nén vào thư mục tạm, chạy `macopt --version`), rồi mới tráo thư mục. Cả hai cách đều kiểm tra bản mới tối đa một lần mỗi ngày, luôn hỏi trước khi cập nhật, và không bao giờ tự chạy với sudo.
 
+## Học từ AlDente và TG Pro (quyết định 28/11)
+
+Chi tiết, nguồn và mã thử: `research_notes/Xác minh trực tuyến/aldente_tgpro.md`. **QUYẾT ĐỊNH CỦA TÁC GIẢ:** thêm bốn nhóm chỉ đọc: (1) nhiệt độ cảm biến và tốc độ quạt đọc từ SMC qua JXA, không sudo; (2) luồng điện và % pin phần cứng; (3) app tốn điện, gộp vào N1; (4) trạng thái giới hạn sạc, Optimized Charging và hướng dẫn hiệu chuẩn bằng tay, hỗ trợ cả macOS cũ chứ không chỉ 26.4+. **Đặt giới hạn sạc trên cả hai chip:** tác giả chấp nhận thêm helper C và sudo, tức **mở ngoại lệ cho quyết định “không ghi SMC”**, và vẫn làm theo khuôn mẫu sẵn có (hỏi sudo một lần, lưu giá trị cũ, đọc lại để xác nhận, hoàn tác, ghi lịch sử).
+
+**FACT (LOCAL, M2 Pro 13.2):** JXA đọc được 243 khóa `T*` trong 1,4 giây; TG Pro hiện tên thân thiện nhờ bảng tra theo đời máy. Lần đọc đầu tiên sau khi mở kết nối từng trả giá trị không hợp lý cho vài khóa, nên phải đọc hai lần hoặc lọc ngoài 10–130 °C (INFERENCE). Bảng tên khóa công khai có trong Stats (MIT, `Modules/Sensors/values.swift`).
+
+**Chưa chốt, phải hỏi lại trước Giai đoạn 4 (INFERENCE từ ghi chú):** Intel `BCLM` là giới hạn do phần cứng tự giữ, ghi một lần là đủ. Apple Silicon dưới 26.4 không có khóa “giới hạn %”; AlDente và `battery` bật/tắt sạc (`CH0B/CH0C` hoặc `CHTE`) theo mức pin, nên cần một tiến trình chạy nền với quyền root (launchd daemon). Từ firmware đi kèm 26.7/15.8/27, các khóa này đã mất và chỉ còn Charge Limit gốc. Không làm: xả pin khi đang cắm (`CHIE`), điều khiển quạt, Auto Boost, ghi đè hệ thống quạt (đều tắt cơ chế an toàn của macOS).
+
 ## Những điều phải thử trên phần cứng thật trước khi viết code
 
 Mọi kiểm chứng tại chỗ đều là lệnh chỉ đọc trên một máy duy nhất (M2 Pro, macOS 13.2). Ngày 28/11/2026, 19 câu hỏi dưới đây được xác minh lại bằng nguồn trực tuyến (tài liệu Apple, mã nguồn Apple OSS như `PowerManagement`, `IOKitUser`, `xnu`, `system_cmds`, man page và output thật của người dùng). Chi tiết và URL ở `research_notes/Xác minh trực tuyến/` (power_boot_intel, security_mdm_auth, tools_defaults_monitoring). Cột “Trạng thái”: **Đã rõ** là có FACT đủ để viết code; **Một phần** là đủ để viết code an toàn (đọc lại sau khi ghi, làm mờ khi không chắc) nhưng còn điểm phải thử; **Còn mở** là chưa có bằng chứng.
@@ -354,7 +363,7 @@ Mọi kiểm chứng tại chỗ đều là lệnh chỉ đọc trên một máy
 | 10 | `atsutil`, `resetUserPermissions`, `log erase` | Một phần | Còn tới 26; `atsutil server` báo không hỗ trợ từ 14 | Bản 27 |
 | 11 | Khóa `defaults` giao diện trên 26/27 | Một phần | `springboard-*`, `expose-animation-duration`, `NSAutomaticWindowAnimationsEnabled` mất tác dụng trên 26; `DSDontWriteNetworkStores` vẫn có tài liệu | Khóa Liquid Glass (Clear/Tinted, thanh trượt 27) |
 | 12 | Giám sát trên Intel | Đã rõ | `hw.perflevel0` có từ 12 (một mức); GPU đọc `Device Utilization %` rồi `GPU Activity(%)`; `MaxCapacity` là mAh trên Intel; `pmset -g therm` có `CPU_Speed_Limit` | “Maximum Capacity” trong `system_profiler` trên Intel (dùng `Full Charge Capacity`) |
-| 13 | `powermetrics` và quạt trên AS | Đã rõ | 10 sampler trên 13.2 và 26.2, không có `smc`; không có nguồn nhiệt độ CPU hay quạt bằng bash không sudo | — |
+| 13 | `powermetrics` và quạt trên AS | Đã rõ (sửa 28/11) | 10 sampler trên 13.2 và 26.2, không có `smc`. **Sửa:** JXA mở AppleSMC không cần sudo và đọc được 243 khóa nhiệt độ `T*` kiểu `flt` (215 khóa trong 10–130 °C) cùng `FNum/F0Ac/F0Mn/F0Mx` trong 1,4 giây (LOCAL, M2 Pro 13.2; aldente_tgpro §1) | Intel non-T2/T2, AS 14/15/26/27; lần đọc đầu của vài khóa từng trả giá trị cũ (Tp01 = 6,7 °C) |
 | 14 | Định dạng `vm_stat`, `netstat` | Một phần | `vm_stat` giữ nhãn từ 10.15 tới 26 (đọc mã nguồn) | `netstat -ib`, `top` trên 27 |
 | 15 | `/etc/sysctl.conf` lúc boot | Một phần | Man page 15.7 vẫn nói có đọc, nhưng nhiều báo cáo không giữ giá trị; nên dùng LaunchDaemon | 26/27; chặn “Allow in background” trên Tahoe |
 | 16 | `periodic` gỡ ở 15 hay 26 | Đã rõ | Gỡ từ 15.0 | — |
