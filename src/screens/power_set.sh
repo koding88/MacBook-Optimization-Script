@@ -354,6 +354,7 @@ screen_sms() {
 # at every start, put it back.
 CAFF_START=0
 CAFF_SECS=0
+CAFF_WANT_LID=0
 
 screen_caff() {
     local sd
@@ -399,7 +400,7 @@ caff_draw() {
         else
             mon_row "$(t K_caff_for)" "$(caff_hms "$gone")"
         fi
-        if (( CAFF_LID == 1 )); then
+        if (( CAFF_WANT_LID == 1 )); then
             printf '\n'
             finding "$C_YELLOW" "$(t K_caff_lid_warn)"
         fi
@@ -411,6 +412,7 @@ caff_draw() {
 caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     local secs="$1" lid="$2" rc=0 args
     # Sleep already off (another tool, or by hand): use it, never undo it.
+    CAFF_WANT_LID="$lid"
     [[ "$lid" == 1 && "$(sleep_disabled)" == 1 ]] && lid=0
     if (( lid == 1 )); then
         act_open "$(t K_caff_lid_body)"
@@ -594,8 +596,10 @@ chg_install() { # chg_install <limit>
     # Once files were copied, a failure leaves nothing half-installed (a
     # failure before that leaves an earlier limit as it was).
     if (( rc != 0 && copied == 1 )); then
+        # The card shows the first failure; this one is added to it.
         # shellcheck disable=SC2046
-        task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args)
+        task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args) \
+            || printf '%s\n' "$(t K_cl_e_normal)" >> "$TASK_ERR"
     fi
     act_result "$rc" K_act_apply "$(printf "$(t "K_cl_ok_$PLAT_ARCH")" "$limit" "$(( limit - 5 ))")"
 }

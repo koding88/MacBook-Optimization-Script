@@ -45,7 +45,6 @@ pw_batt_draw() {
             chwa)   by="bclm" ;;
         esac
         mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}($by)${C_RESET}"
-        (( CHG_SVC == 1 )) && [[ "$CHG_BY" == native ]] && finding "$C_YELLOW" "$(t K_cl_native_svc)"
     else
         mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
     fi
@@ -56,6 +55,8 @@ pw_batt_draw() {
             mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
         fi
     fi
+    # Upgraded to 26.4+ with macopt's service still there: two limiters.
+    (( CHG_SVC == 1 && PLAT_OS >= 2604 )) && [[ "$PLAT_ARCH" == as ]] && finding "$C_YELLOW" "$(t K_cl_native_svc_b)"
     (( CHG_NOAC == 1 )) && mon_row "$(t K_pw_input)" "$(st "$C_YELLOW" "$(t K_pw_noac)")"
     # ACLC is read even without a cable; its meaning then is not known.
     (( FL_EXT == 1 )) && case "$CHG_LED" in

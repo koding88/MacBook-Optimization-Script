@@ -148,14 +148,15 @@ function primary(have) {
     return ['CH0B', 'CH0C'].filter(function (k) { return have[k]; });
 }
 
-// release — every switch that is not 0 back to 0; tries them all, then
-// throws if any failed, so one stubborn key cannot block the others.
-function release(conn, have) {
+// release — every switch that is not 0 back to 0; tries them all, so one
+// stubborn key cannot block the others. Throws when a key in <must> failed
+// (all of them when <must> is not given).
+function release(conn, have, must) {
     var failed = [];
     Object.keys(have).forEach(function (k) {
         if (!nonzero(have[k])) return;
         try { writeKey(conn, k, STOP[k].map(function () { return 0; })); }
-        catch (e) { failed.push(String(e.message || e)); }
+        catch (e) { if (!must || must.indexOf(k) >= 0) failed.push(String(e.message || e)); }
     });
     if (failed.length) throw new Error(failed.join('; '));
 }
@@ -179,7 +180,8 @@ function tick(conn, limit) {
         return 'stop ' + pct;
     }
     if (pct <= limit - RESUME_GAP && any) {
-        release(conn, have);
+        // Only the switch set in use decides; a leftover key is best effort.
+        release(conn, have, keys);
         return 'charge ' + pct;
     }
     return 'hold ' + pct;
