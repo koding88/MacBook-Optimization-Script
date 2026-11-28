@@ -92,3 +92,89 @@ netinfo_draw() {
 }
 
 screen_netinfo() { view_static netinfo_collect netinfo_draw; }
+
+# ---------------------------------------------------------------- Wi-Fi details
+# `wdutil info` needs root. Only its WIFI section is read; the raw output (MAC
+# addresses, Bluetooth device names) is wiped as soon as it is parsed. The
+# signal and SNR bands are common rules of thumb, not Apple's.
+wf_phy_name() {
+    case "$1" in
+        11be) printf 'Wi-Fi 7 (802.11be)' ;;
+        11ax) [[ "$WF_BAND" == 6 ]] && printf 'Wi-Fi 6E (802.11ax)' || printf 'Wi-Fi 6 (802.11ax)' ;;
+        11ac) printf 'Wi-Fi 5 (802.11ac)' ;;
+        11n)  printf 'Wi-Fi 4 (802.11n)' ;;
+        *)    printf '802.%s' "$1" ;;
+    esac
+}
+
+wf_draw() {
+    local v snr
+    ADV=()
+    if [[ "$WF_POWER" == Off ]]; then
+        mon_row "Wi-Fi" "$(t K_st_off)"
+        return 0
+    fi
+    if [[ -z "$WF_SSID" ]]; then
+        mon_row "Wi-Fi" "$(t K_wf_nocon)"
+        return 0
+    fi
+    mon_row "$(t K_net_ssid)" "$WF_SSID"
+
+    case "$WF_SEC" in
+        *WPA3*|*WPA2*) mon_row "$(t K_wf_sec)" "$(st "$C_GREEN" "$WF_SEC")" ;;
+        "")            ;;
+        *)             mon_row "$(t K_wf_sec)" "$(st "$C_RED" "$WF_SEC")"
+                       adv "$C_RED" "$(t K_fix_wf_sec)" ;;
+    esac
+    [[ -n "$WF_PHY" ]] && mon_row "$(t K_wf_std)" "$(wf_phy_name "$WF_PHY")"
+    if [[ -n "$WF_BAND" ]]; then
+        v="$WF_BAND GHz $G_SEP $(printf "$(t K_wf_ch)" "$WF_CH")${WF_WIDTH:+ $G_SEP $WF_WIDTH MHz}"
+        mon_row "$(t K_wf_band)" "$v"
+    fi
+
+    if [[ -n "$WF_RSSI" ]]; then
+        if (( WF_RSSI >= -60 )); then
+            mon_row "$(t K_wf_rssi)" "$(st "$C_GREEN" "$WF_RSSI dBm $G_SEP $(t K_wf_good)")"
+        elif (( WF_RSSI >= -70 )); then
+            mon_row "$(t K_wf_rssi)" "$(st "$C_YELLOW" "$WF_RSSI dBm $G_SEP $(t K_wf_fair)")"
+        else
+            mon_row "$(t K_wf_rssi)" "$(st "$C_RED" "$WF_RSSI dBm $G_SEP $(t K_wf_weak)")"
+            adv "$C_YELLOW" "$(t K_fix_wf_weak)"
+        fi
+    fi
+    if [[ -n "$WF_RSSI" && -n "$WF_NOISE" ]]; then
+        snr=$(( WF_RSSI - WF_NOISE ))
+        mon_row "$(t K_wf_noise)" "$WF_NOISE dBm"
+        if (( snr >= 25 )); then
+            mon_row "SNR" "$(st "$C_GREEN" "$snr dB $G_SEP $(t K_wf_good)")"
+        elif (( snr >= 15 )); then
+            mon_row "SNR" "$(st "$C_YELLOW" "$snr dB $G_SEP $(t K_wf_fair)")"
+        else
+            mon_row "SNR" "$(st "$C_RED" "$snr dB $G_SEP $(t K_wf_weak)")"
+            adv "$C_YELLOW" "$(t K_fix_wf_noise)"
+        fi
+    fi
+    [[ -n "$WF_RATE" ]] && mon_row "$(t K_wf_rate)" "$WF_RATE Mbps${WF_NSS:+ $G_SEP $(printf "$(t K_wf_nss)" "$WF_NSS")}"
+    [[ "$WF_BAND" == 2.4 ]] && adv "$C_BLUE" "$(t K_fix_wf_24)"
+    printf '\n'
+    note "$(t K_wf_note)"
+    adv_draw
+}
+
+screen_wifi() {
+    local rc
+    act_open "$(t K_wf_body)"
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_wf_run)" sudo -n wdutil info
+    rc=$?
+    if (( rc != 0 )); then
+        : > "$TASK_LOG"
+        act_result "$rc" K_act_run ""
+        return 0
+    fi
+    wf_parse "$TASK_LOG"
+    : > "$TASK_LOG"
+    printf '\n'
+    wf_draw
+    pause "$(t K_press_enter)"
+}

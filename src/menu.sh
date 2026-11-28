@@ -39,7 +39,7 @@ ITEMS=(
     "3|K_it_dns||K_it_dns_d|screen_dns"
     "3|K_it_netinfo||K_it_netinfo_d|screen_netinfo"
     "3|K_it_dhcp|todo||"
-    "3|K_it_wifi|todo||"
+    "3|K_it_wifi|cmd:wdutil|K_it_wifi_d|screen_wifi"
     "3|K_it_tcp|todo||"
 
     "4|K_it_secstat||K_it_secstat_d|screen_secstat"

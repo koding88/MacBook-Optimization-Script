@@ -9,7 +9,7 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > Machine, Intel-only apps and the diagnostic report; *Security status* and
 > the read-only *MDM check* and *Login and background items*; in *Power &
 > battery*, battery and charging, why the Mac stays awake, and the SMC/NVRAM
-> guide; in *Network*, network quality and DNS/ports; *Crashes and panics* and the *font/safe mode guide*; *Laggy Electron apps* (macOS 26); *Display info*;
+> guide; in *Network*, network quality, DNS/ports and Wi-Fi details; *Crashes and panics* and the *font/safe mode guide*; *Laggy Electron apps* (macOS 26); *Display info*;
 > *Flush DNS cache*; and *.DS_Store on network drives* (with undo).
 
 ```
@@ -51,7 +51,7 @@ quits from anywhere.
 |---|---|---|
 | 1 | Overview | **Quick check** · Used Mac check · **Intel-only apps · Time Machine · Diagnostic report** |
 | 2 | Power & battery | Energy mode · Sleep mode · Start up on lid open · **Battery and charging · Why the Mac stays awake · SMC/NVRAM guide** · Hard drive protection |
-| 3 | Network | **Network quality · Flush DNS cache · DNS and interfaces** · DHCP · Wi-Fi · TCP (advanced) |
+| 3 | Network | **Network quality · Flush DNS cache · DNS and interfaces** · DHCP · **Wi-Fi** · TCP (advanced) |
 | 4 | Security | **Security status** · Firewall · **MDM check** · Touch ID for sudo · **Login and background items** · App privacy reset |
 | 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
 | 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |

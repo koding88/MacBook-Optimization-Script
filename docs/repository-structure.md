@@ -29,7 +29,7 @@ MacBook-Optimization-Script/
 │   └── screens/
 │       ├── about.sh
 │       ├── history.sh
-│       ├── network.sh          Flush DNS cache, network quality, DNS and ports
+│       ├── network.sh          Flush DNS cache, network quality, DNS and ports, Wi-Fi details
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
