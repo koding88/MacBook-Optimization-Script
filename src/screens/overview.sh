@@ -7,7 +7,10 @@ REPORT=0   # 1 while the report is drawn: names of disks are left out
 # ---------------------------------------------------------------- Time Machine
 tm_last_row() {
     local d
-    if (( ${#TM_DEST[@]} == 0 )); then
+    if (( TM_FDA == 0 )); then
+        mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_fda)")"
+        adv "$C_YELLOW" "$(t K_fix_tm_fda)"
+    elif (( ${#TM_DEST[@]} == 0 )); then
         mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_none)")"
         adv "$C_YELLOW" "$(t K_fix_tm_none)"
     elif [[ -n "$TM_LAST" ]]; then
