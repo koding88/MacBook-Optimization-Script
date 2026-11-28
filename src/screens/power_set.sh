@@ -121,9 +121,16 @@ pm_reset() {
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     task_run "$(t K_pm_s_reset)" sudo -n pmset restoredefaults
     rc=$?
+    # The energy mode is the one value whose default is known everywhere.
+    if (( rc == 0 )) && [[ -n "$PM_KEY" ]]; then
+        task_run "$(t K_ds_s_verify)" pm_are mode 0
+        rc=$?
+    fi
     if (( rc == 0 )); then
         for s in b c; do
-            for k in mode hibernatemode standby autopoweroff; do saved_del "pm.$s.$k"; done
+            for k in mode hibernatemode standby autopoweroff; do
+                saved_del "pm.$s.$k" || { note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; break 2; }
+            done
         done
     fi
     act_result "$rc" K_act_reset "$(t K_pm_reset_ok)"
@@ -403,6 +410,8 @@ caff_draw() {
 
 caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     local secs="$1" lid="$2" rc=0 args
+    # Sleep already off (another tool, or by hand): use it, never undo it.
+    [[ "$lid" == 1 && "$(sleep_disabled)" == 1 ]] && lid=0
     if (( lid == 1 )); then
         act_open "$(t K_caff_lid_body)"
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
@@ -497,6 +506,10 @@ screen_chglimit() {
             fail) mon_row "$(t K_cl_svc)" "$(st "$C_RED" "$(printf "$(t K_cl_svc_fail)" "$CHG_SVC_CODE")")" ;;
         esac
 
+        if [[ "$CHG_ROUTE" == native ]] && (( CHG_SVC == 1 )); then
+            printf '\n'
+            finding "$C_YELLOW" "$(t K_cl_native_svc)"
+        fi
         others=$(chg_others | tr '\n' ' ')
         if [[ -n "$others" ]]; then
             printf '\n'
@@ -611,7 +624,7 @@ chg_remove() {
     rc=$?
     if (( rc == 0 )); then
         # shellcheck disable=SC2086
-        task_run "$(t K_cl_s_normal)" sudo -n /usr/bin/osascript -l JavaScript "$CHG_JS_SRC" normal $bclm $bfcl
+        task_run "$(t K_cl_s_normal)" chg_normal $bclm $bfcl
         rc=$?
     fi
     if (( rc == 0 )); then

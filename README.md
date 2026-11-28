@@ -153,7 +153,9 @@ one small launchd job that runs as root once a minute:
   of `src/jxa/charge.js`)
 
 Both belong to root, in folders only root can write (macopt checks that
-before installing), so nothing running as you can change what root runs.
+before installing), so nothing running as you can change what the service
+runs. (Like every admin step macopt takes, installing and removing it run
+macopt's own files with sudo.)
 `charge.js` writes only the charging keys: `CHTE`, `CH0B`, `CH0C` on Apple
 silicon (charging stops at the limit, starts again 5% below it), `BCLM` and
 `BFCL` on Intel. It never cuts the adapter (`CHIE`). Removing the limit stops

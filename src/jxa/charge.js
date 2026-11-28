@@ -4,7 +4,8 @@
 //
 //   osascript -l JavaScript charge.js tick <limit>
 //       One step of the charge-limit service (launchd runs it every minute).
-//       Apple silicon: stop charging at <limit>%, allow it again at
+//       Apple silicon: stop charging at <limit>% (CHTE, or CH0B + CH0C on
+//       firmware without it), allow it again at
 //       <limit - 5>%, like macOS's own Charge Limit. Intel: put BCLM back to
 //       <limit> (and BFCL, the MagSafe light, to <limit - 5>) when something
 //       reset it; the hardware keeps it from there.
@@ -140,6 +141,25 @@ function switches(conn) {
     return have;
 }
 
+// primary — the switch set that stops charging: CHTE when the firmware has
+// it, else CH0B + CH0C (the same choice as battery.sh).
+function primary(have) {
+    if (have.CHTE) return ['CHTE'];
+    return ['CH0B', 'CH0C'].filter(function (k) { return have[k]; });
+}
+
+// release — every switch that is not 0 back to 0; tries them all, then
+// throws if any failed, so one stubborn key cannot block the others.
+function release(conn, have) {
+    var failed = [];
+    Object.keys(have).forEach(function (k) {
+        if (!nonzero(have[k])) return;
+        try { writeKey(conn, k, STOP[k].map(function () { return 0; })); }
+        catch (e) { failed.push(String(e.message || e)); }
+    });
+    if (failed.length) throw new Error(failed.join('; '));
+}
+
 function tick(conn, limit) {
     var bclm = readKey(conn, 'BCLM'), bfcl, have, keys, pct, stopped, any;
     if (bclm) {                                   // Intel
@@ -149,17 +169,17 @@ function tick(conn, limit) {
         return 'intel ' + limit;
     }
     have = switches(conn);
-    keys = Object.keys(have);
+    keys = primary(have);
     if (!keys.length) throw new Error('no charge keys');
     pct = battery();
     stopped = keys.every(function (k) { return same(have[k], STOP[k]); });
-    any = keys.some(function (k) { return nonzero(have[k]); });
+    any = Object.keys(have).some(function (k) { return nonzero(have[k]); });
     if (pct >= limit && !stopped) {
         keys.forEach(function (k) { writeKey(conn, k, STOP[k]); });
         return 'stop ' + pct;
     }
     if (pct <= limit - RESUME_GAP && any) {
-        keys.forEach(function (k) { writeKey(conn, k, STOP[k].map(function () { return 0; })); });
+        release(conn, have);
         return 'charge ' + pct;
     }
     return 'hold ' + pct;
@@ -176,10 +196,7 @@ function normal(conn, bclmArg, bfclArg) {
         }
         return 'intel ' + bclm;
     }
-    have = switches(conn);
-    Object.keys(have).forEach(function (k) {
-        if (nonzero(have[k])) writeKey(conn, k, STOP[k].map(function () { return 0; }));
-    });
+    release(conn, switches(conn));
     return 'normal';
 }
 
