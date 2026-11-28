@@ -5,13 +5,15 @@
 
 # ---------------------------------------------------------------- power flow
 # io_top <ioreg text> <key> — a top-level value ("Voltage" = 12648 → 12648)
-io_top() { awk -v k="\"$2\"" '$1 == k && $2 == "=" { print $3; exit }' <<< "$1"; }
+# printf |, not <<<: bash 3.2 writes here-strings to a temp file, and the
+# battery text holds its serial number.
+io_top() { printf '%s\n' "$1" | awk -v k="\"$2\"" '$1 == k && $2 == "=" { print $3; exit }'; }
 
 # io_sub <ioreg text> <dict> <key> — a value inside a one-line dict
 io_sub() {
     awk -v d="\"$2\"" -v k="\"$3\"=" '$1 == d && $2 == "=" {
         i = index($0, k); if (!i) exit
-        s = substr($0, i + length(k)); sub(/[,}].*/, "", s); print s; exit }' <<< "$1"
+        s = substr($0, i + length(k)); sub(/[,}].*/, "", s); print s; exit }' <(printf '%s\n' "$1")
 }
 
 # flow_read — FL_EXT (1 on power), FL_CHG (1 charging), FL_HW (% from the raw

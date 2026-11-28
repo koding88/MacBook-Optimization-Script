@@ -1,9 +1,12 @@
 # Builds the read-only SMART helper (helpers/nvme_smart.c) as a universal
 # binary from the tagged commit, records a build provenance attestation, and
 # publishes it with a release tarball. macopt uses this prebuilt helper only on
-# Macs without the Command Line Tools; it checks the .sha256 and refuses a
-# quarantined copy. Verify a download with:
-#   gh attestation verify nvme_smart --repo koding88/MacBook-Optimization-Script
+# Macs without the Command Line Tools. Its .sha256 only catches a damaged
+# copy; where it came from is checked with the attestation:
+#   gh attestation verify nvme_smart --repo koding88/MacBook-Optimization-Script \
+#     --source-ref refs/tags/vX.Y.Z \
+#     --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/helper.yml
+# A manual run only builds (no attestation, no release).
 name: helper
 
 on:
@@ -11,16 +14,20 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# One job: the release needs the built files. Manual runs are limited to people
+# with write access anyway.
 permissions:
-  contents: write        # create the release
+  contents: write        # create the release (tags only)
   id-token: write        # sign the attestation
   attestations: write
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15    # macos-14 was retired on 2026-11-02; avoid -latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build universal helper
         run: |
@@ -35,6 +42,8 @@ jobs:
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          COPYFILE_DISABLE: '1'   # no ._ AppleDouble files in the tarball
         run: |
           name="macopt-${GITHUB_REF_NAME}"
           # bsdtar -r on a git-archive tar replaces it, so build a tree instead.
@@ -48,6 +57,7 @@ jobs:
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
 
       - name: Attest the helper
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6       # v4.2.2
         with:
           subject-path: helpers/bin/nvme_smart

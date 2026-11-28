@@ -132,7 +132,9 @@ mem_read() {
 # ---------------------------------------------------------------- battery
 # Health is the number System Settings shows ("Maximum Capacity"); when it is
 # missing: Apple silicon NominalCharge ÷ Design, Intel MaxCapacity (mAh) ÷ Design.
-# MaxCapacity on Apple silicon is a percentage, not mAh.
+# MaxCapacity on Apple silicon is a percentage, not mAh. The ioreg text holds
+# the battery serial, so it is piped, never put in a here-string (bash 3.2
+# writes those to a temp file).
 batt_read() {
     local line io sp nom des max
     line=$(pmset -g batt 2>/dev/null | grep InternalBattery | head -1)
@@ -144,9 +146,9 @@ batt_read() {
     pmset -g batt 2>/dev/null | head -1 | grep -q "AC Power" && BATT_AC=1
 
     io=$(ioreg -rn AppleSmartBattery -d1 2>/dev/null)
-    BATT_CYCLES=$(awk -F' = ' '/"CycleCount" =/ { print $2; exit }' <<< "$io")
-    BATT_CYCLES_MAX=$(awk -F' = ' '/"DesignCycleCount9C" =/ { print $2; exit }' <<< "$io")
-    BATT_TEMP=$(awk -F' = ' '/"Temperature" =/ { printf "%.1f", $2 / 100; exit }' <<< "$io")
+    BATT_CYCLES=$(awk -F' = ' '/"CycleCount" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
+    BATT_CYCLES_MAX=$(awk -F' = ' '/"DesignCycleCount9C" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
+    BATT_TEMP=$(awk -F' = ' '/"Temperature" =/ { printf "%.1f", $2 / 100; exit }' < <(printf '%s\n' "$io"))
 
     # Static while macopt runs, and system_profiler is the slow part.
     if [[ -z "${BATT_SP_DONE:-}" ]]; then
@@ -155,9 +157,9 @@ batt_read() {
         BATT_HEALTH=$(awk -F': ' '/Maximum Capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<< "$sp")
         BATT_COND=$(awk -F': ' '/Condition:/ { print $2; exit }' <<< "$sp")
         if [[ -z "$BATT_HEALTH" ]]; then
-            des=$(awk -F' = ' '/"DesignCapacity" =/ { print $2; exit }' <<< "$io")
-            nom=$(awk -F' = ' '/"NominalChargeCapacity" =/ { print $2; exit }' <<< "$io")
-            max=$(awk -F' = ' '/"MaxCapacity" =/ { print $2; exit }' <<< "$io")
+            des=$(awk -F' = ' '/"DesignCapacity" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
+            nom=$(awk -F' = ' '/"NominalChargeCapacity" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
+            max=$(awk -F' = ' '/"MaxCapacity" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
             [[ "$PLAT_ARCH" == intel ]] && nom="$max"
             [[ "$nom" =~ ^[0-9]+$ && "$des" =~ ^[0-9]+$ ]] && (( des > 0 )) \
                 && BATT_HEALTH=$(( (nom * 100 + des / 2) / des ))

@@ -121,10 +121,21 @@ NVMe SMART API. macopt tries, in order:
 1. build it from that source into `~/Library/Application Support/macopt/helpers`
    when the Command Line Tools are installed (`xcode-select --install`);
 2. the prebuilt universal copy shipped in the release tarball
-   (`helpers/bin/nvme_smart`), built by GitHub Actions from the tagged commit;
-   macopt checks its `.sha256` and skips a quarantined copy. To check where
-   it came from:
-   `gh attestation verify helpers/bin/nvme_smart --repo koding88/MacBook-Optimization-Script`
+   (`helpers/bin/nvme_smart`), built by GitHub Actions from the tagged commit.
+   macopt compares it with its `.sha256`, which only catches a damaged copy,
+   not a swapped one; it does not run the attestation check for you. Check
+   where it came from yourself:
+
+   ```bash
+   gh attestation verify helpers/bin/nvme_smart \
+     --repo koding88/MacBook-Optimization-Script \
+     --source-ref refs/tags/vX.Y.Z \
+     --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/helper.yml
+   ```
+
+   A copy downloaded through a browser carries the quarantine flag and is
+   skipped (it is not notarised). After verifying it, clear the flag with
+   `xattr -d com.apple.quarantine helpers/bin/nvme_smart`.
 3. JXA (`osascript`), which relies on an undocumented Apple symbol;
 4. only the Verified/Failing status from `diskutil`.
 

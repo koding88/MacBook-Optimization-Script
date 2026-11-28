@@ -11,7 +11,8 @@
  *   data_units_read data_units_written power_cycles power_on_hours
  *   unsafe_shutdowns media_errors error_log_entries
  * A data unit is 1000 × 512 bytes. Exit status: 0 ok, 2 bad argument,
- * 3 no such disk, 4 not an NVMe disk with SMART, 5 plug-in failed, 6 read failed.
+ * 3 no such disk, 4 not an NVMe disk with SMART, 5 plug-in failed, 6 read failed,
+ * 7 a counter beyond 64 bits (never seen on a real disk).
  *
  * Build: clang -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 -O2 \
  *          -framework IOKit -framework CoreFoundation nvme_smart.c -o nvme_smart
@@ -77,6 +78,10 @@ int main(int argc, char **argv)
     if (kr != kIOReturnSuccess) return 6;
 
     /* 128-bit counters: the high half is 0 for any real disk; print the low half. */
+    if (d.DATA_UNITS_READ[1] || d.DATA_UNITS_WRITTEN[1] || d.POWER_CYCLES[1] ||
+        d.POWER_ON_HOURS[1] || d.UNSAFE_SHUTDOWNS[1] || d.MEDIA_ERRORS[1] ||
+        d.NUM_ERROR_INFO_LOG_ENTRIES[1])
+        return 7;
     printf("critical_warning=%u\n", d.CRITICAL_WARNING);
     printf("temperature_k=%u\n", d.TEMPERATURE);
     printf("spare=%u\n", d.AVAILABLE_SPARE);
