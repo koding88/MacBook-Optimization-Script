@@ -28,24 +28,38 @@ mon_pct_row() {
     mon_row "$1" "$(bar "$2" "$cells") ${C_BOLD}$(printf '%3s%%' "$2")${C_RESET}${suffix:+  $suffix}"
 }
 
-# mon_live <collect fn> <draw fn> <seconds> — redraw in place until Enter.
-# Without colour (pipes, NO_COLOR) or with --no-clear it draws once.
+mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final newline
+    local i
+    wrap_text "$(( W - 8 ))" "$1"
+    printf '  %s  %s%s%s' "$(kbd '↵')" "$C_MUTED" "${WRAPPED[0]}" "$C_RESET"
+    for (( i = 1; i < ${#WRAPPED[@]}; i++ )); do
+        printf '\n       %s%s%s' "$C_MUTED" "${WRAPPED[i]}" "$C_RESET"
+    done
+}
+
+# mon_live <collect fn> <draw fn> <seconds> [hint key] — redraw in place until
+# Enter. What was typed before Enter is left in MON_KEY, so a screen can offer
+# an option ("1" then Enter) while it refreshes. Without colour (pipes,
+# NO_COLOR) or with --no-clear it draws once.
 mon_live() {
-    local collect="$1" draw="$2" every="$3" frame
+    local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" frame
+    MON_KEY=""
 
     if (( UI_COLOR == 0 )) || [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
         "$collect"
-        screen_clear
-        ui_header
-        printf '\n'
-        breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
-        printf '\n'
+        act_open ""
         "$draw"
-        pause "$(t K_press_enter)"
+        printf '\n'
+        mon_hint "$(t "$hint")"
+        printf '\n'
+        ui_prompt
+        MON_KEY="$REPLY"
         return 0
     fi
 
-    screen_clear
+    # Some collectors take two seconds; show where we are meanwhile.
+    act_open ""
+    printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
     printf '\033[?25l'
     while :; do
         theme_width
@@ -56,14 +70,15 @@ mon_live() {
             breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
             printf '\n'
             "$draw"
-            printf '\n  %s %s%s%s' "$(kbd '↵')" "$C_MUTED" "$(t K_mon_live)" "$C_RESET"
+            printf '\n'
+            mon_hint "$(t K_mon_auto) $(t "$hint")"
         )"
         # Home, draw over the old frame, clear what is left of each line and below.
         printf '\033[H%s\033[K\033[J' "${frame//$'\n'/$'\033[K\n'}"
         # bash 3.2 returns 1 both on timeout and at end of input. On a terminal
         # a failure is the timeout; from a pipe it is the end, so stop.
-        read -t "$every" -r _ && break
-        [[ -t 0 ]] || break
+        read -t "$every" -r MON_KEY && break
+        [[ -t 0 ]] || { MON_KEY="__quit__"; break; }
     done
     printf '\033[?25h'
     return 0
@@ -228,6 +243,12 @@ screen_mon_net() {
 }
 
 # ---------------------------------------------------------------- temperature
+mon_therm_collect() {
+    therm_read
+    (( PLAT_BATT == 1 )) && batt_read
+    return 0
+}
+
 mon_therm_draw() {
     if [[ -n "$THERM_LIMIT" ]]; then
         if (( THERM_OK == 1 )); then
@@ -240,12 +261,11 @@ mon_therm_draw() {
     else
         mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(t K_th_warn)"
     fi
-    if (( PLAT_BATT == 1 )); then
-        batt_read
-        [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
-    fi
+    (( PLAT_BATT == 1 )) && [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
     printf '\n'
     note "$(t K_th_note)"
+    printf '\n'
+    ui_item 1 "$(t K_th_more)"
 }
 
 # powermetrics needs root: Apple silicon has only a thermal pressure level,
@@ -268,14 +288,8 @@ mon_therm_detail() {
 
 screen_mon_therm() {
     while :; do
-        therm_read
-        act_open ""
-        mon_therm_draw
-        printf '\n'
-        ui_item 1 "$(t K_th_more)"
-        ui_item 0 "$(t K_menu_back)"
-        ui_prompt
-        case "$REPLY" in
+        mon_live mon_therm_collect mon_therm_draw 3 K_mon_opt
+        case "$MON_KEY" in
             1) mon_therm_detail ;;
             q|Q|__quit__) ui_quit ;;
             *) return 0 ;;
@@ -307,13 +321,10 @@ slow_explain() { # slow_explain <command> — prints an i18n key or nothing
     esac
 }
 
-screen_mon_slow() {
-    local i n=0 key pct days d h m free_pct=100
+mon_slow_collect() { cpu_read; mem_read; disk_read; therm_read; }
 
-    act_open ""
-    printf '  %s%s%s\n' "$C_MUTED" "$(t K_slow_sampling)" "$C_RESET"
-    cpu_read; mem_read; disk_read; therm_read
-    act_open ""
+mon_slow_draw() {
+    local i n=0 key pct d h m free_pct=100
 
     section "$(t K_slow_found)" "${C_HUE[CUR_G]}"
     printf '\n'
@@ -323,11 +334,7 @@ screen_mon_slow() {
         key=$(slow_explain "${TOP_CMD[i]}")
         printf '  %s%s%s %s%s%s  %s%%\n' "$C_YELLOW" "$G_DOT" "$C_RESET" \
             "$C_BOLD" "$(trunc_text "$(( W - 14 ))" "${TOP_CMD[i]}")" "$C_RESET" "${TOP_PCT[i]}"
-        if [[ -n "$key" ]]; then
-            note "$(t "$key")"
-        else
-            note "$(t K_slow_p_app)"
-        fi
+        note "$(t "${key:-K_slow_p_app}")"
         n=$(( n + 1 ))
     done
 
@@ -353,5 +360,10 @@ screen_mon_slow() {
 
     printf '\n'
     note "$(t K_slow_note)"
-    pause "$(t K_press_enter)"
+}
+
+screen_mon_slow() {
+    mon_live mon_slow_collect mon_slow_draw 3
+    [[ "$MON_KEY" == [qQ] || "$MON_KEY" == __quit__ ]] && ui_quit
+    return 0
 }

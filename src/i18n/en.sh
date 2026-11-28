@@ -173,7 +173,9 @@ K_it_disk_d="Space, SMART"
 K_it_net_d="IP, live traffic"
 K_it_therm_d="Heat throttling"
 K_it_slow_d="Find the cause, explained"
-K_mon_live="Refreshes by itself. Press Enter to return"
+K_mon_auto="Refreshes by itself."
+K_mon_wait="Reading the numbers..."
+K_mon_opt="Type 1 then Enter for details, or just Enter to return"
 
 K_cpu_chip="Chip"
 K_cpu_cores="Cores"
@@ -242,7 +244,6 @@ K_th_note="macOS does not let tools read the CPU temperature without admin right
 K_th_more="Details with powermetrics (admin)"
 K_th_measure="Measuring for one second"
 
-K_slow_sampling="Taking a two-second sample..."
 K_slow_found="What stands out now"
 K_slow_p_kernel="Not the cause: macOS takes CPU time away from apps to cool the Mac down (Apple support 102172). Look for what is making it hot."
 K_slow_p_ws="Draws everything on screen. It rises with many windows, large displays, or apps that redraw constantly; on macOS 26 older Electron apps are a known cause."
@@ -257,7 +258,7 @@ K_slow_disk="The disk is almost full (%s free). macOS needs free space for swap 
 K_slow_hot="The CPU is being slowed down by heat."
 K_slow_uptime="This Mac has run %s days without a restart. Restarting clears stuck processes."
 K_slow_none="Nothing unusual right now."
-K_slow_note="A snapshot of this moment. If the Mac is slow only sometimes, run this again while it is slow."
+K_slow_note="Refreshes every few seconds. If the Mac is slow only sometimes, keep this open while it happens."
 
 # ---------------------------------------------------------------- about
 K_about_title="About"

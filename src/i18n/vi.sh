@@ -173,7 +173,9 @@ K_it_disk_d="Dung lượng, SMART"
 K_it_net_d="IP, tốc độ hiện tại"
 K_it_therm_d="Giới hạn do nhiệt"
 K_it_slow_d="Tìm nguyên nhân, có giải thích"
-K_mon_live="Tự cập nhật. Nhấn Enter để quay lại"
+K_mon_auto="Tự cập nhật."
+K_mon_wait="Đang đọc số liệu..."
+K_mon_opt="Gõ 1 rồi Enter để xem chi tiết, chỉ Enter để quay lại"
 
 K_cpu_chip="Chip"
 K_cpu_cores="Nhân"
@@ -242,7 +244,6 @@ K_th_note="macOS không cho công cụ đọc nhiệt độ CPU nếu không có
 K_th_more="Xem chi tiết (cần quyền quản trị)"
 K_th_measure="Đang đo trong một giây"
 
-K_slow_sampling="Đang lấy mẫu trong hai giây..."
 K_slow_found="Điều đáng chú ý lúc này"
 K_slow_p_kernel="Không phải nguyên nhân: macOS giành bớt CPU của các app để máy hạ nhiệt (Apple support 102172). Hãy tìm thứ đang làm máy nóng."
 K_slow_p_ws="Vẽ mọi thứ trên màn hình. Tăng khi mở nhiều cửa sổ, màn hình lớn, hoặc app vẽ lại liên tục; trên macOS 26, app Electron cũ là nguyên nhân đã biết."
@@ -257,7 +258,7 @@ K_slow_disk="Ổ gần đầy (còn %s). macOS cần chỗ trống cho swap và 
 K_slow_hot="CPU đang bị giảm tốc do nóng."
 K_slow_uptime="Máy đã chạy %s ngày chưa khởi động lại. Khởi động lại giúp dọn các tiến trình bị kẹt."
 K_slow_none="Lúc này không thấy gì bất thường."
-K_slow_note="Đây là ảnh chụp tại thời điểm này. Nếu máy chỉ chậm lúc có lúc không, hãy chạy lại đúng lúc máy đang chậm."
+K_slow_note="Tự cập nhật vài giây một lần. Nếu máy chỉ chậm lúc có lúc không, hãy để màn này mở đúng lúc máy chậm."
 
 # ---------------------------------------------------------------- giới thiệu
 K_about_title="Giới thiệu"
