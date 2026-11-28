@@ -51,21 +51,12 @@ sys_disk_pct() {
     printf '%s' "$(( (total - avail) * 100 / total ))"
 }
 
-# Activity Monitor's "Memory Used" as Stats computes it:
-# app memory (anonymous − purgeable) + wired + compressed.
+# "Memory Used" as Activity Monitor counts it (see mem_read in metrics.sh).
 sys_mem_pct() {
-    local total pct used
-    total=$(sysctl -n hw.memsize 2>/dev/null)
-    [[ "$total" =~ ^[0-9]+$ ]] && (( total > 0 )) || return 0
-    used=$(vm_stat 2>/dev/null | awk '
-        /page size of/              { gsub(/[^0-9]/, "", $8); ps = $8 }
-        /^Anonymous pages/          { gsub(/\./, "", $3); an = $3 }
-        /^Pages purgeable/          { gsub(/\./, "", $3); pu = $3 }
-        /^Pages wired down/         { gsub(/\./, "", $4); w = $4 }
-        /^Pages occupied by compressor/ { gsub(/\./, "", $5); c = $5 }
-        END { if (ps && an != "") printf "%.0f", (an - pu + w + c) * ps }')
-    [[ "$used" =~ ^[0-9]+$ ]] || return 0
-    pct=$(( used * 100 / total ))
+    local pct
+    mem_read
+    [[ "$MEM_TOTAL" =~ ^[0-9]+$ && "$MEM_USED" =~ ^[0-9]+$ ]] && (( MEM_TOTAL > 0 )) || return 0
+    pct=$(( MEM_USED * 100 / MEM_TOTAL ))
     (( pct > 100 )) && pct=100
     printf '%s' "$pct"
 }

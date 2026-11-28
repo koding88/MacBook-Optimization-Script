@@ -157,13 +157,18 @@ trunc_text() {
     printf '%s…' "$s"
 }
 
-# vis_width <string> — like disp_width, but ignores SGR color codes.
-vis_width() {
+# strip_sgr <string> — the text without SGR color codes
+strip_sgr() {
     local s="$1" out=""
     while [[ "$s" == *$'\033['* ]]; do
         out+="${s%%$'\033['*}"
         s="${s#*$'\033['}"
         s="${s#*m}"
     done
-    disp_width "$out$s"
+    printf '%s' "$out$s"
+}
+
+# vis_width <string> — like disp_width, but ignores SGR color codes.
+vis_width() {
+    disp_width "$(strip_sgr "$1")"
 }

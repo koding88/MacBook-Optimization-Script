@@ -1,0 +1,357 @@
+# shellcheck shell=bash
+# monitor.sh — Monitoring group. Read-only, no sudo except the opt-in
+# powermetrics detail on the temperature screen.
+
+MON_COL=20   # where values start
+
+# mon_row <label> <value> — value may carry colour codes. A value too wide
+# for the pane loses its colours and is cut with "…".
+mon_row() {
+    local value="$2" pad=$(( MON_COL - 2 - $(disp_width "$1") ))
+    (( pad < 1 )) && pad=1
+    if (( $(vis_width "$value") > W - MON_COL )); then
+        value="$(trunc_text "$(( W - MON_COL ))" "$(strip_sgr "$value")")"
+    fi
+    printf '  %s%s%s%*s%s\n' "$C_MUTED" "$1" "$C_RESET" "$pad" '' "$value"
+}
+
+# mon_pct_row <label> <percent> <suffix> — the bar shrinks before the
+# suffix is dropped, so the number always fits.
+mon_pct_row() {
+    local avail=$(( W - MON_COL )) sw cells=16 suffix="$3"
+    [[ "$2" =~ ^[0-9]+$ ]] || { mon_row "$1" "${C_MUTED}—${C_RESET}"; return 0; }
+    sw=$(vis_width "$suffix")
+    while (( cells > 4 && cells + 7 + sw > avail )); do
+        cells=$(( cells / 2 ))
+    done
+    (( cells + 7 + sw > avail )) && suffix=""
+    mon_row "$1" "$(bar "$2" "$cells") ${C_BOLD}$(printf '%3s%%' "$2")${C_RESET}${suffix:+  $suffix}"
+}
+
+# mon_live <collect fn> <draw fn> <seconds> — redraw in place until Enter.
+# Without colour (pipes, NO_COLOR) or with --no-clear it draws once.
+mon_live() {
+    local collect="$1" draw="$2" every="$3" frame
+
+    if (( UI_COLOR == 0 )) || [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
+        "$collect"
+        screen_clear
+        ui_header
+        printf '\n'
+        breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
+        printf '\n'
+        "$draw"
+        pause "$(t K_press_enter)"
+        return 0
+    fi
+
+    screen_clear
+    printf '\033[?25l'
+    while :; do
+        theme_width
+        "$collect"
+        frame="$(
+            ui_header
+            printf '\n'
+            breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
+            printf '\n'
+            "$draw"
+            printf '\n  %s %s%s%s' "$(kbd '↵')" "$C_MUTED" "$(t K_mon_live)" "$C_RESET"
+        )"
+        # Home, draw over the old frame, clear what is left of each line and below.
+        printf '\033[H%s\033[K\033[J' "${frame//$'\n'/$'\033[K\n'}"
+        # bash 3.2 returns 1 both on timeout and at end of input. On a terminal
+        # a failure is the timeout; from a pipe it is the end, so stop.
+        read -t "$every" -r _ && break
+        [[ -t 0 ]] || break
+    done
+    printf '\033[?25h'
+    return 0
+}
+
+# ---------------------------------------------------------------- CPU
+mon_cpu_draw() {
+    local i
+    mon_row "$(t K_cpu_chip)" "$CPU_NAME"
+    mon_row "$(t K_cpu_cores)" "$CPU_TOPO"
+    mon_pct_row "$(t K_cpu_load)" "$CPU_BUSY" \
+        "${C_MUTED}$(printf "$(t K_cpu_split)" "${CPU_USER:-?}" "${CPU_SYS:-?}")${C_RESET}"
+    [[ -n "$CPU_LOAD" ]] && mon_row "$(t K_cpu_avg)" "$CPU_LOAD ${C_MUTED}$(t K_cpu_avg_v)${C_RESET}"
+
+    section "$(t K_cpu_top)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
+        printf '  %s%6s%%%s  %s\n' "$C_BOLD" "${TOP_PCT[i]}" "$C_RESET" \
+            "$(trunc_text "$(( W - 13 ))" "${TOP_CMD[i]}")"
+    done
+    printf '\n'
+    note "$(t K_cpu_note)"
+}
+screen_mon_cpu() { mon_live cpu_read mon_cpu_draw 1; }
+
+# ---------------------------------------------------------------- GPU
+mon_gpu_draw() {
+    local i
+    if (( ${#GPU_MODEL[@]} == 0 )); then
+        note "$(t K_gpu_none)"
+        return 0
+    fi
+    for (( i = 0; i < ${#GPU_MODEL[@]}; i++ )); do
+        (( i > 0 )) && printf '\n'
+        mon_row "$(t K_gpu_model)" "${GPU_MODEL[i]:-?}"
+        [[ -n "${GPU_CORES[i]}" ]] && mon_row "$(t K_gpu_cores)" "${GPU_CORES[i]}"
+        mon_pct_row "$(t K_gpu_busy)" "${GPU_BUSY[i]}" ""
+        [[ "${GPU_MEM[i]}" =~ ^[0-9]+$ ]] && mon_row "$(t K_gpu_mem)" "$(fmt_bytes "${GPU_MEM[i]}")"
+    done
+}
+screen_mon_gpu() { mon_live gpu_read mon_gpu_draw 2; }
+
+# ---------------------------------------------------------------- memory
+mon_mem_draw() {
+    local pct="" press color
+    [[ "$MEM_USED" =~ ^[0-9]+$ ]] && (( MEM_TOTAL > 0 )) && pct=$(( MEM_USED * 100 / MEM_TOTAL ))
+    (( ${pct:-0} > 100 )) && pct=100
+    mon_pct_row "$(t K_mem_used)" "$pct" \
+        "$(fmt_bytes "${MEM_USED:-0}") / $(fmt_bytes "$MEM_TOTAL")"
+    case "$MEM_PRESSURE" in
+        4) press="$(t K_press_4)"; color="$C_RED" ;;
+        2) press="$(t K_press_2)"; color="$C_YELLOW" ;;
+        *) press="$(t K_press_1)"; color="$C_GREEN" ;;
+    esac
+    mon_row "$(t K_mem_pressure)" "${color}${G_DOT}${C_RESET} $press"
+    printf '\n'
+    mon_row "$(t K_mem_app)" "$(fmt_bytes "${MEM_APP:-0}")"
+    mon_row "$(t K_mem_wired)" "$(fmt_bytes "${MEM_WIRED:-0}")"
+    mon_row "$(t K_mem_comp)" "$(fmt_bytes "${MEM_COMP:-0}")"
+    mon_row "$(t K_mem_cached)" "$(fmt_bytes "${MEM_CACHED:-0}")"
+    [[ -n "$SWAP_TOTAL" ]] && mon_row "$(t K_mem_swap)" \
+        "$(fmt_bytes "$(( SWAP_USED * 1048576 ))") / $(fmt_bytes "$(( SWAP_TOTAL * 1048576 ))")"
+    printf '\n'
+    note "$(t K_mem_note)"
+}
+screen_mon_mem() { mon_live mem_read mon_mem_draw 2; }
+
+# ---------------------------------------------------------------- battery
+mon_batt_draw() {
+    local state cond
+    case "$BATT_STATE" in
+        charging*)       state="$(t K_bat_charging)" ;;
+        discharging*)    state="$(t K_bat_discharging)" ;;
+        charged*)        state="$(t K_bat_charged)" ;;
+        "AC attached"*)  state="$(t K_bat_hold)" ;;
+        finishing*)      state="$(t K_bat_finishing)" ;;
+        *)               state="$BATT_STATE" ;;
+    esac
+    [[ -n "$BATT_LEFT" ]] && state+=" ${C_MUTED}$G_SEP $(printf "$(t K_bat_left)" "$BATT_LEFT")${C_RESET}"
+    mon_pct_row "$(t K_bat_charge)" "$BATT_PCT" ""
+    mon_row "$(t K_bat_state)" "$state"
+    printf '\n'
+    if [[ -n "${BATT_HEALTH:-}" ]]; then
+        mon_pct_row "$(t K_bat_health)" "$BATT_HEALTH" ""
+    fi
+    case "${BATT_COND:-}" in
+        "") ;;
+        Normal) mon_row "$(t K_bat_cond)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_bat_normal)" ;;
+        *)      mon_row "$(t K_bat_cond)" "${C_YELLOW}${G_DOT}${C_RESET} $BATT_COND" ;;
+    esac
+    [[ -n "$BATT_CYCLES" ]] && mon_row "$(t K_bat_cycles)" "$BATT_CYCLES${BATT_CYCLES_MAX:+ / $BATT_CYCLES_MAX}"
+    [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
+    printf '\n'
+    note "$(t K_bat_note)"
+}
+screen_mon_batt() { mon_live batt_read mon_batt_draw 5; }
+
+# ---------------------------------------------------------------- disk
+mon_disk_draw() {
+    local pct=""
+    [[ "$DISK_USED" =~ ^[0-9]+$ ]] && (( DISK_TOTAL > 0 )) && pct=$(( DISK_USED * 100 / DISK_TOTAL ))
+    mon_pct_row "$(t K_disk_used)" "$pct" \
+        "$(fmt_bytes "${DISK_USED:-0}" 1000) / $(fmt_bytes "${DISK_TOTAL:-0}" 1000)"
+    mon_row "$(t K_disk_free)" "$(fmt_bytes "${DISK_FREE:-0}" 1000)"
+    [[ -n "$DISK_FS" ]] && mon_row "$(t K_disk_fs)" "$DISK_FS"
+    case "$DISK_SMART" in
+        Verified) mon_row "SMART" "${C_GREEN}${G_DOT}${C_RESET} $(t K_disk_ok)" ;;
+        Failing)  mon_row "SMART" "${C_RED}${G_DOT}${C_RESET} $(t K_disk_failing)" ;;
+        "")       ;;
+        *)        mon_row "SMART" "${C_MUTED}$DISK_SMART${C_RESET}" ;;
+    esac
+    printf '\n'
+    note "$(t K_disk_note)"
+}
+screen_mon_disk() { mon_live disk_read mon_disk_draw 5; }
+
+# ---------------------------------------------------------------- network
+# Throughput is the counter difference between two refreshes.
+NET_PREV_RX=""; NET_PREV_TX=""; NET_PREV_T=0; NET_PREV_IF=""
+
+mon_net_collect() {
+    local now=$SECONDS dt
+    net_read
+    NET_RATE_RX=""; NET_RATE_TX=""
+    if [[ "$NET_IF" == "$NET_PREV_IF" && "$NET_PREV_RX" =~ ^[0-9]+$ && "$NET_RX" =~ ^[0-9]+$ ]]; then
+        dt=$(( now - NET_PREV_T ))
+        if (( dt > 0 )); then
+            NET_RATE_RX=$(( (NET_RX - NET_PREV_RX) / dt ))
+            NET_RATE_TX=$(( (NET_TX - NET_PREV_TX) / dt ))
+            (( NET_RATE_RX < 0 )) && NET_RATE_RX=0
+            (( NET_RATE_TX < 0 )) && NET_RATE_TX=0
+        fi
+    fi
+    NET_PREV_RX="$NET_RX"; NET_PREV_TX="$NET_TX"; NET_PREV_T=$now; NET_PREV_IF="$NET_IF"
+}
+
+mon_net_draw() {
+    if [[ -z "$NET_IF" ]]; then
+        note "$(t K_net_none)"
+        return 0
+    fi
+    mon_row "$(t K_net_if)" "${NET_PORT:+$NET_PORT }${C_MUTED}($NET_IF)${C_RESET}"
+    [[ -n "$NET_IP" ]] && mon_row "$(t K_net_ip)" "$NET_IP"
+    [[ -n "$NET_GW" ]] && mon_row "$(t K_net_gw)" "$NET_GW"
+    if [[ -n "$NET_SSID" ]]; then
+        mon_row "$(t K_net_ssid)" "$NET_SSID"
+    elif [[ "$NET_PORT" == Wi-Fi* ]]; then
+        mon_row "$(t K_net_ssid)" "${C_MUTED}$(t K_net_ssid_hidden)${C_RESET}"
+    fi
+    printf '\n'
+    if [[ -n "$NET_RATE_RX" ]]; then
+        mon_row "$(t K_net_down)" "$(fmt_bytes "$NET_RATE_RX" 1000)/s"
+        mon_row "$(t K_net_up)" "$(fmt_bytes "$NET_RATE_TX" 1000)/s"
+    else
+        mon_row "$(t K_net_down)" "${C_MUTED}…${C_RESET}"
+        mon_row "$(t K_net_up)" "${C_MUTED}…${C_RESET}"
+    fi
+}
+screen_mon_net() {
+    NET_PREV_IF=""
+    mon_live mon_net_collect mon_net_draw 2
+}
+
+# ---------------------------------------------------------------- temperature
+mon_therm_draw() {
+    if [[ -n "$THERM_LIMIT" ]]; then
+        if (( THERM_OK == 1 )); then
+            mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
+        else
+            mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(printf "$(t K_th_limit)" "$THERM_LIMIT")"
+        fi
+    elif (( THERM_OK == 1 )); then
+        mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
+    else
+        mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(t K_th_warn)"
+    fi
+    if (( PLAT_BATT == 1 )); then
+        batt_read
+        [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
+    fi
+    printf '\n'
+    note "$(t K_th_note)"
+}
+
+# powermetrics needs root: Apple silicon has only a thermal pressure level,
+# Intel adds CPU die temperature and fan speed from the SMC.
+mon_therm_detail() {
+    local sampler=thermal rc
+    [[ "$PLAT_ARCH" == intel ]] && sampler=smc
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_th_measure)" sudo -n powermetrics -n 1 -i 1000 --samplers "$sampler"
+    rc=$?
+    if (( rc == 0 )); then
+        printf '\n'
+        grep -E 'pressure level|die temperature|Fan:' "$TASK_LOG" | while IFS= read -r line; do
+            mon_row "${line%%:*}" "${line#*: }"
+        done
+    fi
+    act_result "$rc" K_act_run "$(t K_done)"
+}
+
+screen_mon_therm() {
+    while :; do
+        therm_read
+        act_open ""
+        mon_therm_draw
+        printf '\n'
+        ui_item 1 "$(t K_th_more)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) mon_therm_detail ;;
+            q|Q|__quit__) ui_quit ;;
+            *) return 0 ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------- slow or hot
+finding() { # finding <colour> <text> — a dot, then text wrapped under itself
+    local i
+    wrap_text "$(( W - 4 ))" "$2"
+    printf '  %s%s%s %s\n' "$1" "$G_DOT" "$C_RESET" "${WRAPPED[0]}"
+    for (( i = 1; i < ${#WRAPPED[@]}; i++ )); do
+        printf '    %s\n' "${WRAPPED[i]}"
+    done
+}
+
+# Explains the usual suspects instead of only listing numbers. Never suggests
+# killing a system process.
+slow_explain() { # slow_explain <command> — prints an i18n key or nothing
+    case "$1" in
+        kernel_task)                                  printf K_slow_p_kernel ;;
+        WindowServer)                                 printf K_slow_p_ws ;;
+        mds|mds_stores|mdworker*|corespotlightd)      printf K_slow_p_spot ;;
+        photoanalysisd|mediaanalysisd)                printf K_slow_p_photos ;;
+        fileproviderd|bird|cloudd)                    printf K_slow_p_cloud ;;
+        backupd*)                                     printf K_slow_p_tm ;;
+        softwareupdated)                              printf K_slow_p_update ;;
+    esac
+}
+
+screen_mon_slow() {
+    local i n=0 key pct days d h m free_pct=100
+
+    act_open ""
+    printf '  %s%s%s\n' "$C_MUTED" "$(t K_slow_sampling)" "$C_RESET"
+    cpu_read; mem_read; disk_read; therm_read
+    act_open ""
+
+    section "$(t K_slow_found)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
+        pct="${TOP_PCT[i]%.*}"
+        (( pct >= 50 )) || continue
+        key=$(slow_explain "${TOP_CMD[i]}")
+        printf '  %s%s%s %s%s%s  %s%%\n' "$C_YELLOW" "$G_DOT" "$C_RESET" \
+            "$C_BOLD" "$(trunc_text "$(( W - 14 ))" "${TOP_CMD[i]}")" "$C_RESET" "${TOP_PCT[i]}"
+        if [[ -n "$key" ]]; then
+            note "$(t "$key")"
+        else
+            note "$(t K_slow_p_app)"
+        fi
+        n=$(( n + 1 ))
+    done
+
+    if [[ "$MEM_PRESSURE" == 2 || "$MEM_PRESSURE" == 4 ]]; then
+        finding "$C_YELLOW" "$(t K_slow_mem)"
+        n=$(( n + 1 ))
+    fi
+    [[ "$DISK_FREE" =~ ^[0-9]+$ ]] && (( DISK_TOTAL > 0 )) && free_pct=$(( DISK_FREE * 100 / DISK_TOTAL ))
+    if (( free_pct < 10 )); then
+        finding "$C_YELLOW" "$(printf "$(t K_slow_disk)" "$(fmt_bytes "$DISK_FREE" 1000)")"
+        n=$(( n + 1 ))
+    fi
+    if (( THERM_OK == 0 )); then
+        finding "$C_YELLOW" "$(t K_slow_hot)"
+        n=$(( n + 1 ))
+    fi
+    read -r d h m <<< "$(sys_uptime)"
+    if [[ "${d:-0}" =~ ^[0-9]+$ ]] && (( d >= 14 )); then
+        finding "$C_BLUE" "$(printf "$(t K_slow_uptime)" "$d")"
+        n=$(( n + 1 ))
+    fi
+    (( n == 0 )) && ok "$(t K_slow_none)"
+
+    printf '\n'
+    note "$(t K_slow_note)"
+    pause "$(t K_press_enter)"
+}
