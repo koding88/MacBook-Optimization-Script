@@ -173,7 +173,9 @@ K_it_disk_d="空间、SMART"
 K_it_net_d="IP、实时流量"
 K_it_therm_d="过热降频"
 K_it_slow_d="找出原因并解释"
-K_mon_live="自动刷新。按 Enter 返回"
+K_mon_auto="自动刷新。"
+K_mon_wait="正在读取数据……"
+K_mon_opt="输入 1 后按 Enter 查看详情，直接按 Enter 返回"
 
 K_cpu_chip="芯片"
 K_cpu_cores="核心"
@@ -242,7 +244,6 @@ K_th_note="没有管理员权限时，macOS 不允许工具读取 CPU 温度。"
 K_th_more="用 powermetrics 查看详情（需管理员）"
 K_th_measure="正在测量一秒"
 
-K_slow_sampling="正在采样两秒……"
 K_slow_found="当前值得注意的情况"
 K_slow_p_kernel="这不是原因：macOS 会从应用那里收回 CPU 时间来给 Mac 降温（Apple 支持 102172）。请找出让它发热的原因。"
 K_slow_p_ws="负责绘制屏幕上的一切。窗口多、显示器大或应用不停重绘时会升高；在 macOS 26 上，旧版 Electron 应用是已知原因。"
@@ -257,7 +258,7 @@ K_slow_disk="磁盘快满了（剩余 %s）。macOS 需要空闲空间用于交�
 K_slow_hot="CPU 正因过热而降速。"
 K_slow_uptime="这台 Mac 已连续运行 %s 天未重启。重启可清除卡住的进程。"
 K_slow_none="目前没有发现异常。"
-K_slow_note="这是此刻的快照。如果 Mac 只是偶尔变慢，请在变慢时再运行一次。"
+K_slow_note="每隔几秒自动刷新。如果 Mac 只是偶尔变慢，请在变慢时保持此页面打开。"
 
 # ---------------------------------------------------------------- 关于
 K_about_title="关于"
