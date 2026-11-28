@@ -449,6 +449,27 @@ K_smc_when="Apple cho biết hầu như không cần làm việc này; với má
 K_sec_boot="Khởi động an toàn"
 K_fix_boot="Bảo mật khởi động không ở mức Full Security nên phần mềm hệ thống cũ hoặc chưa ký có thể nạp. Nếu không cố ý, hãy chọn Full Security trong Recovery › Startup Security Utility."
 
+# ---------------------------------------------------------------- network
+K_it_netq_d="Tốc độ và độ phản hồi, khoảng 20 giây"
+K_it_netinfo_d="DNS đang dùng, cổng mạng, VPN, proxy"
+K_nq_body="Chạy bài đo networkQuality của Apple: khoảng 20 giây, tải xuống và tải lên vài trăm MB nếu mạng nhanh."
+K_nq_run="Đang đo kết nối"
+K_nq_resp="Độ phản hồi"
+K_nq_idle="Độ trễ khi rảnh"
+K_nq_l_high="Cao"
+K_nq_l_med="Trung bình"
+K_nq_l_low="Thấp"
+K_nq_high="Cao: kết nối vẫn ổn dù nhiều thiết bị và app dùng chung mạng."
+K_nq_med="Trung bình: khi nhiều thiết bị hoặc app dùng chung mạng, gọi video và game có thể khựng trong giây lát."
+K_nq_low="Thấp: khi thiết bị khác đang tải hoặc sao lưu, gọi video và game có thể chập chờn. Một số router khắc phục bằng Smart Queue Management (SQM)."
+K_nq_note="Cách xếp mức và lời giải thích theo Apple (101942). RPM là số lượt hỏi-đáp kết nối làm được mỗi phút khi đang bận; càng cao càng tốt."
+K_ni_ports="Cổng mạng có địa chỉ"
+K_ni_dns_none="Không thấy máy chủ DNS cho kết nối này."
+K_ni_none="Không có"
+K_ni_hosts_n="%s dòng được thêm"
+K_ni_hosts_def="Như mặc định"
+K_ni_note="DNS là máy chủ kết nối chính đang dùng; VPN có thể thêm máy chủ riêng cho một số tên miền. Dòng thêm vào /etc/hosts sẽ ghi đè DNS cho các tên đó."
+
 # ---------------------------------------------------------------- giới thiệu
 K_about_title="Giới thiệu"
 K_about_ver_label="Phiên bản"

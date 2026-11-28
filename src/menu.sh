@@ -35,9 +35,9 @@ ITEMS=(
     "2|K_it_smc||K_it_smc_d|screen_smc"
     "2|K_it_sms|sms todo||"
 
-    "3|K_it_netq|min:1200 todo||"
+    "3|K_it_netq|min:1200 cmd:networkQuality|K_it_netq_d|screen_netq"
     "3|K_it_dns||K_it_dns_d|screen_dns"
-    "3|K_it_netinfo|todo||"
+    "3|K_it_netinfo||K_it_netinfo_d|screen_netinfo"
     "3|K_it_dhcp|todo||"
     "3|K_it_wifi|todo||"
     "3|K_it_tcp|todo||"

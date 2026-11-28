@@ -449,6 +449,27 @@ K_smc_when="Apple: you most likely do not need this; it may help Intel Macs when
 K_sec_boot="Secure Boot"
 K_fix_boot="Startup security is not at Full Security, so older or unsigned system software can load. If that was not on purpose, choose Full Security in Recovery › Startup Security Utility."
 
+# ---------------------------------------------------------------- network
+K_it_netq_d="Speed and responsiveness, about 20 s"
+K_it_netinfo_d="DNS in use, ports, VPN, proxy"
+K_nq_body="Runs Apple's networkQuality test: about 20 seconds, and it downloads and uploads a few hundred megabytes on a fast line."
+K_nq_run="Measuring the connection"
+K_nq_resp="Responsiveness"
+K_nq_idle="Idle latency"
+K_nq_l_high="High"
+K_nq_l_med="Medium"
+K_nq_l_low="Low"
+K_nq_high="High: the connection should stay good however many devices and apps share it."
+K_nq_med="Medium: with several devices or apps on the network, calls and games may pause for a moment."
+K_nq_low="Low: while another device downloads or backs up, calls and games may be unreliable. Some routers fix this with Smart Queue Management (SQM)."
+K_nq_note="Rating and wording from Apple (101942). RPM is how many round trips the line manages per minute while busy; more is better."
+K_ni_ports="Ports with an address"
+K_ni_dns_none="No DNS server found for this connection."
+K_ni_none="None"
+K_ni_hosts_n="%s lines added"
+K_ni_hosts_def="As shipped"
+K_ni_note="DNS is what the main connection uses; a VPN can add its own servers for some domains. Lines added to /etc/hosts override DNS for those names."
+
 # ---------------------------------------------------------------- about
 K_about_title="About"
 K_about_ver_label="Version"

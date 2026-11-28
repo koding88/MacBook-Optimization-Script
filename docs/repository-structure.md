@@ -12,7 +12,7 @@ MacBook-Optimization-Script/
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
 │   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
 │   │   ├── power.sh            read-only collectors: power flow, charge limit, sleep blockers
-│   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures
+│   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures, network details
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
 │   │   ├── i18n.sh             detection, picker, persistence, t()
@@ -28,7 +28,7 @@ MacBook-Optimization-Script/
 │   └── screens/
 │       ├── about.sh
 │       ├── history.sh
-│       ├── network.sh          Flush DNS cache
+│       ├── network.sh          Flush DNS cache, network quality, DNS and ports
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
