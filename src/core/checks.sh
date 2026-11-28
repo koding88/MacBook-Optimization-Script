@@ -123,6 +123,61 @@ mdm_has_trace() { # mdm_has_trace <file>
     return 1
 }
 
+# ---------------------------------------------------------------- launchd items
+# lb_prog_exists <program> — a full path must exist; a bare name ("launchctl")
+# is looked up the way launchd does, in the standard paths.
+lb_prog_exists() {
+    [[ -n "$1" ]] || return 1
+    if [[ "$1" == /* ]]; then
+        [[ -e "$1" ]]
+    else
+        PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$1" >/dev/null 2>&1
+    fi
+}
+
+# Third-party launchd jobs, read from their plists: fast, no prompt, 10.15+.
+# `sfltool dumpbtm` lists more (Login Items of apps) but took ~3 minutes on
+# macOS 13.2, too slow for a screen.
+# LB_DOM[] daemon|agent|user  LB_LABEL[]  LB_PROG[]  LB_FILE[]
+# LB_STATE[] ok | off (disabled in launchd) | missing (program gone) | empty
+lb_read() {
+    local dom dir f label prog off off_sys off_gui state
+    LB_DOM=(); LB_LABEL=(); LB_PROG=(); LB_FILE=(); LB_STATE=()
+    off_sys=$(launchctl print-disabled system 2>/dev/null | sed -n 's/^[[:space:]]*"\(.*\)" => disabled$/\1/p')
+    off_gui=$(launchctl print-disabled "gui/$(id -u)" 2>/dev/null | sed -n 's/^[[:space:]]*"\(.*\)" => disabled$/\1/p')
+
+    for dom in daemon agent user; do
+        case "$dom" in
+            daemon) dir=/Library/LaunchDaemons ;;
+            agent)  dir=/Library/LaunchAgents ;;
+            user)   dir="$HOME/Library/LaunchAgents" ;;
+        esac
+        for f in "$dir"/*.plist; do
+            [[ -f "$f" ]] || continue
+            label=$(/usr/libexec/PlistBuddy -c 'Print :Label' "$f" 2>/dev/null)
+            prog=$(/usr/libexec/PlistBuddy -c 'Print :Program' "$f" 2>/dev/null) \
+                || prog=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$f" 2>/dev/null)
+            LB_DOM[${#LB_DOM[@]}]="$dom"
+            LB_LABEL[${#LB_LABEL[@]}]="$label"
+            LB_PROG[${#LB_PROG[@]}]="$prog"
+            LB_FILE[${#LB_FILE[@]}]="$f"
+            off="$off_gui"
+            [[ "$dom" == daemon ]] && off="$off_sys"
+            if [[ -z "$label" && -z "$prog" ]]; then
+                state=empty
+            elif [[ -n "$label" ]] && grep -qxF -- "$label" <<< "$off"; then
+                state=off
+            elif [[ -n "$prog" ]] && ! lb_prog_exists "$prog"; then
+                state=missing
+            else
+                state=ok
+            fi
+            LB_STATE[${#LB_STATE[@]}]="$state"
+        done
+    done
+    return 0
+}
+
 # days_since <epoch seconds> — whole days until now
 days_since() {
     local now

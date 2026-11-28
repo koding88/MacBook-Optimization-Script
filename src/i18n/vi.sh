@@ -355,6 +355,17 @@ K_mdm_sys_run="Đang đọc các hồ sơ đã cài"
 K_mdm_sys_none="Không có hồ sơ cấu hình nào."
 K_mdm_sys_n="Tìm thấy %s hồ sơ."
 
+K_it_login_d="Dịch vụ chạy nền của bên thứ ba"
+K_lb_daemon="Cho cả máy (LaunchDaemons)"
+K_lb_agent="Cho mọi người dùng (LaunchAgents)"
+K_lb_user="Cho người dùng này (~/Library/LaunchAgents)"
+K_lb_none="Không có"
+K_lb_off="đã tắt"
+K_lb_missing="không còn chương trình: %s"
+K_lb_empty="file rỗng, không làm gì"
+K_fix_lb_missing="%s mục khởi chạy một chương trình không còn tồn tại, thường do app đã gỡ để lại. Chúng không làm gì và có thể xóa file .plist tương ứng."
+K_lb_note="Chỉ liệt kê dịch vụ launchd của nhà phát triển khác. App mở khi đăng nhập và mục chạy nền của app đời mới nằm trong Cài đặt hệ thống › Cài đặt chung › Mục đăng nhập (macOS 13 trở lên)."
+
 # ---------------------------------------------------------------- giới thiệu
 K_about_title="Giới thiệu"
 K_about_ver_label="Phiên bản"

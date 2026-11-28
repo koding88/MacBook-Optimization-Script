@@ -216,3 +216,35 @@ screen_mdm() {
         esac
     done
 }
+
+# ---------------------------------------------------------------- launchd items
+lb_draw() {
+    local dom i n missing=0 color text
+    ADV=()
+    for dom in daemon agent user; do
+        section "$(t "K_lb_$dom")" "${C_HUE[CUR_G]}"
+        printf '\n'
+        n=0
+        for (( i = 0; i < ${#LB_DOM[@]}; i++ )); do
+            [[ "${LB_DOM[i]}" == "$dom" ]] || continue
+            n=$(( n + 1 ))
+            case "${LB_STATE[i]}" in
+                ok)      color="$C_GREEN";  text="$(tilde "${LB_PROG[i]}")" ;;
+                off)     color="$C_MUTED";  text="$(t K_lb_off)" ;;
+                empty)   color="$C_MUTED";  text="$(t K_lb_empty)" ;;
+                missing) color="$C_YELLOW"; missing=$(( missing + 1 ))
+                         text="$(printf "$(t K_lb_missing)" "$(tilde "${LB_PROG[i]}")")" ;;
+            esac
+            printf '  %s%s%s %s\n' "$color" "$G_DOT" "$C_RESET" \
+                "$(trunc_text "$(( W - 4 ))" "${LB_LABEL[i]:-${LB_FILE[i]##*/}}")"
+            [[ -n "$text" ]] && printf '    %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 4 ))" "$text")" "$C_RESET"
+        done
+        (( n == 0 )) && printf '  %s%s%s\n' "$C_MUTED" "$(t K_lb_none)" "$C_RESET"
+    done
+    (( missing > 0 )) && adv "$C_YELLOW" "$(printf "$(t K_fix_lb_missing)" "$missing")"
+    printf '\n'
+    note "$(t K_lb_note)"
+    adv_draw
+}
+
+screen_login() { view_static lb_read lb_draw; }
