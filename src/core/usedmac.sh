@@ -8,9 +8,10 @@ HELPER_SRC="$MACOPT_ROOT/helpers/nvme_smart.c"
 HELPER_PREBUILT="$MACOPT_ROOT/helpers/bin/nvme_smart"
 
 # ---------------------------------------------------------------- model
-# UM_NAME "MacBook Pro (16-inch, 2023)", UM_YEAR 2023, UM_MONTH (3/6/10 from
-# Early/Mid/Late, else 6). Apple silicon has the name in the device tree;
-# Intel names come from ServerInformation's table. Empty when unknown.
+# UM_NAME "MacBook Pro (16-inch, 2023)", UM_YEAR 2023, UM_MONTH from a month
+# name or Early/Mid/Late (3/6/10), empty when the name has only the year.
+# Apple silicon has the name in the device tree; Intel names come from
+# ServerInformation's table. Empty when unknown.
 um_model_read() {
     local name="" f id
     name=$(ioreg -p IODeviceTree -rd1 -n product 2>/dev/null \
@@ -24,12 +25,13 @@ um_model_read() {
             [[ -n "$name" ]] && break
         done
     fi
-    UM_NAME="$name"; UM_YEAR=""; UM_MONTH=6
+    UM_NAME="$name"; UM_YEAR=""; UM_MONTH=""
     [[ "$name" =~ (19|20)([0-9]{2}) ]] && UM_YEAR="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
     case "$name" in
-        *Early*) UM_MONTH=3 ;;
-        *Mid*)   UM_MONTH=6 ;;
-        *Late*)  UM_MONTH=10 ;;
+        *Early*) UM_MONTH=3 ;;   *Mid*) UM_MONTH=6 ;;   *Late*) UM_MONTH=10 ;;
+        *Jan*) UM_MONTH=1 ;;  *Feb*) UM_MONTH=2 ;;  *Mar*) UM_MONTH=3 ;;  *Apr*) UM_MONTH=4 ;;
+        *May*) UM_MONTH=5 ;;  *Jun*) UM_MONTH=6 ;;  *Jul*) UM_MONTH=7 ;;  *Aug*) UM_MONTH=8 ;;
+        *Sep*) UM_MONTH=9 ;;  *Oct*) UM_MONTH=10 ;; *Nov*) UM_MONTH=11 ;; *Dec*) UM_MONTH=12 ;;
     esac
     return 0
 }
@@ -44,9 +46,12 @@ clt_ok() {
 }
 
 # smart_helper — sets SM_HELPER to a usable helper and SM_VIA (built |
-# prebuilt); 1 when there is none. Call it directly, not in $( ). A built helper is kept per source hash in
-# macopt's own folder; a prebuilt one must match its .sha256 and must not be
-# quarantined (Gatekeeper would refuse an unnotarised download).
+# prebuilt); 1 when there is none. Call it directly, not in $( ). A built
+# helper is kept per source hash in macopt's own folder (a failed build is
+# remembered, not retried every time). A prebuilt one must match its .sha256,
+# which only catches a damaged copy (its origin is checked with the
+# attestation, see README), and must not be quarantined: Gatekeeper refuses
+# an unnotarised download.
 smart_helper() {
     local sum bin dir="$STATE_DIR/helpers" tmp want
     SM_HELPER=""
@@ -56,15 +61,22 @@ smart_helper() {
         if [[ -n "$sum" && -x "$bin" && -O "$bin" ]]; then
             SM_VIA=built; SM_HELPER="$bin"; return 0
         fi
-        if [[ -n "$sum" ]] && clt_ok; then
-            mkdir -p -m 700 "$dir" 2>/dev/null
+        if [[ -n "$sum" && ! -e "$dir/.failed-$sum" ]] && clt_ok; then
+            # Each level on its own: mkdir -p -m applies the mode to the last one only.
+            mkdir -m 700 "$STATE_DIR" 2>/dev/null
+            mkdir -m 700 "$dir" 2>/dev/null
+            # /usr/bin/clang is the system's own entry point, now that clt_ok
+            # has seen a real toolchain; not whatever clang comes first in PATH.
             if [[ -d "$dir" && -O "$dir" ]] && tmp=$(mktemp "$dir/.build.XXXXXX") \
-                && clang -arch "$(uname -m)" -mmacosx-version-min=10.15 -O2 \
+                && /usr/bin/clang -arch "$(uname -m)" -mmacosx-version-min=10.15 -O2 \
                     -framework IOKit -framework CoreFoundation "$HELPER_SRC" -o "$tmp" >/dev/null 2>&1 \
                 && chmod 700 "$tmp" && mv -f "$tmp" "$bin"; then
+                # Builds of older sources are no longer used.
+                find "$dir" -maxdepth 1 -name 'nvme_smart-*' ! -name "nvme_smart-$sum" -delete 2>/dev/null
                 SM_VIA=built; SM_HELPER="$bin"; return 0
             fi
             rm -f "${tmp:-}" 2>/dev/null
+            [[ -d "$dir" && -O "$dir" ]] && : > "$dir/.failed-$sum"
         fi
     fi
     if [[ -x "$HELPER_PREBUILT" && -r "$HELPER_PREBUILT.sha256" ]]; then
@@ -132,23 +144,40 @@ batt_age_read() {
     [[ "$PLAT_ARCH" == intel && -z "$BA_NOM" ]] && BA_NOM=$(io_top "$io" MaxCapacity)
     BA_PF=$(io_top "$io" PermanentFailureStatus)
 
-    bd=$(awk '$1 == "\"BatteryData\"" && $2 == "=" { print; exit }' <<< "$io")
-    top=$(grep -o '"TotalOperatingTime"=[0-9]*' <<< "$bd" | head -1); top="${top##*=}"
-    upd=$(grep -o '"UpdateTime"=[0-9]*' <<< "$bd" | head -1); upd="${upd##*=}"
+    # printf |, not <<<: bash 3.2 writes here-strings to a temp file, and this
+    # text holds the battery serial.
+    bd=$(printf '%s\n' "$io" | awk '$1 == "\"BatteryData\"" && $2 == "=" { print; exit }')
+    top=$(printf '%s' "$bd" | grep -o '"TotalOperatingTime"=[0-9]*' | head -1); top="${top##*=}"
+    upd=$(printf '%s' "$bd" | grep -o '"UpdateTime"=[0-9]*' | head -1); upd="${upd##*=}"
     [[ "$top" =~ ^[0-9]+$ && "$upd" =~ ^[0-9]+$ ]] && (( top > 0 && upd > top * 3600 )) \
         && BA_START=$(( upd - top * 3600 ))
-    BA_QMAX_CYC=$(grep -o '"CycleCountLastQmax"=[0-9]*' <<< "$bd" | head -1); BA_QMAX_CYC="${BA_QMAX_CYC##*=}"
+    BA_QMAX_CYC=$(printf '%s' "$bd" | grep -o '"CycleCountLastQmax"=[0-9]*' | head -1); BA_QMAX_CYC="${BA_QMAX_CYC##*=}"
 
     ser=$(io_top "$io" Serial); ser="${ser//\"/}"
-    [[ -z "$ser" ]] && { ser=$(grep -o '"Serial"="[^"]*"' <<< "$bd" | head -1); ser="${ser#*=\"}"; ser="${ser%\"}"; }
+    [[ -z "$ser" ]] && { ser=$(printf '%s' "$bd" | grep -o '"Serial"="[^"]*"' | head -1); ser="${ser#*=\"}"; ser="${ser%\"}"; }
     if [[ "${ser:3:4}" =~ ^([0-9])([0-9]{2})[0-9]$ ]]; then
         y="${BASH_REMATCH[1]}"; BA_SER_W=$(( 10#${BASH_REMATCH[2]} ))
-        # One digit of year: the latest decade that is not in the future.
-        BA_SER_Y=$(( $(date +%Y) / 10 * 10 + y ))
-        (( BA_SER_Y > $(date +%Y) )) && BA_SER_Y=$(( BA_SER_Y - 10 ))
+        BA_SER_Y=$(ser_year "$y")
         (( BA_SER_W >= 1 && BA_SER_W <= 53 )) || { BA_SER_Y=""; BA_SER_W=""; }
     fi
     return 0
+}
+
+# ser_year <digit> — the serial has one digit of year: pick the year with that
+# last digit closest to when the battery started counting (else the model
+# year, else now), never in the future.
+ser_year() {
+    local d="$1" now anchor c best="" bd=999 diff
+    now=$(date +%Y)
+    anchor="$now"
+    [[ -n "$UM_YEAR" ]] && anchor="$UM_YEAR"
+    [[ -n "$BA_START" ]] && anchor=$(date -r "$BA_START" +%Y)
+    for c in $(( anchor / 10 * 10 - 10 + d )) $(( anchor / 10 * 10 + d )) $(( anchor / 10 * 10 + 10 + d )); do
+        (( c <= now )) || continue
+        diff=$(( c - anchor )); (( diff < 0 )) && diff=$(( -diff ))
+        (( diff < bd )) && { bd=$diff; best=$c; }
+    done
+    printf '%s' "$best"
 }
 
 # um_setup_date — epoch when Setup Assistant last finished (erasing resets it)

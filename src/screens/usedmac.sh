@@ -30,11 +30,15 @@ um_month() { date -r "$1" '+%Y %m' 2>/dev/null | awk '{ print $1 * 12 + $2 }'; }
 um_my() { date -r "$1" '+%m/%Y' 2>/dev/null; }
 
 um_draw() {
-    local v tb fdw health="" model_m="" start_m="" ser_m="" setup_m="" now_m newest
+    local v tb fdw health="" model_lo="" model_hi="" start_m="" ser_m="" setup_m="" now_m newest
 
     ADV=()
     now_m=$(um_month "$(date +%s)")
-    [[ -n "$UM_YEAR" ]] && model_m=$(( UM_YEAR * 12 + UM_MONTH ))
+    # A name with only the year spans January to December.
+    if [[ -n "$UM_YEAR" ]]; then
+        model_lo=$(( UM_YEAR * 12 + ${UM_MONTH:-1} ))
+        model_hi=$(( UM_YEAR * 12 + ${UM_MONTH:-12} ))
+    fi
 
     # ---- the Mac
     section "$(t K_um_mac)" "${C_HUE[CUR_G]}"
@@ -108,10 +112,7 @@ um_draw() {
         fi
         [[ -n "${BATT_HEALTH:-}" ]] && mon_row "$(t K_bat_health)" "$BATT_HEALTH%${BA_NOM:+ ${C_MUTED}($BA_NOM / $BA_DES mAh)${C_RESET}}"
         [[ -n "$BA_CYC" ]] && mon_row "$(t K_bat_cycles)" "$BA_CYC${BATT_CYCLES_MAX:+ / $BATT_CYCLES_MAX}"
-        if [[ -n "$BA_START" ]]; then
-            start_m=$(um_month "$BA_START")
-            mon_row "$(t K_um_bstart)" "$(um_my "$BA_START")"
-        fi
+        [[ -n "$BA_START" ]] && start_m=$(um_month "$BA_START")
         if [[ -n "$BA_SER_Y" ]]; then
             ser_m=$(( BA_SER_Y * 12 + (BA_SER_W * 12 + 51) / 52 ))
             mon_row "$(t K_um_bser)" "$(printf "$(t K_um_week)" "$BA_SER_W" "$BA_SER_Y")"
@@ -129,20 +130,21 @@ um_draw() {
     fi
 
     # ---- flags (each only when its inputs exist)
-    if [[ -n "$model_m" && -n "${start_m:-$ser_m}" ]]; then
+    if [[ -n "$model_lo" && -n "${start_m:-$ser_m}" ]]; then
         v="${start_m:-$ser_m}"
-        (( v > model_m + UM_NEW_BATT_MONTHS )) && adv "$C_BLUE" "$(t K_um_f1)"
-        (( v < model_m - UM_OLD_BATT_MONTHS )) && adv "$C_YELLOW" "$(t K_um_f2)"
+        (( v > model_hi + UM_NEW_BATT_MONTHS )) && adv "$C_BLUE" "$(t K_um_f1)"
+        (( v < model_lo - UM_OLD_BATT_MONTHS )) && adv "$C_YELLOW" "$(t K_um_f2)"
     fi
     if [[ -n "$start_m" && -n "$ser_m" ]]; then
         v=$(( start_m - ser_m )); (( v < 0 )) && v=$(( -v ))
         (( v > UM_SER_GAP_MONTHS )) && adv "$C_YELLOW" "$(t K_um_f2)"
     fi
     [[ "$BA_CYC" =~ ^[0-9]+$ && "$BA_QMAX_CYC" =~ ^[0-9]+$ ]] && (( BA_CYC < BA_QMAX_CYC )) && adv "$C_YELLOW" "$(t K_um_f2)"
-    if [[ "$BA_CYC" =~ ^[0-9]+$ && -n "$health" ]]; then
-        if (( BA_CYC < UM_LOW_CYC && health < UM_LOW_HEALTH )) \
-            || { [[ -n "$start_m" ]] && (( BA_CYC < 30 && now_m - start_m > 24 )); }; then
+    if [[ "$BA_CYC" =~ ^[0-9]+$ ]]; then
+        if [[ -n "$health" ]] && (( BA_CYC < UM_LOW_CYC && health < UM_LOW_HEALTH )); then
             adv "$C_YELLOW" "$(t K_um_f3)"
+        elif [[ -n "$start_m" ]] && (( BA_CYC < 30 && now_m - start_m > 24 )); then
+            adv "$C_YELLOW" "$(t K_um_f3b)"
         fi
     fi
     if [[ -n "${fdw:-}" && "$BA_CYC" =~ ^[0-9]+$ ]] && (( fdw >= UM_FDW_MANY && BA_CYC < UM_FDW_FEW_CYC )); then
@@ -152,10 +154,12 @@ um_draw() {
         && awk -v u="$SM_data_units_written" 'BEGIN { exit !(u * 512000 < 1e12) }'; then
         adv "$C_BLUE" "$(t K_um_f5)"
     fi
-    if [[ -n "$setup_m" ]]; then
-        newest="${model_m:-0}"
-        [[ -n "$start_m" ]] && (( start_m > newest )) && newest=$start_m
-        (( newest > 0 && setup_m > newest + UM_SETUP_GAP_MONTHS )) && adv "$C_BLUE" "$(t K_um_f6)"
+    # Only with the battery's own start: a desktop bought new months after the
+    # model came out would otherwise look erased.
+    if [[ -n "$setup_m" && -n "$start_m" ]]; then
+        newest="$start_m"
+        [[ -n "$model_hi" ]] && (( model_hi > newest )) && newest=$model_hi
+        (( setup_m > newest + UM_SETUP_GAP_MONTHS )) && adv "$C_BLUE" "$(t K_um_f6)"
     fi
     adv_dedupe
 
