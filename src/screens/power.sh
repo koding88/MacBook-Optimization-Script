@@ -45,6 +45,7 @@ pw_batt_draw() {
             chwa)   by="bclm" ;;
         esac
         mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}($by)${C_RESET}"
+        (( CHG_SVC == 1 )) && [[ "$CHG_BY" == native ]] && finding "$C_YELLOW" "$(t K_cl_native_svc)"
     else
         mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
     fi

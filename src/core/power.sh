@@ -230,7 +230,8 @@ pm_save() {
         for k in "$@"; do
             saved_get "pm.$s.$k" > /dev/null && continue
             v=$(pm_val "$s" "$k")
-            [[ -n "$v" ]] || continue
+            # A value macopt would refuse to write back is not kept: its undo could never work.
+            pm_ok "$k" "$v" || continue
             saved_set "pm.$s.$k" "$v" || return 1
         done
     done
@@ -328,8 +329,12 @@ chg_svc_read() {
     CHG_SVC=1
     v=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:5' "$CHG_PLIST" 2>/dev/null)
     [[ "$v" =~ ^[0-9]+$ ]] && (( v >= CHG_MIN && v <= 100 )) && CHG_SVC_LIMIT="$v"
-    if ! out=$(launchctl print "system/$CHG_LABEL" 2>/dev/null); then
+    out=$(launchctl print "system/$CHG_LABEL" 2>/dev/null)
+    v=$?
+    if (( v == 113 )); then          # "Could not find service"
         CHG_SVC_STATE=off
+    elif (( v != 0 )); then          # not allowed to look: say nothing
+        CHG_SVC_STATE=""
     elif [[ "$out" =~ last\ exit\ code\ =\ ([0-9]+) ]] && [[ "${BASH_REMATCH[1]}" != 0 ]]; then
         CHG_SVC_STATE=fail; CHG_SVC_CODE="${BASH_REMATCH[1]}"
     else
@@ -386,8 +391,10 @@ chg_root_dir() {
 # chg_copy <plist file> — put the service files in place, owned by root
 chg_copy() {
     local d
+    # /Library is root's, so a folder made here by sudo is root's too.
+    [[ -e "$CHG_DIR" ]] || sudo -n /bin/mkdir -m 755 "$CHG_DIR" || return 1
     for d in "$CHG_DIR" "${CHG_PLIST%/*}"; do
-        chg_root_dir "$d" || { printf '%s is not a root-only folder\n' "$d"; return 1; }
+        chg_root_dir "$d" || { printf "$(t K_cl_e_dir)\n" "$d"; return 1; }
     done
     sudo -n /usr/bin/install -o root -g wheel -m 644 "$CHG_JS_SRC" "$CHG_JS" \
         && sudo -n /usr/bin/install -o root -g wheel -m 644 "$1" "$CHG_PLIST"
@@ -418,25 +425,36 @@ chg_check() {
         sleep 1
     done
     if [[ -n "$code" && "$code" != 0 ]]; then
-        printf 'the service exited with code %s\n' "$code"
+        printf "$(t K_cl_e_code)\n" "$code"
         return 1
     fi
     chg_read
     if [[ "$PLAT_ARCH" == intel ]]; then
-        [[ "$(smc_get BCLM)" == "$1" ]] || { printf 'BCLM reads %s\n' "$(smc_get BCLM)"; return 1; }
+        [[ "$(smc_get BCLM)" == "$1" ]] || { printf "$(t K_cl_e_bclm)\n" "$(smc_get BCLM)"; return 1; }
     else
-        pct=$(sys_batt_pct)
+        # The level the service itself reads (CurrentCapacity), not pmset's.
+        pct=$(io_top "$(ioreg -rn AppleSmartBattery -w0 2>/dev/null | sed 's/^[ |+-]*//')" CurrentCapacity)
         if [[ "$pct" =~ ^[0-9]+$ ]] && (( pct >= $1 && CHG_BLOCKED == 0 )); then
-            printf 'charging did not stop\n'; return 1
+            printf '%s\n' "$(t K_cl_e_stop)"; return 1
         fi
     fi
     return 0
 }
 
-# chg_rollback — an install that did not finish leaves nothing behind
+# chg_normal [bclm] [bfcl] — charge normally now (root). The installed,
+# root-owned copy when there is one; macopt's own copy otherwise.
+chg_normal() {
+    local js="$CHG_JS_SRC"
+    [[ -f "$CHG_JS" ]] && js="$CHG_JS"
+    sudo -n /usr/bin/osascript -l JavaScript "$js" normal "$@" >/dev/null \
+        || { printf '%s\n' "$(t K_cl_e_normal)"; return 1; }
+}
+
+# chg_rollback — an install that did not finish leaves nothing behind; it
+# stops at the first step that fails and says so.
 chg_rollback() {
-    chg_stop
-    sudo -n /usr/bin/osascript -l JavaScript "$CHG_JS_SRC" normal "$@" >/dev/null
+    chg_stop || return 1
+    chg_normal "$@" || return 1
     chg_unfiles
 }
 
