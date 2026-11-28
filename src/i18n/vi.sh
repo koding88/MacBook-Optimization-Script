@@ -505,6 +505,12 @@ K_fo_as="Tắt máy. Giữ nút nguồn tới khi hiện \"Loading startup optio
 K_fo_intel="Bật hoặc khởi động lại máy, giữ ngay phím Shift tới khi hiện màn hình đăng nhập. Máy có mật khẩu firmware không vào được Safe Mode."
 K_fo_after="Khởi động lại bình thường từ menu Apple. Nếu hết lỗi thì nguyên nhân là cache. Nếu lỗi quay lại, thủ phạm thường là một mục khởi động cùng máy hoặc font mới cài; gỡ font mới trong Font Book rồi thử lại."
 
+K_it_electron_d="App làm macOS 26 bị giật"
+K_el_bad="Vẫn còn lỗi"
+K_el_fix="Hãy cập nhật các app này: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 trở lên đã hết lỗi. Nếu app chưa có bản mới, thoát app khi không cần là hết giật."
+K_el_none="Không thấy app Electron nào bị lỗi (đã kiểm tra %s app Electron)."
+K_el_note="App Electron ghi đè một hàm riêng của macOS làm WindowServer dùng GPU rất nhiều trên macOS 26, khiến cả máy giật (electron#48311). Đã kiểm tra /Applications và ~/Applications, theo nội dung framework."
+
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Chế độ đang dùng và mọi kích thước, kể cả HiDPI"
 K_dp_kind="Loại"

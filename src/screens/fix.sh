@@ -77,3 +77,25 @@ font_draw() {
 }
 
 screen_font() { view_static font_collect font_draw; }
+
+# ---------------------------------------------------------------- Electron lag (26.x)
+el_collect() { el_scan; }
+
+el_draw() {
+    local e
+    if (( ${#EL_BAD[@]} > 0 )); then
+        section "$(t K_el_bad)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        for e in "${EL_BAD[@]}"; do
+            mon_row "$(trunc_text "$(( MON_COL - 3 ))" "${e%%|*}")" "$(st "$C_YELLOW" "Electron ${e#*|}")"
+        done
+        printf '\n'
+        note "$(t K_el_fix)"
+    else
+        ok "$(printf "$(t K_el_none)" "$EL_FIXED")"
+    fi
+    printf '\n'
+    note "$(t K_el_note)"
+}
+
+screen_electron() { view_static el_collect el_draw; }

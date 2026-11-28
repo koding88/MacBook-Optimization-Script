@@ -454,3 +454,27 @@ cr_read() {
         done | sort -t'|' -k1,1nr)
     return 0
 }
+
+# ---------------------------------------------------------------- Electron on macOS 26
+# el_scan [dir...] — Electron apps whose framework still overrides AppKit's
+# private _cornerMask, which makes WindowServer use the GPU heavily on macOS 26
+# (electron#48311). Checked by content: the version alone gives false alarms
+# (an old Electron 22 app has no _cornerMask, LOCAL). EL_BAD[] "name|version",
+# EL_FIXED (Electron apps without it).
+el_scan() {
+    local app fw ver dirs=("$@")
+    (( ${#dirs[@]} > 0 )) || dirs=(/Applications "$HOME/Applications")
+    EL_BAD=(); EL_FIXED=0
+    while IFS= read -r app; do
+        fw="$app/Contents/Frameworks/Electron Framework.framework"
+        [[ -f "$fw/Electron Framework" ]] || continue
+        if grep -aqF _cornerMask "$fw/Electron Framework" 2>/dev/null; then
+            ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$fw/Resources/Info.plist" 2>/dev/null)
+            app="${app##*/}"
+            EL_BAD[${#EL_BAD[@]}]="${app%.app}|$ver"
+        else
+            EL_FIXED=$(( EL_FIXED + 1 ))
+        fi
+    done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
+    return 0
+}
