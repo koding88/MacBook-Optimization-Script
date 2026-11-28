@@ -270,11 +270,30 @@ screen_mon_net() {
 # ---------------------------------------------------------------- temperature
 mon_therm_collect() {
     therm_read
-    (( PLAT_BATT == 1 )) && batt_read
+    sensors_read
+    (( ${#SENS_G[@]} == 0 && PLAT_BATT == 1 )) && batt_read
     return 0
 }
 
+# mon_temp_row <group letter> <values> — "max 55 °C · avg 52 °C", then every
+# reading under it when there are several.
+mon_temp_row() {
+    local g="$1" vals="$2" max avg n i
+    read -r max avg n <<< "$(awk '{ m = $1; s = 0; for (i = 1; i <= NF; i++) { s += $i; if ($i > m) m = $i }
+        printf "%.0f %.0f %d", m, s / NF, NF }' <<< "$vals")"
+    if (( n > 1 )); then
+        mon_row "$(t "K_tp_$g")" "$(printf "$(t K_tp_maxavg)" "$max" "$avg")"
+        wrap_text "$(( W - MON_COL ))" "$(awk '{ for (i = 1; i <= NF; i++) printf "%s%.0f", (i > 1 ? "  " : ""), $i }' <<< "$vals")"
+        for (( i = 0; i < ${#WRAPPED[@]}; i++ )); do
+            printf '%*s%s%s%s\n' "$MON_COL" '' "$C_MUTED" "${WRAPPED[i]}" "$C_RESET"
+        done
+    else
+        mon_row "$(t "K_tp_$g")" "$max °C"
+    fi
+}
+
 mon_therm_draw() {
+    local i
     if [[ -n "$THERM_LIMIT" ]]; then
         if (( THERM_OK == 1 )); then
             mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
@@ -286,7 +305,30 @@ mon_therm_draw() {
     else
         mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(t K_th_warn)"
     fi
-    (( PLAT_BATT == 1 )) && [[ -n "$BATT_TEMP" ]] && mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
+
+    if (( ${#SENS_G[@]} > 0 )); then
+        section "$(t K_tp_temps)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        for (( i = 0; i < ${#SENS_G[@]}; i++ )); do
+            mon_temp_row "${SENS_G[i]}" "${SENS_V[i]}"
+        done
+    elif (( PLAT_BATT == 1 )) && [[ -n "$BATT_TEMP" ]]; then
+        printf '\n'
+        mon_row "$(t K_bat_temp)" "$BATT_TEMP °C"
+    fi
+
+    if (( ${#FAN_AC[@]} > 0 )); then
+        section "$(t K_tp_fans)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        for (( i = 0; i < ${#FAN_AC[@]}; i++ )); do
+            if [[ "${FAN_AC[i]%.*}" =~ ^[0-9]+$ ]] && (( ${FAN_AC[i]%.*} > 0 )); then
+                mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" \
+                    "$(printf '%.0f rpm' "${FAN_AC[i]}") ${C_MUTED}($(printf '%.0f–%.0f' "${FAN_MN[i]:-0}" "${FAN_MX[i]:-0}"))${C_RESET}"
+            else
+                mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" "${C_MUTED}$(t K_tp_fan_off)${C_RESET}"
+            fi
+        done
+    fi
     printf '\n'
     note "$(t K_th_note)"
     printf '\n'
