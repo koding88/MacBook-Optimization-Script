@@ -1,0 +1,165 @@
+# shellcheck shell=bash
+# checks.sh — read-only collectors for Overview and Security. No sudo.
+# Sources: reports/Đánh giá chức năng macopt theo chip.md (security status,
+# N4, N11) and research_notes/Xác minh trực tuyến/new_features_pain_points.md.
+
+# ---------------------------------------------------------------- security
+# SEC_FV SEC_GK SEC_SIP   on | off | "" (unknown)
+# SEC_FW                  0 off, 1 on, 2 block all, "" unknown
+# SEC_STEALTH             on | off | ""
+# SEC_XP_VER SEC_XP_DATE  XProtect version and the day its bundle last changed
+# SEC_AU_<key>            com.apple.SoftwareUpdate: 1, 0, or "" when unset
+#                         (unset means the macOS default, which is on)
+# SEC_ALOCK               on | off | "" (only Apple silicon and T2 report it)
+sec_read() {
+    local out fw=/usr/libexec/ApplicationFirewall/socketfilterfw xp key v
+
+    out=$(fdesetup status 2>/dev/null)
+    case "$out" in
+        *"FileVault is On"*)  SEC_FV=on ;;
+        *"FileVault is Off"*) SEC_FV=off ;;
+        *)                    SEC_FV="" ;;
+    esac
+    out=$(spctl --status 2>/dev/null)
+    case "$out" in
+        *enabled*)  SEC_GK=on ;;
+        *disabled*) SEC_GK=off ;;
+        *)          SEC_GK="" ;;
+    esac
+    out=$(csrutil status 2>/dev/null)
+    case "$out" in
+        *"status: enabled"*)  SEC_SIP=on ;;
+        *"status: disabled"*) SEC_SIP=off ;;
+        *)                    SEC_SIP="" ;;   # e.g. "unknown (Custom Configuration)"
+    esac
+
+    SEC_FW=""; SEC_STEALTH=""
+    if [[ -x "$fw" ]]; then
+        out=$("$fw" --getglobalstate 2>/dev/null)
+        [[ "$out" =~ State\ =\ ([0-2]) ]] && SEC_FW="${BASH_REMATCH[1]}"
+        out=$("$fw" --getstealthmode 2>/dev/null | tr '[:upper:]' '[:lower:]')
+        case "$out" in
+            *disabled*|*" off"*) SEC_STEALTH=off ;;
+            *enabled*|*" on"*)   SEC_STEALTH=on ;;
+        esac
+    fi
+
+    # From macOS 15 the rules XProtect uses live in /var/protected/xprotect and
+    # `xprotect version` (no sudo) reports them; 0 means that copy is missing
+    # and the CoreServices bundle is used (Eclectic Light, 25/09/2024).
+    SEC_XP_VER=""; SEC_XP_DATE=""
+    if command -v xprotect >/dev/null 2>&1; then
+        out=$(xprotect version 2>/dev/null)
+        [[ "$out" =~ ([0-9]+) ]] && (( BASH_REMATCH[1] > 0 )) && SEC_XP_VER="${BASH_REMATCH[1]}"
+        SEC_XP_DATE=$(stat -f %m /var/protected/xprotect/XProtect.bundle/Contents/Info.plist 2>/dev/null)
+    fi
+    [[ -n "$SEC_XP_VER" ]] || for xp in /Library/Apple/System/Library/CoreServices/XProtect.bundle \
+              /System/Library/CoreServices/XProtect.bundle; do
+        [[ -f "$xp/Contents/Info.plist" ]] || continue
+        SEC_XP_VER=$(defaults read "$xp/Contents/Info" CFBundleShortVersionString 2>/dev/null)
+        SEC_XP_DATE=$(stat -f %m "$xp/Contents/Info.plist" 2>/dev/null)
+        break
+    done
+
+    for key in AutomaticCheckEnabled AutomaticDownload ConfigDataInstall \
+               CriticalUpdateInstall AutomaticallyInstallMacOSUpdates; do
+        v=$(defaults read /Library/Preferences/com.apple.SoftwareUpdate "$key" 2>/dev/null)
+        [[ "$v" == 0 || "$v" == 1 ]] || v=""
+        printf -v "SEC_AU_$key" '%s' "$v"
+    done
+
+    out=$(system_profiler SPHardwareDataType 2>/dev/null)
+    case "$(awk -F': ' '/Activation Lock Status:/ { print $2; exit }' <<< "$out")" in
+        Enabled)  SEC_ALOCK=on ;;
+        Disabled) SEC_ALOCK=off ;;
+        *)        SEC_ALOCK="" ;;
+    esac
+    return 0
+}
+
+# days_since <epoch seconds> — whole days until now
+days_since() {
+    local now
+    now=$(date +%s)
+    printf '%s' $(( (now - $1) / 86400 ))
+}
+
+# fmt_day <epoch seconds> — "27/11/2026"
+fmt_day() { date -r "$1" '+%d/%m/%Y' 2>/dev/null; }
+
+# ---------------------------------------------------------------- Time Machine
+# TM_DEST[] "kind|name" per destination; TM_AUTO 1/0/""; TM_RUNNING 1/0;
+# TM_PCT; TM_LAST epoch of the newest backup in SnapshotDates (the list
+# Time Machine keeps in its preferences), "" when none; TM_LOCAL local snapshots.
+# `tmutil latestbackup` is not used: it tries to mount the destination and
+# needs root and Full Disk Access.
+tm_read() {
+    local out line name="" kind="" plist=/Library/Preferences/com.apple.TimeMachine.plist d e
+
+    TM_DEST=()
+    out=$(tmutil destinationinfo 2>/dev/null)
+    while IFS= read -r line; do
+        case "$line" in
+            Name*:*) name="${line#*: }" ;;
+            Kind*:*) kind="${line#*: }" ;;
+            ====*)
+                [[ -n "$name$kind" ]] && TM_DEST[${#TM_DEST[@]}]="$kind|$name"
+                name=""; kind="" ;;
+        esac
+    done <<< "$out"
+    [[ -n "$name$kind" ]] && TM_DEST[${#TM_DEST[@]}]="$kind|$name"
+
+    TM_AUTO=$(defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup 2>/dev/null)
+    [[ "$TM_AUTO" == 0 || "$TM_AUTO" == 1 ]] || TM_AUTO=""
+
+    out=$(tmutil status 2>/dev/null)
+    TM_RUNNING=0; TM_PCT=""
+    grep -q 'Running = 1' <<< "$out" && TM_RUNNING=1
+    TM_PCT=$(awk -F' = ' '/ Percent = / { gsub(/[";]/, "", $2); printf "%d", $2 * 100; exit }' <<< "$out")
+
+    # Dates are ISO 8601 in UTC, so the largest string is the newest.
+    TM_LAST=""
+    if [[ -r "$plist" ]]; then
+        d=$(plutil -convert xml1 -o - "$plist" 2>/dev/null | awk '
+            /<key>SnapshotDates<\/key>/ { in_list = 1; next }
+            in_list && /<\/array>/      { in_list = 0 }
+            in_list && /<date>/ {
+                gsub(/.*<date>|<\/date>.*/, "")
+                if ($0 > best) best = $0
+            }
+            END { print best }')
+        if [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
+            e=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%SZ' "$d" +%s 2>/dev/null)
+            [[ "$e" =~ ^[0-9]+$ ]] && TM_LAST="$e"
+        fi
+    fi
+
+    TM_LOCAL=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine')
+    return 0
+}
+
+# ---------------------------------------------------------------- app architectures
+# apps_scan [dir...] — APP_INTEL[] apps with Intel code only, APP_OLD[] 32-bit
+# apps that cannot run since 10.15, APP_UNI / APP_ARM counts. Bundles are not
+# descended into. `file` is used, not `lipo`: lipo is an xcrun shim that asks
+# to install the Command Line Tools on a Mac without them.
+apps_scan() {
+    local app exe desc dirs=("$@")
+    (( ${#dirs[@]} > 0 )) || dirs=(/Applications "$HOME/Applications")
+    APP_INTEL=(); APP_OLD=(); APP_UNI=0; APP_ARM=0
+    while IFS= read -r app; do
+        exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)
+        [[ -n "$exe" && -f "$app/Contents/MacOS/$exe" ]] || continue
+        desc=$(file -b "$app/Contents/MacOS/$exe" 2>/dev/null | head -1)
+        case "$desc" in
+            *arm64*x86_64*|*x86_64*arm64*) APP_UNI=$(( APP_UNI + 1 )) ;;
+            *arm64*)                       APP_ARM=$(( APP_ARM + 1 )) ;;
+            *x86_64*)                      APP_INTEL[${#APP_INTEL[@]}]="$app" ;;
+            *i386*|*ppc*)                  APP_OLD[${#APP_OLD[@]}]="$app" ;;
+        esac
+    done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
+    return 0
+}
+
+# rosetta_installed — 0 when Rosetta 2 is installed (Apple silicon)
+rosetta_installed() { [[ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ]]; }

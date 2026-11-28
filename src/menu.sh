@@ -21,11 +21,11 @@ MENU_GROUPS=(
 GROUP_COUNT=${#MENU_GROUPS[@]}
 
 ITEMS=(
-    "1|K_it_quick|todo||"
+    "1|K_it_quick||K_it_quick_d|screen_quick"
     "1|K_it_used|todo||"
-    "1|K_it_intelapps|as todo||"
-    "1|K_it_tm|todo||"
-    "1|K_it_report|todo||"
+    "1|K_it_intelapps|as|K_it_intelapps_d|screen_intelapps"
+    "1|K_it_tm||K_it_tm_d|screen_tm"
+    "1|K_it_report||K_it_report_d|screen_report"
 
     "2|K_it_pmode|todo||"
     "2|K_it_sleep|todo||"
@@ -42,7 +42,7 @@ ITEMS=(
     "3|K_it_wifi|todo||"
     "3|K_it_tcp|todo||"
 
-    "4|K_it_secstat|todo||"
+    "4|K_it_secstat||K_it_secstat_d|screen_secstat"
     "4|K_it_fw|todo||"
     "4|K_it_mdm|todo||"
     "4|K_it_touchid|min:1400 todo||"

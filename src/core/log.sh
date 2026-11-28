@@ -140,7 +140,14 @@ breadcrumb() { # breadcrumb <parent> <current> [parent color]
         "$C_BOLD" "$2" "$C_RESET"
 }
 
-ok()   { printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$1"; }
+ok() { # ok <text> — a tick, then text wrapped under itself
+    local i
+    wrap_text "$(( W - 4 ))" "$1"
+    printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "${WRAPPED[0]}"
+    for (( i = 1; i < ${#WRAPPED[@]}; i++ )); do
+        printf '    %s\n' "${WRAPPED[i]}"
+    done
+}
 
 note() { # note <text> — wraps, continuation lines line up with the text
     local i
