@@ -240,6 +240,8 @@ lb_draw() {
             case "${LB_STATE[i]}" in
                 ok)      color="$C_GREEN";  text="$(tilde "${LB_PROG[i]}")" ;;
                 off)     color="$C_MUTED";  text="$(t K_lb_off)" ;;
+                unknown) color="$C_MUTED";  text="$(tilde "${LB_PROG[i]}") $G_SEP $(t K_lb_unknown)" ;;
+                bad)     color="$C_YELLOW"; text="$(t K_lb_bad)" ;;
                 empty)   color="$C_MUTED";  text="$(t K_lb_empty)" ;;
                 missing) color="$C_YELLOW"; missing=$(( missing + 1 ))
                          text="$(printf "$(t K_lb_missing)" "$(tilde "${LB_PROG[i]}")")" ;;
