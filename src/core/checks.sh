@@ -310,3 +310,66 @@ apps_scan() {
 
 # rosetta_installed — 0 when Rosetta 2 is installed (Apple silicon)
 rosetta_installed() { [[ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ]]; }
+
+# ---------------------------------------------------------------- network details
+# ni_read — after net_read. NI_DNS[] the servers macOS uses for the main
+# connection (the scoped resolver of NET_IF: the first resolvers can be a VPN's
+# "Supplemental" ones, which only answer for some domains); NI_PORTS[]
+# "device|port|ip" for every port with an address; NI_VPN[] connected VPNs;
+# NI_PROXY "HTTP HTTPS …" or ""; NI_HOSTS lines added to /etc/hosts.
+ni_read() {
+    local line dev port ip k v
+    NI_DNS=(); NI_PORTS=(); NI_VPN=(); NI_PROXY=""
+    if [[ -n "${NET_IF:-}" ]]; then
+        while read -r v; do
+            NI_DNS[${#NI_DNS[@]}]="$v"
+        done < <(scutil --dns 2>/dev/null | awk -v ifn="($NET_IF)" '
+            /^DNS configuration \(for scoped queries\)/ { scoped = 1 }
+            scoped && /^resolver #/ { n = 0; delete ns }
+            scoped && /nameserver\[/ { ns[++n] = $3 }
+            scoped && /if_index/ && index($0, ifn) { for (i = 1; i <= n; i++) print ns[i]; exit }')
+    fi
+
+    while IFS='|' read -r dev port; do
+        ip=$(ipconfig getifaddr "$dev" 2>/dev/null)
+        [[ -n "$ip" ]] && NI_PORTS[${#NI_PORTS[@]}]="$dev|$port|$ip"
+    done < <(networksetup -listallhardwareports 2>/dev/null \
+        | awk '/^Hardware Port:/ { p = substr($0, 16) } /^Device:/ { print $2 "|" p }')
+
+    while IFS= read -r line; do
+        [[ "$line" =~ \"([^\"]+)\" ]] && NI_VPN[${#NI_VPN[@]}]="${BASH_REMATCH[1]}"
+    done < <(scutil --nc list 2>/dev/null | grep '(Connected)')
+
+    while read -r k _ v; do
+        [[ "$v" == 1 ]] || continue
+        case "$k" in
+            HTTPEnable)               NI_PROXY+=" HTTP" ;;
+            HTTPSEnable)              NI_PROXY+=" HTTPS" ;;
+            SOCKSEnable)              NI_PROXY+=" SOCKS" ;;
+            ProxyAutoConfigEnable)    NI_PROXY+=" PAC" ;;
+            ProxyAutoDiscoveryEnable) NI_PROXY+=" WPAD" ;;
+        esac
+    done < <(scutil --proxy 2>/dev/null)
+    NI_PROXY="${NI_PROXY# }"
+
+    # Lines other than the three macOS ships with.
+    NI_HOSTS=$(grep -vE '^[[:space:]]*(#|$)' /etc/hosts 2>/dev/null \
+        | grep -vcE '^[[:space:]]*(127\.0\.0\.1[[:space:]]+localhost|255\.255\.255\.255[[:space:]]+broadcasthost|::1[[:space:]]+localhost|fe80::1%lo0[[:space:]]+localhost)[[:space:]]*$')
+    [[ "$NI_HOSTS" =~ ^[0-9]+$ ]] || NI_HOSTS=0
+    return 0
+}
+
+# nq_parse <file> — networkQuality's own summary: NQ_UP NQ_DOWN (Mbps),
+# NQ_RPM, NQ_LEVEL (Low/Medium/High), NQ_IDLE (ms). Parsed from the text
+# summary because its level is the only rating Apple gives (Apple 101942
+# publishes no thresholds).
+nq_parse() {
+    local text
+    text=$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" | tr '\r' '\n')
+    NQ_UP=$(awk -F': *' '/^(Uplink|Upload) capacity:/ { printf "%.0f", $2; exit }' <<< "$text")
+    NQ_DOWN=$(awk -F': *' '/^(Downlink|Download) capacity:/ { printf "%.0f", $2; exit }' <<< "$text")
+    NQ_LEVEL=""; NQ_RPM=""; NQ_IDLE=""
+    [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)\ \(([0-9]+)\ RPM\) ]] && { NQ_LEVEL="${BASH_REMATCH[1]}"; NQ_RPM="${BASH_REMATCH[2]}"; }
+    [[ "$text" =~ Idle\ Latency:\ ([0-9.]+) ]] && NQ_IDLE=$(printf '%.0f' "${BASH_REMATCH[1]}")
+    return 0
+}

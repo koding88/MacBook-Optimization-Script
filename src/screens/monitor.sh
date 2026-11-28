@@ -240,10 +240,11 @@ mon_net_collect() {
     NET_PREV_RX="$NET_RX"; NET_PREV_TX="$NET_TX"; NET_PREV_T=$now; NET_PREV_IF="$NET_IF"
 }
 
-mon_net_draw() {
+# mon_net_draw_basic — the connection rows; 1 when there is no connection
+mon_net_draw_basic() {
     if [[ -z "$NET_IF" ]]; then
         note "$(t K_net_none)"
-        return 0
+        return 1
     fi
     mon_row "$(t K_net_if)" "${NET_PORT:+$NET_PORT }${C_MUTED}($NET_IF)${C_RESET}"
     [[ -n "$NET_IP" ]] && mon_row "$(t K_net_ip)" "$NET_IP"
@@ -253,6 +254,11 @@ mon_net_draw() {
     elif [[ "$NET_PORT" == Wi-Fi* ]]; then
         mon_row "$(t K_net_ssid)" "${C_MUTED}$(t K_net_ssid_hidden)${C_RESET}"
     fi
+    return 0
+}
+
+mon_net_draw() {
+    mon_net_draw_basic || return 0
     printf '\n'
     if [[ -n "$NET_RATE_RX" ]]; then
         mon_row "$(t K_net_down)" "$(fmt_bytes "$NET_RATE_RX" 1000)/s"
