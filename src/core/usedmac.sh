@@ -61,8 +61,10 @@ smart_helper() {
         if [[ -n "$sum" && -x "$bin" && -O "$bin" ]]; then
             SM_VIA=built; SM_HELPER="$bin"; return 0
         fi
-        if [[ -n "$sum" && ! -e "$dir/.failed-$sum" ]] && clt_ok; then
+        # A failed build is retried after a day (a licence prompt, a full disk…).
+        if [[ -n "$sum" && -z "$(find "$dir" -maxdepth 1 -name ".failed-$sum" -mtime -1 2>/dev/null)" ]] && clt_ok; then
             # Each level on its own: mkdir -p -m applies the mode to the last one only.
+            mkdir -p "${STATE_DIR%/*}" 2>/dev/null
             mkdir -m 700 "$STATE_DIR" 2>/dev/null
             mkdir -m 700 "$dir" 2>/dev/null
             # /usr/bin/clang is the system's own entry point, now that clt_ok
@@ -71,12 +73,14 @@ smart_helper() {
                 && /usr/bin/clang -arch "$(uname -m)" -mmacosx-version-min=10.15 -O2 \
                     -framework IOKit -framework CoreFoundation "$HELPER_SRC" -o "$tmp" >/dev/null 2>&1 \
                 && chmod 700 "$tmp" && mv -f "$tmp" "$bin"; then
-                # Builds of older sources are no longer used.
-                find "$dir" -maxdepth 1 -name 'nvme_smart-*' ! -name "nvme_smart-$sum" -delete 2>/dev/null
+                # Builds of older sources are no longer used. (Two checkouts with
+                # different sources sharing one state dir would rebuild in turn.)
+                find "$dir" -maxdepth 1 \( -name 'nvme_smart-*' -o -name '.failed-*' \) \
+                    ! -name "nvme_smart-$sum" -delete 2>/dev/null
                 SM_VIA=built; SM_HELPER="$bin"; return 0
             fi
             rm -f "${tmp:-}" 2>/dev/null
-            [[ -d "$dir" && -O "$dir" ]] && : > "$dir/.failed-$sum"
+            [[ -d "$dir" && -O "$dir" ]] && ( umask 077; : > "$dir/.failed-$sum" )
         fi
     fi
     if [[ -x "$HELPER_PREBUILT" && -r "$HELPER_PREBUILT.sha256" ]]; then

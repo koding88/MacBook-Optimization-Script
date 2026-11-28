@@ -202,7 +202,7 @@ Theo chip:
 | `BatteryCellDisconnectCount` | 0 | |
 | `LifetimeData` Min/Max Temperature, Max Charge/Discharge Current, Min/Max Pack Voltage | 9/43 °C… | tham khảo |
 
-`system_profiler SPPowerDataType` (LOCAL 13.2) hiện: Device Name, Pack Lot Code 0, PCB Lot Code 0, Firmware Version 0b00, Hardware Revision 100, Cell Revision 4014, Cycle Count 271, **Condition: Normal**, Maximum Capacity 82%. Bản này không in serial pin. Trên Intel nó có in "Manufacturer"/"Serial Number" hay không: UNKNOWN.
+`system_profiler SPPowerDataType` (LOCAL 13.2) hiện: Device Name, Pack Lot Code 0, PCB Lot Code 0, Firmware Version 0b00, Hardware Revision 100, Cell Revision 4014, Cycle Count 271, **Condition: Normal**, Maximum Capacity 82%. ~~Bản này không in serial pin.~~ **Sửa (28/11, review):** `system_profiler SPPowerDataType` trên 13.2 **có** in “Serial Number” của pin; macopt không hiển thị và không đưa văn bản này qua here-string. Trên Intel nó có in "Manufacturer"/"Serial Number" hay không: UNKNOWN.
 
 Sự khác nhau giữa các bản:
 - Theo [osquery #8266](https://github.com/osquery/osquery/issues/8266) (bình luận 07/11/2026): trên M4 MacBook Pro, `BatteryData` **không còn** `ManufactureDate`, và cũng chỉ còn một ít khoá capacity. Vậy `LifetimeData`/`Serial` có thể cũng thiếu trên máy mới. **UNKNOWN**, phải kiểm trên 15/26/27. Mã phải xử lý được trường hợp thiếu khoá.
