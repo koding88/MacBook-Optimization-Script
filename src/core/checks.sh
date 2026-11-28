@@ -376,11 +376,13 @@ ni_read() {
 nq_parse() {
     local text
     text=$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" | tr '\r' '\n')
+    # Progress lines come first; the summary holds the final numbers.
+    [[ "$text" == *"==== SUMMARY ===="* ]] && text="${text##*==== SUMMARY ====}"
     # Capacity in Mbps whatever unit is printed (newer releases use Gbps).
     NQ_UP=$(awk -F': *' '/^(Uplink|Upload) capacity:/ { nq_mbps($2) } function nq_mbps(s,  v) {
-        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf "%.0f", v; exit }' <<< "$text")
+        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf (v < 10 ? "%.1f" : "%.0f"), v; exit }' <<< "$text")
     NQ_DOWN=$(awk -F': *' '/^(Downlink|Download) capacity:/ { nq_mbps($2) } function nq_mbps(s,  v) {
-        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf "%.0f", v; exit }' <<< "$text")
+        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf (v < 10 ? "%.1f" : "%.0f"), v; exit }' <<< "$text")
     NQ_LEVEL=""; NQ_RPM=""; NQ_IDLE=""
     # 13: "Responsiveness: Low (189 RPM)"; 15.6: "… High 53.144 milliseconds | 1129 RPM"
     [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)[^0-9]*([0-9.]+\ milliseconds\ \|\ *)?([0-9]+)\ RPM ]] \
@@ -407,7 +409,7 @@ cr_kind() {
         *.hang|*.spin)               kind=hang ;;
         *.crash)                     kind=crash ;;
         *.ips)
-            bt=$(head -c 400 "$1" 2>/dev/null | grep -o '"bug_type":"[0-9]*"' | head -1)
+            bt=$(head -n 1 "$1" 2>/dev/null | grep -o '"bug_type":"[0-9]*"' | head -1)
             case "$bt" in
                 *'"309"'|*'"109"') kind=crash ;;
                 *'"210"')          kind=panic ;;
@@ -446,7 +448,7 @@ cr_read() {
     while IFS= read -r line; do
         CR_PANIC[${#CR_PANIC[@]}]="$line"
     done < <(find "${dirs[@]}" -maxdepth 1 -type f -mtime "-$days" \
-        \( -name '*.panic' -o -name 'panic-*' -o -name 'Kernel*.ips' -o -name '*.ips' \) 2>/dev/null \
+        \( -name '*.panic' -o -name 'panic-*' -o -name '*.ips' \) 2>/dev/null \
         | while IFS= read -r f; do
             [[ "$(cr_kind "$f")" == panic\ * ]] || continue
             printf '%s|%s\n' "$(stat -f %m "$f" 2>/dev/null)" \

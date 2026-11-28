@@ -14,7 +14,7 @@ set -u
 # Characters keep the user's locale; the language guess uses the original.
 MACOPT_SYS_LOCALE="${LC_ALL:-${LANG:-}}"
 if [[ -n "${LC_ALL:-}" ]]; then
-    export LC_CTYPE="$LC_ALL"
+    for c in CTYPE COLLATE MESSAGES TIME MONETARY; do export "LC_$c=$LC_ALL"; done
     unset LC_ALL
 fi
 export LC_NUMERIC=C
