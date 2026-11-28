@@ -23,7 +23,7 @@ pw_batt_draw() {
     if [[ -n "$FL_BATT_W" ]]; then
         case "$FL_BATT_W" in
             -*)          v="$FL_BATT_W W $G_SEP $(t K_pw_out)" ;;
-            0.0)         v="0 W" ;;
+            0.0|-0.0)    v="0 W" ;;
             *)           v="+$FL_BATT_W W $G_SEP $(t K_pw_into)" ;;
         esac
         mon_row "$(t K_pw_battery)" "$v"
@@ -34,7 +34,9 @@ pw_batt_draw() {
 
     section "$(t K_pw_limit)" "${C_HUE[CUR_G]}"
     printf '\n'
-    if [[ -n "$CHG_LIMIT" ]]; then
+    if [[ "$CHG_LIMIT" == "?" ]]; then
+        mon_row "$(t K_pw_limit_row)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+    elif [[ -n "$CHG_LIMIT" ]]; then
         case "$CHG_BY" in
             native) by="$(t K_pw_by_native)" ;;
             bclm)   by="BCLM" ;;
@@ -44,8 +46,11 @@ pw_batt_draw() {
     else
         mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
     fi
-    (( CHG_BLOCKED == 1 )) && mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
-    case "$CHG_LED" in
+    (( CHG_BLOCKED == 1 )) && [[ "$CHG_BY" != native ]] \
+        && mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
+    (( CHG_NOAC == 1 )) && mon_row "$(t K_pw_adapter)" "$(st "$C_YELLOW" "$(t K_pw_noac)")"
+    # ACLC is read even without a cable; its meaning then is not known.
+    (( FL_EXT == 1 )) && case "$CHG_LED" in
         green)  mon_row "MagSafe" "$(st "$C_GREEN" "$(t K_pw_led_green)")" ;;
         orange) mon_row "MagSafe" "$(st "$C_YELLOW" "$(t K_pw_led_orange)")" ;;
     esac

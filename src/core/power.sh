@@ -55,24 +55,31 @@ flow_read() {
 }
 
 # ---------------------------------------------------------------- charge limit
-# CHG_LIMIT     a limit below 100 that is set, or empty
+# CHG_LIMIT     a limit below 100 that is set, empty, or "?" when macOS has a
+#               battlimit report we could not read
 # CHG_BY        native (macOS Charge Limit, 26.4+) | bclm (Intel BCLM) |
 #               chwa (the 80 % flag bclm sets on Apple silicon)
 # CHG_BLOCKED   1 when charging is switched off in the SMC (CH0B/CH0C/CHTE),
 #               which is what AlDente-style tools do on Apple silicon
+# CHG_NOAC      1 when the adapter input is switched off (CHIE), what those
+#               tools use on firmware where the CH0B/CHTE keys are gone
 # CHG_LED       green | orange | "" (MagSafe light: ACLC 3 / 4)
 chg_read() {
     local out v
-    CHG_LIMIT=""; CHG_BY=""; CHG_BLOCKED=0; CHG_LED=""
+    CHG_LIMIT=""; CHG_BY=""; CHG_BLOCKED=0; CHG_NOAC=0; CHG_LED=""
 
     # Exists from macOS 26.4 (FACT for 27, aldente_tgpro §2.3); "unhandled
-    # argument" before.
-    out=$(pmset -g battlimit 2>/dev/null)
-    if [[ "$out" =~ chargeSocLimitSoc[^0-9]*([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} < 100 )); then
-        CHG_LIMIT="${BASH_REMATCH[1]}"; CHG_BY=native
+    # argument" before. The field name comes from battery PR #480, so an
+    # answer we cannot parse is "unknown", never "no limit".
+    if out=$(pmset -g battlimit 2>/dev/null); then
+        if [[ "$out" =~ chargeSocLimitSoc[^0-9]*([0-9]+) ]]; then
+            (( 10#${BASH_REMATCH[1]} < 100 )) && { CHG_LIMIT="${BASH_REMATCH[1]}"; CHG_BY=native; }
+        elif [[ "$out" != *nhandled* ]]; then
+            CHG_LIMIT="?"
+        fi
     fi
 
-    smc_read CH0B CH0C CHTE CHWA BCLM ACLC
+    smc_read CH0B CH0C CHTE CHIE CHWA BCLM ACLC
     v=$(smc_get BCLM)
     if [[ -z "$CHG_LIMIT" && "$v" =~ ^[0-9]+$ ]] && (( v > 0 && v < 100 )); then
         CHG_LIMIT="$v"; CHG_BY=bclm
@@ -84,6 +91,8 @@ chg_read() {
     [[ -n "${v//0/}" ]] && CHG_BLOCKED=1
     v=$(smc_get CHTE)
     [[ "$v" =~ ^[0-9]+$ ]] && (( v != 0 )) && CHG_BLOCKED=1
+    v=$(smc_get CHIE)
+    [[ -n "${v//0/}" ]] && CHG_NOAC=1
     case "$(smc_get ACLC)" in
         3) CHG_LED=green ;;
         4) CHG_LED=orange ;;
@@ -97,7 +106,7 @@ chg_read() {
 # AW_FOR[] (the app coreaudiod holds it for, when named). powerd's own
 # "display is on" assertion and UserIsActive are normal and left out.
 aw_read() {
-    local line kind proc dur what n pid name
+    local line kind proc dur what n pid name kept=0
     AW_KIND=(); AW_PROC=(); AW_DUR=(); AW_WHAT=(); AW_FOR=()
     while IFS= read -r line; do
         if [[ "$line" =~ ^[[:space:]]*pid\ [0-9]+\((.+)\):\ \[[^]]*\]\ ([0-9:]+)\ ([A-Za-z]+)\ named:\ \"(.*)\" ]]; then
@@ -109,11 +118,13 @@ aw_read() {
                 *) kind="" ;;
             esac
             [[ "$proc" == powerd && "$what" == *"display is on"* ]] && kind=""
+            kept=0
             [[ -n "$kind" ]] || continue
+            kept=1
             n=${#AW_PROC[@]}
             AW_KIND[n]="$kind"; AW_PROC[n]="$proc"; AW_DUR[n]="$dur"
             AW_WHAT[n]="$what"; AW_FOR[n]=""
-        elif [[ "$line" =~ Created\ for\ PID:\ ([0-9]+) ]] && (( ${#AW_PROC[@]} > 0 )); then
+        elif [[ "$line" =~ Created\ for\ PID:\ ([0-9]+) ]] && (( kept == 1 )); then
             pid="${BASH_REMATCH[1]}"
             name=$(ps -o comm= -p "$pid" 2>/dev/null)
             AW_FOR[${#AW_PROC[@]} - 1]="${name##*/}"
@@ -123,8 +134,9 @@ aw_read() {
     # The last wake, straight from the kernel (no log search).
     WAKE_REASON=$(sysctl -n kern.wakereason 2>/dev/null)
     WAKE_AT=""; SLEEP_AT=""
-    [[ "$(sysctl -n kern.waketime 2>/dev/null)" =~ sec\ =\ ([0-9]+) ]] && WAKE_AT="${BASH_REMATCH[1]}"
-    [[ "$(sysctl -n kern.sleeptime 2>/dev/null)" =~ sec\ =\ ([0-9]+) ]] && SLEEP_AT="${BASH_REMATCH[1]}"
+    # 0 means it has not happened since startup.
+    [[ "$(sysctl -n kern.waketime 2>/dev/null)" =~ sec\ =\ ([1-9][0-9]*) ]] && WAKE_AT="${BASH_REMATCH[1]}"
+    [[ "$(sysctl -n kern.sleeptime 2>/dev/null)" =~ sec\ =\ ([1-9][0-9]*) ]] && SLEEP_AT="${BASH_REMATCH[1]}"
     return 0
 }
 
@@ -133,7 +145,8 @@ aw_read() {
 wake_explain() {
     case "$1" in
         *[Ll]id*)                                printf K_wk_lid ;;
-        *USB-C_plug*|*AC*[Aa]ttach*|*ACAttach*)  printf K_wk_power ;;
+        *USB-C_plug*)                            printf K_wk_usbc ;;
+        *AC*[Aa]ttach*|*ACAttach*)               printf K_wk_power ;;
         *[Pp][Ww][Rr][Bb]*|*[Bb]utton*)          printf K_wk_button ;;
         *wifi*|*[Ww]i[Ff]i*|*[Bb]luetooth*)       printf K_wk_net ;;
         *[Rr][Tt][Cc]*|*[Mm]aintenance*)         printf K_wk_timer ;;

@@ -3,6 +3,7 @@
 # Research and the local test: research_notes/Xác minh trực tuyến/aldente_tgpro.md §1.
 
 SMC_JS="$MACOPT_ROOT/src/jxa/smc.js"
+SENS_LAST=""   # "KEY VALUE …": the last good temperature per sensor
 
 # smc_read KEY... — fills SMC_OUT with "KEY TYPE VALUE" lines; keys that do not
 # exist on this Mac are simply missing.
@@ -16,14 +17,10 @@ smc_get() {
     awk -v k="$1" '$1 == k { print $3; exit }' <<< "$SMC_OUT"
 }
 
-# smc_temps — "KEY VALUE" for every temperature key with a plausible value
-smc_temps() {
-    osascript -l JavaScript "$SMC_JS" temps 2>/dev/null
-}
-
 # ---------------------------------------------------------------- sensors
 # Which temperature key is which, per chip family, in display order. Names
-# and keys follow Stats (MIT, Modules/Sensors/values.swift). A key not in the
+# and keys follow Stats (MIT, Modules/Sensors/values.swift); TB0T is added
+# because this Mac family reports it next to TB1T/TB2T. A key not in the
 # table is not shown: its meaning is unknown. Groups: s super cores, p
 # performance cores, e efficiency cores, c CPU (Intel), g GPU, m memory,
 # b battery, a airflow, d SSD, w Wi-Fi.
@@ -70,27 +67,48 @@ sensor_family() {
 }
 
 # sensors_read — SENS_G[] group letters in display order, SENS_V[] their
-# values ("54.1 55.0 …"); FAN_AC[] FAN_MN[] FAN_MX[] per fan (rpm).
+# values ("54.1 - 55.0 …"). On Apple silicon a sensor can read a fixed 6.7 or
+# 4.6 for a few seconds and then a real value again (LOCAL, M2 Pro 13.2): a
+# reading outside 10–130 °C is replaced by the last good one seen while
+# macopt runs (SENS_LAST), or "-" when there has been none, so groups stay on
+# screen instead of coming and going.
+# FAN_AC[]
+# FAN_MN[] FAN_MX[] per fan (whole rpm). One osascript call per refresh.
 sensors_read() {
-    local fam var line g v i n
+    local fam var table g v i n keys=""
     SENS_G=(); SENS_V=(); FAN_AC=(); FAN_MN=(); FAN_MX=()
     read -r fam var <<< "$(sensor_family)"
     [[ -n "$fam" ]] || return 0
+    table=$(sensor_table "$fam" "$var")
+    while read -r _ v; do keys+=" $v"; done <<< "$table"
+    # shellcheck disable=SC2086
+    smc_read $keys FNum F0Ac F0Mn F0Mx F1Ac F1Mn F1Mx F2Ac F2Mn F2Mx F3Ac F3Mn F3Mx
+
     while read -r g v; do
         [[ -n "$v" ]] || continue
         SENS_G[${#SENS_G[@]}]="$g"; SENS_V[${#SENS_V[@]}]="$v"
-    done < <(awk 'NR == FNR { t[$1] = $2; next }
+    done < <(awk -v last="$SENS_LAST" 'BEGIN {
+            k = split(last, a, " "); for (i = 1; i < k; i += 2) prev[a[i]] = a[i + 1] }
+        NR == FNR { if ($3 ~ /^[0-9.]+$/ && $3 >= 10 && $3 <= 130) t[$1] = $3
+                    else t[$1] = ($1 in prev) ? prev[$1] : "-"
+                    next }
         ($2 in t) { if (!($1 in vals)) order[++n] = $1; vals[$1] = vals[$1] " " t[$2] }
         END { for (i = 1; i <= n; i++) print order[i], substr(vals[order[i]], 2) }' \
-        <(smc_temps) <(sensor_table "$fam" "$var"))
+        <(printf '%s\n' "$SMC_OUT") <(printf '%s\n' "$table"))
+    SENS_LAST=$(awk -v last="$SENS_LAST" 'BEGIN { k = split(last, a, " "); for (i = 1; i < k; i += 2) v[a[i]] = a[i + 1] }
+        $1 ~ /^T/ && $3 ~ /^[0-9.]+$/ && $3 >= 10 && $3 <= 130 { v[$1] = $3 }
+        END { for (x in v) printf "%s %s ", x, v[x] }' <<< "$SMC_OUT")
 
-    smc_read FNum
     n=$(smc_get FNum)
     [[ "$n" =~ ^[0-9]+$ ]] || return 0
     (( n > 4 )) && n=4
     for (( i = 0; i < n; i++ )); do
-        smc_read "F${i}Ac" "F${i}Mn" "F${i}Mx"
-        FAN_AC[i]=$(smc_get "F${i}Ac"); FAN_MN[i]=$(smc_get "F${i}Mn"); FAN_MX[i]=$(smc_get "F${i}Mx")
+        FAN_AC[i]=$(smc_rpm "F${i}Ac"); FAN_MN[i]=$(smc_rpm "F${i}Mn"); FAN_MX[i]=$(smc_rpm "F${i}Mx")
     done
     return 0
+}
+
+# smc_rpm KEY — a fan speed from the last smc_read as a whole number, or nothing
+smc_rpm() {
+    awk -v k="$1" '$1 == k { if ($3 ~ /^[0-9]+(\.[0-9]+)?$/) printf "%.0f", $3; exit }' <<< "$SMC_OUT"
 }
