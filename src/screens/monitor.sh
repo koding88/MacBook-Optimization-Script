@@ -327,7 +327,7 @@ mon_therm_draw() {
         for (( i = 0; i < ${#FAN_AC[@]}; i++ )); do
             if [[ "${FAN_AC[i]}" =~ ^[0-9]+$ ]] && (( FAN_AC[i] > 0 )); then
                 mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" \
-                    "${FAN_AC[i]} rpm${FAN_MX[i]:+ ${C_MUTED}(${FAN_MN[i]:-0}–${FAN_MX[i]})${C_RESET}}"
+                    "${FAN_AC[i]} rpm$([[ -n "${FAN_MN[i]}" && -n "${FAN_MX[i]}" ]] && printf ' %s(%s–%s)%s' "$C_MUTED" "${FAN_MN[i]}" "${FAN_MX[i]}" "$C_RESET")"
             else
                 mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" "${C_MUTED}$(t K_tp_fan_off)${C_RESET}"
             fi
