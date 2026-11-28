@@ -2,13 +2,11 @@
 // Never sends the write command (6). No root needed for reading.
 //
 //   osascript -l JavaScript smc.js read KEY...   one "KEY TYPE VALUE" line per key
-//   osascript -l JavaScript smc.js temps         every T* key that reads as a
-//                                                plausible temperature: "KEY VALUE"
 // A key that does not exist prints nothing. Values: numbers in decimal,
 // hex_/flag and unknown types as hex bytes.
 //
 // SMCKeyData_t (80 bytes): key 0, keyInfo.dataSize 28, dataType 32,
-// dataAttributes 36, result 40, data8 (command) 42, data32 44, bytes 48.
+// dataAttributes 36, result 40, data8 (command) 42, bytes 48.
 // Same layout as smc-command, SMCKit and Stats.
 
 ObjC.import('Foundation');
@@ -17,10 +15,11 @@ ObjC.bindFunction('IOServiceMatching', ['id', ['char *']]);
 ObjC.bindFunction('IOServiceGetMatchingService', ['unsigned int', ['unsigned int', 'id']]);
 ObjC.bindFunction('IOServiceOpen', ['int', ['unsigned int', 'unsigned int', 'unsigned int', 'unsigned int *']]);
 ObjC.bindFunction('IOServiceClose', ['int', ['unsigned int']]);
+ObjC.bindFunction('IOObjectRelease', ['int', ['unsigned int']]);
 ObjC.bindFunction('IOConnectCallStructMethod', ['int', ['unsigned int', 'unsigned int', 'void *', 'unsigned long', 'void *', 'unsigned long *']]);
 ObjC.bindFunction('task_self_trap', ['unsigned int', []]);
 
-var CMD_READ = 5, CMD_INDEX = 8, CMD_INFO = 9;
+var CMD_READ = 5, CMD_INFO = 9;
 var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function b64dec(s) {
@@ -65,8 +64,7 @@ function setKey(buf, k) {
     buf[2] = k.charCodeAt(1); buf[3] = k.charCodeAt(0);
 }
 
-// readKey — {type, bytes} or null. The first read after opening the
-// connection has returned stale values for some keys, so read twice.
+// readKey — {type, bytes} or null
 function readKey(conn, k) {
     var buf = zero(), info, data, j, size;
     setKey(buf, k);
@@ -77,7 +75,6 @@ function readKey(conn, k) {
     if (size < 1 || size > 32) return null;
     for (j = 28; j < 40; j++) buf[j] = info[j];
     buf[42] = CMD_READ;
-    call(conn, buf);
     data = call(conn, buf);
     if (!data || data[40] !== 0) return null;
     return { type: fourcc(u32le(info, 32)), bytes: data.slice(48, 48 + size) };
@@ -104,8 +101,11 @@ function decode(t, b) {
 
 function run(argv) {
     var svc = $.IOServiceGetMatchingService(0, $.IOServiceMatching('AppleSMC'));
-    var conn = Ref('unsigned int'), out = [], i, k, r, v, n, buf, idx, t;
-    if (!svc || $.IOServiceOpen(svc, $.task_self_trap(), 0, conn) !== 0) return '';
+    var conn = Ref('unsigned int'), out = [], i, k, r;
+    if (!svc) return '';
+    i = $.IOServiceOpen(svc, $.task_self_trap(), 0, conn);
+    $.IOObjectRelease(svc);
+    if (i !== 0) return '';
     conn = conn[0];
 
     if (argv[0] === 'read') {
@@ -114,25 +114,6 @@ function run(argv) {
             if (!/^[\x20-\x7e]{4}$/.test(k)) continue;
             r = readKey(conn, k);
             if (r) out.push(k + ' ' + r.type.replace(/ /g, '') + ' ' + decode(r.type, r.bytes));
-        }
-    } else if (argv[0] === 'temps') {
-        r = readKey(conn, '#KEY');
-        n = r ? decode(r.type, r.bytes) : 0;
-        for (i = 0; i < n; i++) {
-            buf = zero();
-            buf[42] = CMD_INDEX;
-            buf[44] = i & 255;           buf[45] = (i >>> 8) & 255;
-            buf[46] = (i >>> 16) & 255;  buf[47] = (i >>> 24) & 255;
-            idx = call(conn, buf);
-            if (!idx) continue;
-            k = fourcc(u32le(idx, 0));
-            if (k[0] !== 'T') continue;
-            r = readKey(conn, k);
-            if (!r) continue;
-            t = r.type;
-            if (t !== 'flt ' && t !== 'sp78') continue;
-            v = decode(t, r.bytes);
-            if (v >= 10 && v <= 130) out.push(k + ' ' + v.toFixed(1));
         }
     }
     $.IOServiceClose(conn);

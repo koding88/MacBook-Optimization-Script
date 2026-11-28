@@ -278,12 +278,16 @@ mon_therm_collect() {
 # mon_temp_row <group letter> <values> — "max 55 °C · avg 52 °C", then every
 # reading under it when there are several.
 mon_temp_row() {
-    local g="$1" vals="$2" max avg n i
-    read -r max avg n <<< "$(awk '{ m = $1; s = 0; for (i = 1; i <= NF; i++) { s += $i; if ($i > m) m = $i }
-        printf "%.0f %.0f %d", m, s / NF, NF }' <<< "$vals")"
-    if (( n > 1 )); then
+    local g="$1" vals="$2" max avg n all i
+    # n counts readings, all counts sensors; "-" is a sensor without one.
+    read -r max avg n all <<< "$(awk '{ s = 0; c = 0; m = -1
+        for (i = 1; i <= NF; i++) if ($i != "-") { s += $i; c++; if ($i > m) m = $i }
+        if (c) printf "%.0f %.0f %d %d", m, s / c, c, NF; else printf "- - 0 %d", NF }' <<< "$vals")"
+    if (( n == 0 )); then
+        mon_row "$(t "K_tp_$g")" "${C_MUTED}–${C_RESET}"
+    elif (( all > 1 )); then
         mon_row "$(t "K_tp_$g")" "$(printf "$(t K_tp_maxavg)" "$max" "$avg")"
-        wrap_text "$(( W - MON_COL ))" "$(awk '{ for (i = 1; i <= NF; i++) printf "%s%.0f", (i > 1 ? "  " : ""), $i }' <<< "$vals")"
+        wrap_text "$(( W - MON_COL ))" "$(awk '{ for (i = 1; i <= NF; i++) printf "%s%s", (i > 1 ? " " : ""), ($i == "-" ? "–" : sprintf("%.0f", $i)) }' <<< "$vals")"
         for (( i = 0; i < ${#WRAPPED[@]}; i++ )); do
             printf '%*s%s%s%s\n' "$MON_COL" '' "$C_MUTED" "${WRAPPED[i]}" "$C_RESET"
         done
@@ -321,9 +325,9 @@ mon_therm_draw() {
         section "$(t K_tp_fans)" "${C_HUE[CUR_G]}"
         printf '\n'
         for (( i = 0; i < ${#FAN_AC[@]}; i++ )); do
-            if [[ "${FAN_AC[i]%.*}" =~ ^[0-9]+$ ]] && (( ${FAN_AC[i]%.*} > 0 )); then
+            if [[ "${FAN_AC[i]}" =~ ^[0-9]+$ ]] && (( FAN_AC[i] > 0 )); then
                 mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" \
-                    "$(printf '%.0f rpm' "${FAN_AC[i]}") ${C_MUTED}($(printf '%.0f–%.0f' "${FAN_MN[i]:-0}" "${FAN_MX[i]:-0}"))${C_RESET}"
+                    "${FAN_AC[i]} rpm${FAN_MX[i]:+ ${C_MUTED}(${FAN_MN[i]:-0}–${FAN_MX[i]})${C_RESET}}"
             else
                 mon_row "$(printf "$(t K_tp_fan)" "$(( i + 1 ))")" "${C_MUTED}$(t K_tp_fan_off)${C_RESET}"
             fi
