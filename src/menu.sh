@@ -73,7 +73,7 @@ ITEMS=(
     "7|K_it_therm||K_it_therm_d|screen_mon_therm"
     "7|K_it_slow||K_it_slow_d|screen_mon_slow"
 
-    "8|K_it_crash|todo||"
+    "8|K_it_crash||K_it_crash_d|screen_crash"
     "8|K_it_restart|todo||"
     "8|K_it_electron|min:2600 upto:26 todo||"
     "8|K_it_font|todo||"

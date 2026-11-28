@@ -20,7 +20,7 @@ for f in core/theme core/log core/system core/metrics core/checks core/smc core/
          core/ui core/action menu screens/about screens/history \
          screens/network screens/cleanup \
          screens/monitor screens/security screens/overview \
-         screens/power; do
+         screens/power screens/fix; do
     # shellcheck source=/dev/null
     . "$MACOPT_ROOT/src/$f.sh"
 done
