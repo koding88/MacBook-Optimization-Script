@@ -9,6 +9,7 @@ MacBook-Optimization-Script/
 │   │   ├── theme.sh            palette, group hues, glyphs, width, disp_width, trunc_text
 │   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
 │   │   ├── system.sh           read-only machine facts and live stats for the header
+│   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
 │   │   ├── i18n.sh             detection, picker, persistence, t()
@@ -23,7 +24,8 @@ MacBook-Optimization-Script/
 │       ├── about.sh
 │       ├── history.sh
 │       ├── network.sh          Flush DNS cache
-│       └── cleanup.sh          .DS_Store on network drives (with undo)
+│       ├── cleanup.sh          .DS_Store on network drives (with undo)
+│       └── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/
@@ -95,6 +97,11 @@ screen_example() {
     act_result "$rc" K_act_run "$(t K_example_ok)" # card + history + pause
 }
 ```
+
+A read-only screen that refreshes by itself uses `mon_live <collect fn> <draw
+fn> <seconds>` (`src/screens/monitor.sh`): the collector sets globals, the
+draw function prints from them, and the frame is redrawn in place until Enter.
+Without colour or with `--no-clear` it draws once.
 
 To make a change undoable, save the old value with `saved_set` before
 writing, and on undo read it with `saved_get`, check it against the values the

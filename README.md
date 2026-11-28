@@ -4,8 +4,9 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 
 > **Status: in development.** Real commands are being added group by group.
 > Items that are not built yet, or that do not fit your Mac, stay in the menu
-> greyed out with the reason next to them. Today two actions run for real:
-> *Flush DNS cache* and *.DS_Store on network drives* (with undo).
+> greyed out with the reason next to them. What runs today: the whole
+> *Monitoring* group (live, read-only), *Flush DNS cache*, and *.DS_Store on
+> network drives* (with undo).
 
 ```
   ╭──────────────────────────────────────────────────────────────────────────╮
@@ -33,7 +34,8 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 ```
 
 The disk, memory and battery bars are read-only (`df`, `vm_stat`, `pmset`) and
-are read again each time a screen is drawn. Memory uses the same formula as
+are read again each time a screen is drawn; inside a Monitoring screen they
+refresh with it. Memory uses the same formula as
 Activity Monitor's "Memory Used" (app memory + wired + compressed).
 
 ## Menu
@@ -49,7 +51,7 @@ quits from anywhere.
 | 4 | Security | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · App privacy reset |
 | 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
 | 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
-| 7 | Monitoring | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot |
+| 7 | Monitoring | **CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot** |
 | 8 | Troubleshooting | Crashes · Restart a stuck service · Laggy Electron apps · Fonts · Home permissions · Verify disk · Purge · Open file limit · TRIM · periodic |
 | 9 | Displays | Display info and modes · Change resolution · HiDPI on external displays |
 
