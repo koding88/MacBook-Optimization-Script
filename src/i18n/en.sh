@@ -494,6 +494,17 @@ K_cr_disk_d="The app wrote a lot to the disk in a short time."
 K_cr_none="No reports in the last 30 days."
 K_cr_note="Read from /Library/Logs/DiagnosticReports and ~/Library/Logs/DiagnosticReports. Open Console › Crash Reports to read a report."
 
+K_it_font_d="Safe mode clears font caches"
+K_fo_boot="Started in"
+K_fo_safe="Safe mode"
+K_fo_normal="Normal mode"
+K_fo_steps="Start up in safe mode"
+K_fo_then="After safe mode"
+K_fo_what="Garbled text, missing or wrong fonts: safe mode clears the font caches, skips fonts macOS did not install and checks the startup disk (Apple 116946). Install macOS and app updates first; that fixes more than safe mode does."
+K_fo_as="Shut down. Press and hold the power button until \"Loading startup options\" appears, then release. Select the startup disk, hold Shift and click \"Continue in Safe Mode\". Log in; you may be asked twice."
+K_fo_intel="Turn on or restart the Mac and immediately hold Shift until the login window appears. A Mac with a firmware password cannot start in safe mode."
+K_fo_after="Restart normally from the Apple menu. If the problem is gone, the caches were the cause. If it comes back, a login item or a font you installed is likely; remove recent fonts in Font Book and try again."
+
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Current mode and every size, HiDPI included"
 K_dp_kind="Type"

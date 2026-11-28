@@ -35,7 +35,7 @@ MacBook-Optimization-Script/
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide
-│       ├── fix.sh              Troubleshooting: crashes and panics
+│       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide
 │       └── display.sh          Displays: info and every mode
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check

@@ -494,6 +494,17 @@ K_cr_disk_d="App ghi rất nhiều dữ liệu xuống ổ trong thời gian ng�
 K_cr_none="Không có báo cáo nào trong 30 ngày qua."
 K_cr_note="Đọc từ /Library/Logs/DiagnosticReports và ~/Library/Logs/DiagnosticReports. Mở Console › Crash Reports để đọc chi tiết."
 
+K_it_font_d="Safe Mode xóa cache font"
+K_fo_boot="Đang khởi động"
+K_fo_safe="Safe Mode"
+K_fo_normal="Chế độ thường"
+K_fo_steps="Vào Safe Mode"
+K_fo_then="Sau Safe Mode"
+K_fo_what="Chữ bị lỗi, thiếu font hoặc sai font: Safe Mode xóa cache font, không nạp font không phải do macOS cài và kiểm tra ổ khởi động (Apple 116946). Cập nhật macOS và app trước; việc đó khắc phục được nhiều hơn Safe Mode."
+K_fo_as="Tắt máy. Giữ nút nguồn tới khi hiện \"Loading startup options\" rồi thả. Chọn ổ khởi động, giữ Shift rồi bấm \"Continue in Safe Mode\". Đăng nhập; có thể phải đăng nhập hai lần."
+K_fo_intel="Bật hoặc khởi động lại máy, giữ ngay phím Shift tới khi hiện màn hình đăng nhập. Máy có mật khẩu firmware không vào được Safe Mode."
+K_fo_after="Khởi động lại bình thường từ menu Apple. Nếu hết lỗi thì nguyên nhân là cache. Nếu lỗi quay lại, thủ phạm thường là một mục khởi động cùng máy hoặc font mới cài; gỡ font mới trong Font Book rồi thử lại."
+
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Chế độ đang dùng và mọi kích thước, kể cả HiDPI"
 K_dp_kind="Loại"

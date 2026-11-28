@@ -9,7 +9,7 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > Machine, Intel-only apps and the diagnostic report; *Security status* and
 > the read-only *MDM check* and *Login and background items*; in *Power &
 > battery*, battery and charging, why the Mac stays awake, and the SMC/NVRAM
-> guide; in *Network*, network quality and DNS/ports; *Crashes and panics*; *Display info*;
+> guide; in *Network*, network quality and DNS/ports; *Crashes and panics* and the *font/safe mode guide*; *Display info*;
 > *Flush DNS cache*; and *.DS_Store on network drives* (with undo).
 
 ```
@@ -56,7 +56,7 @@ quits from anywhere.
 | 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
 | 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
 | 7 | Monitoring | **CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot** |
-| 8 | Troubleshooting | **Crashes** · Restart a stuck service · Laggy Electron apps · Fonts · Home permissions · Verify disk · Purge · Open file limit · TRIM · periodic |
+| 8 | Troubleshooting | **Crashes** · Restart a stuck service · Laggy Electron apps · **Fonts** · Home permissions · Verify disk · Purge · Open file limit · TRIM · periodic |
 | 9 | Displays | **Display info and modes** · Change resolution · HiDPI on external displays |
 
 `A` About · `H` History · `L` Language · `Q` Quit.
