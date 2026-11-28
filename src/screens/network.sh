@@ -31,18 +31,24 @@ screen_netq() {
     fi
     nq_parse "$TASK_LOG"
     printf '\n'
+    if [[ -z "$NQ_DOWN$NQ_UP$NQ_LEVEL" ]]; then
+        note "$(t K_nq_unread)"
+        pause "$(t K_press_enter)"
+        return 0
+    fi
     [[ -n "$NQ_DOWN" ]] && mon_row "$(t K_net_down)" "$NQ_DOWN Mbps"
     [[ -n "$NQ_UP" ]] && mon_row "$(t K_net_up)" "$NQ_UP Mbps"
     if [[ -n "$NQ_LEVEL" ]]; then
         case "$NQ_LEVEL" in
             High)   key=K_nq_high; mon_row "$(t K_nq_resp)" "$(st "$C_GREEN" "$(t K_nq_l_high) ($NQ_RPM RPM)")" ;;
             Medium) key=K_nq_med;  mon_row "$(t K_nq_resp)" "$(st "$C_YELLOW" "$(t K_nq_l_med) ($NQ_RPM RPM)")" ;;
-            *)      key=K_nq_low;  mon_row "$(t K_nq_resp)" "$(st "$C_RED" "$(t K_nq_l_low) ($NQ_RPM RPM)")" ;;
+            Low)    key=K_nq_low;  mon_row "$(t K_nq_resp)" "$(st "$C_RED" "$(t K_nq_l_low) ($NQ_RPM RPM)")" ;;
+            *)      key="";        mon_row "$(t K_nq_resp)" "${C_MUTED}$NQ_LEVEL ($NQ_RPM RPM)${C_RESET}" ;;
         esac
     fi
     [[ -n "$NQ_IDLE" ]] && mon_row "$(t K_nq_idle)" "$NQ_IDLE ms"
     printf '\n'
-    [[ -n "$NQ_LEVEL" ]] && note "$(t "$key")"
+    [[ -n "$NQ_LEVEL" && -n "$key" ]] && note "$(t "$key")"
     note "$(t K_nq_note)"
     pause "$(t K_press_enter)"
 }
@@ -73,7 +79,7 @@ netinfo_draw() {
     if (( ${#NI_VPN[@]} > 0 )); then
         mon_row "VPN" "$(IFS=,; printf '%s' "${NI_VPN[*]}" | sed 's/,/, /g')"
     else
-        mon_row "VPN" "$(t K_ni_none)"
+        mon_row "VPN" "$(t K_ni_none_found)"
     fi
     mon_row "Proxy" "${NI_PROXY:-$(t K_ni_none)}"
     if (( NI_HOSTS > 0 )); then

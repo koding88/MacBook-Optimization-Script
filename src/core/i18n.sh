@@ -21,7 +21,7 @@ i18n_load() {
 }
 
 i18n_detect() {
-    local l="${LC_ALL:-${LANG:-}}"
+    local l="${MACOPT_SYS_LOCALE:-${LC_ALL:-${LANG:-}}}"
     case "$l" in
         vi*) printf 'vi' ;;
         zh*) printf 'zh' ;;
