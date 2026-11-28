@@ -355,6 +355,17 @@ K_mdm_sys_run="正在读取已安装的描述文件"
 K_mdm_sys_none="没有安装描述文件。"
 K_mdm_sys_n="找到 %s 个描述文件。"
 
+K_it_login_d="其他开发者的后台任务"
+K_lb_daemon="整台 Mac（LaunchDaemons）"
+K_lb_agent="所有用户（LaunchAgents）"
+K_lb_user="当前用户（~/Library/LaunchAgents）"
+K_lb_none="无"
+K_lb_off="已停用"
+K_lb_missing="程序已不存在：%s"
+K_lb_empty="空文件，不起作用"
+K_fix_lb_missing="%s 个项目启动的程序已不存在，通常是已删除的应用留下的。它们不起作用，可以删除对应的 .plist 文件。"
+K_lb_note="这里只列出其他开发者的 launchd 任务。登录时打开的应用以及新式应用的后台项目，在系统设置 › 通用 › 登录项中（macOS 13 及更高版本）。"
+
 # ---------------------------------------------------------------- 关于
 K_about_title="关于"
 K_about_ver_label="版本"

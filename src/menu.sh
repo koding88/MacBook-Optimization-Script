@@ -46,7 +46,7 @@ ITEMS=(
     "4|K_it_fw|todo||"
     "4|K_it_mdm||K_it_mdm_d|screen_mdm"
     "4|K_it_touchid|min:1400 todo||"
-    "4|K_it_login|todo||"
+    "4|K_it_login||K_it_login_d|screen_login"
     "4|K_it_tcc|todo||"
 
     "5|K_it_space|todo||"

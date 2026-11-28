@@ -355,6 +355,17 @@ K_mdm_sys_run="Reading the installed profiles"
 K_mdm_sys_none="No configuration profiles installed."
 K_mdm_sys_n="%s profile(s) found."
 
+K_it_login_d="Background jobs from other developers"
+K_lb_daemon="For the whole Mac (LaunchDaemons)"
+K_lb_agent="For every user (LaunchAgents)"
+K_lb_user="For this user (~/Library/LaunchAgents)"
+K_lb_none="None"
+K_lb_off="turned off"
+K_lb_missing="program is gone: %s"
+K_lb_empty="empty file, does nothing"
+K_fix_lb_missing="%s items start a program that no longer exists, usually left behind by an app that was removed. They do nothing and their .plist file can be deleted."
+K_lb_note="Only launchd jobs from other developers are listed. Apps that open at login, and the background items of newer apps, are in System Settings › General › Login Items (macOS 13 and later)."
+
 # ---------------------------------------------------------------- about
 K_about_title="About"
 K_about_ver_label="Version"
