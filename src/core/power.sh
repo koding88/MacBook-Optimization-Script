@@ -71,7 +71,8 @@ chg_read() {
     # Exists from macOS 26.4 (FACT for 27, aldente_tgpro §2.3); "unhandled
     # argument" before. The field name comes from battery PR #480, so an
     # answer we cannot parse is "unknown", never "no limit".
-    if out=$(pmset -g battlimit 2>/dev/null); then
+    # Charge Limit exists only on Apple silicon (Apple 102338); Intel uses BCLM.
+    if [[ "$PLAT_ARCH" == as ]] && out=$(pmset -g battlimit 2>/dev/null); then
         if [[ "$out" =~ chargeSocLimitSoc[^0-9]*([0-9]+) ]]; then
             (( 10#${BASH_REMATCH[1]} < 100 )) && { CHG_LIMIT="${BASH_REMATCH[1]}"; CHG_BY=native; }
         elif [[ "$out" != *nhandled* ]]; then
@@ -135,8 +136,10 @@ aw_read() {
     WAKE_REASON=$(sysctl -n kern.wakereason 2>/dev/null)
     WAKE_AT=""; SLEEP_AT=""
     # 0 means it has not happened since startup.
-    [[ "$(sysctl -n kern.waketime 2>/dev/null)" =~ sec\ =\ ([1-9][0-9]*) ]] && WAKE_AT="${BASH_REMATCH[1]}"
-    [[ "$(sysctl -n kern.sleeptime 2>/dev/null)" =~ sec\ =\ ([1-9][0-9]*) ]] && SLEEP_AT="${BASH_REMATCH[1]}"
+    [[ "$(sysctl -n kern.waketime 2>/dev/null)" =~ \{\ sec\ =\ ([0-9]+), ]] \
+        && (( 10#${BASH_REMATCH[1]} > 0 )) && WAKE_AT="${BASH_REMATCH[1]}"
+    [[ "$(sysctl -n kern.sleeptime 2>/dev/null)" =~ \{\ sec\ =\ ([0-9]+), ]] \
+        && (( 10#${BASH_REMATCH[1]} > 0 )) && SLEEP_AT="${BASH_REMATCH[1]}"
     return 0
 }
 

@@ -48,7 +48,7 @@ pw_batt_draw() {
     fi
     (( CHG_BLOCKED == 1 )) && [[ "$CHG_BY" != native ]] \
         && mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
-    (( CHG_NOAC == 1 )) && mon_row "$(t K_pw_adapter)" "$(st "$C_YELLOW" "$(t K_pw_noac)")"
+    (( CHG_NOAC == 1 )) && mon_row "$(t K_pw_input)" "$(st "$C_YELLOW" "$(t K_pw_noac)")"
     # ACLC is read even without a cable; its meaning then is not known.
     (( FL_EXT == 1 )) && case "$CHG_LED" in
         green)  mon_row "MagSafe" "$(st "$C_GREEN" "$(t K_pw_led_green)")" ;;
