@@ -6,7 +6,8 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > Items that are not built yet, or that do not fit your Mac, stay in the menu
 > greyed out with the reason next to them. What runs today: the whole
 > *Monitoring* group (live, read-only); in *Overview*, the quick check, Time
-> Machine, Intel-only apps and the diagnostic report; *Security status*;
+> Machine, Intel-only apps and the diagnostic report; *Security status* and
+> the read-only *MDM check*;
 > *Flush DNS cache*; and *.DS_Store on network drives* (with undo).
 
 ```
@@ -49,7 +50,7 @@ quits from anywhere.
 | 1 | Overview | **Quick check** · Used Mac check · **Intel-only apps · Time Machine · Diagnostic report** |
 | 2 | Power & battery | Energy mode · Sleep mode · Start up on lid open · Battery health · Why the Mac stays awake · SMC/NVRAM guide · Hard drive protection |
 | 3 | Network | Network quality · **Flush DNS cache** · DNS and interfaces · DHCP · Wi-Fi · TCP (advanced) |
-| 4 | Security | **Security status** · Firewall · MDM check · Touch ID for sudo · Login and background items · App privacy reset |
+| 4 | Security | **Security status** · Firewall · **MDM check** · Touch ID for sudo · Login and background items · App privacy reset |
 | 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
 | 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
 | 7 | Monitoring | **CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot** |

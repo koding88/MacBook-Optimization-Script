@@ -10,7 +10,7 @@ MacBook-Optimization-Script/
 │   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
 │   │   ├── system.sh           read-only machine facts and live stats for the header
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
-│   │   ├── checks.sh           read-only collectors: security settings, Time Machine, app architectures
+│   │   ├── checks.sh           read-only collectors: security settings, MDM, Time Machine, app architectures
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
 │   │   ├── i18n.sh             detection, picker, persistence, t()
@@ -27,7 +27,7 @@ MacBook-Optimization-Script/
 │       ├── network.sh          Flush DNS cache
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
-│       ├── security.sh         Security status; shared "What to do" advice and view_static
+│       ├── security.sh         Security status, MDM check (read-only); shared "What to do" advice and view_static
 │       └── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check

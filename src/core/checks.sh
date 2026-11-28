@@ -77,6 +77,52 @@ sec_read() {
     return 0
 }
 
+# ---------------------------------------------------------------- MDM
+# Read-only and local. `profiles status -type enrollment` reads the local
+# state without root. Not used: `profiles show -type enrollment` (asks Apple's
+# servers, rate-limited) and `profiles renew` (can start an enrollment prompt).
+# MDM_DEP MDM_ENROLLED   yes | no | "" ; MDM_APPROVED 1 when "User Approved"
+# MDM_TRACE[]            marker files found in ConfigurationProfiles/Settings
+# MDM_HOSTS              /etc/hosts lines pointing Apple's enrollment hosts away
+# MDM_USER_PROFILES      configuration profiles of this user
+mdm_read() {
+    local out f dir=/var/db/ConfigurationProfiles/Settings
+
+    out=$(profiles status -type enrollment 2>/dev/null)
+    MDM_DEP=""; MDM_ENROLLED=""; MDM_APPROVED=0
+    case "$(awk -F': ' '/Enrolled via DEP/ { print $2; exit }' <<< "$out")" in
+        Yes*) MDM_DEP=yes ;;
+        No*)  MDM_DEP=no ;;
+    esac
+    case "$(awk -F': ' '/MDM enrollment/ { print $2; exit }' <<< "$out")" in
+        Yes*) MDM_ENROLLED=yes
+              grep -q 'User Approved' <<< "$out" && MDM_APPROVED=1 ;;
+        No*)  MDM_ENROLLED=no ;;
+    esac
+
+    MDM_TRACE=()
+    for f in .cloudConfigHasActivationRecord .cloudConfigRecordFound \
+             .cloudConfigRecordNotFound .cloudConfigProfileInstalled \
+             com.apple.mdm.depnag.plist; do
+        [[ -e "$dir/$f" ]] && MDM_TRACE[${#MDM_TRACE[@]}]="$f"
+    done
+
+    MDM_HOSTS=$(grep -cE '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1)[[:space:]]+(deviceenrollment|mdmenrollment|iprofiles|gdmf|acmdm)\.apple\.com' /etc/hosts 2>/dev/null)
+    [[ "$MDM_HOSTS" =~ ^[0-9]+$ ]] || MDM_HOSTS=0
+
+    out=$(profiles list 2>/dev/null)
+    MDM_USER_PROFILES=$(grep -c 'profileIdentifier:' <<< "$out")
+    return 0
+}
+
+mdm_has_trace() { # mdm_has_trace <file>
+    local f
+    for f in ${MDM_TRACE[@]+"${MDM_TRACE[@]}"}; do
+        [[ "$f" == "$1" ]] && return 0
+    done
+    return 1
+}
+
 # days_since <epoch seconds> — whole days until now
 days_since() {
     local now
