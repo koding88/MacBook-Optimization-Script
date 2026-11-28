@@ -11,7 +11,7 @@ MacBook-Optimization-Script/
 │   │   ├── system.sh           read-only machine facts and live stats for the header
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
 │   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
-│   │   ├── power.sh            read-only collectors: power flow, charge limit, sleep blockers
+│   │   ├── power.sh            power flow, charge limit, sleep blockers; pmset/nvram helpers and the charge service files
 │   │   ├── usedmac.sh          read-only collectors for the Used Mac check (SMART tiers, battery age)
 │   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures, network details, diagnostic reports, Electron apps
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
@@ -25,6 +25,7 @@ MacBook-Optimization-Script/
 │   │   └── zh.sh
 │   ├── jxa/
 │   │   ├── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
+│   │   ├── charge.js           the only SMC writer: charging keys only, run as root by the charge service
 │   │   ├── displays.js         read-only list of displays and modes, hidden HiDPI included
 │   │   └── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
@@ -36,7 +37,8 @@ MacBook-Optimization-Script/
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
-│       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide
+│       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide (read-only)
+│       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
 │       ├── display.sh          Displays: info and every mode
 │       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags

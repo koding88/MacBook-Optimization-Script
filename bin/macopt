@@ -30,7 +30,7 @@ for f in core/theme core/log core/system core/metrics core/checks core/smc core/
          core/ui core/action menu screens/about screens/history \
          screens/network screens/cleanup \
          screens/monitor screens/security screens/overview \
-         screens/power screens/fix screens/display \
+         screens/power screens/power_set screens/fix screens/display \
          screens/usedmac; do
     # shellcheck source=/dev/null
     . "$MACOPT_ROOT/src/$f.sh"
@@ -92,7 +92,8 @@ plat_init
 TASK_LOG="$(mktemp -t macopt)" || exit 1
 TASK_ERR="$TASK_LOG.err"
 # The spinner hides the cursor; always give it back, even on Ctrl-C.
-trap 'ui_restore_tty; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"' EXIT
+# Keep awake must not outlive macopt: caff_end runs before sudo is forgotten.
+trap 'ui_restore_tty; caff_end; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"' EXIT
 trap 'exit 130' INT
 MACOPT_NO_CLEAR="${MACOPT_NO_CLEAR:-0}"
 
@@ -119,6 +120,9 @@ if ! i18n_load "$CODE"; then
         exit 1
     }
 fi
+
+# Sleep turned off system-wide survives a crash or a power cut: say so.
+[[ "$(sleep_disabled)" == 1 ]] && MENU_MSG="$(t K_caff_left_on)"
 
 # ----------------------------------------------------------------- main loop
 while :; do

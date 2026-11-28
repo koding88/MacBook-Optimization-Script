@@ -8,9 +8,10 @@ A terminal UI for macOS maintenance, rebuilt from the ground up.
 > *Monitoring* group (live, read-only, with SMC temperature sensors and fans);
 > the *Used Mac check* (lifetime SSD counters, battery age, locks); in *Overview*, the quick check, Time
 > Machine, Intel-only apps and the diagnostic report; *Security status* and
-> the read-only *MDM check* and *Login and background items*; in *Power &
-> battery*, battery and charging, why the Mac stays awake, and the SMC/NVRAM
-> guide; in *Network*, network quality, DNS/ports and Wi-Fi details; *Crashes and panics* and the *font/safe mode guide*; *Laggy Electron apps* (macOS 26); *Display info*;
+> the read-only *MDM check* and *Login and background items*; the whole
+> *Power & battery* group (energy mode, keep awake, sleep mode, start up on
+> lid open, charge limit and hard drive protection, all with undo, plus the
+> read-only battery, sleep and SMC/NVRAM screens); in *Network*, network quality, DNS/ports and Wi-Fi details; *Crashes and panics* and the *font/safe mode guide*; *Laggy Electron apps* (macOS 26); *Display info*;
 > *Flush DNS cache*; and *.DS_Store on network drives* (with undo).
 
 ```
@@ -51,7 +52,7 @@ quits from anywhere.
 | # | Group | Items |
 |---|---|---|
 | 1 | Overview | **Quick check · Used Mac check** · **Intel-only apps · Time Machine · Diagnostic report** |
-| 2 | Power & battery | Energy mode · Sleep mode · Start up on lid open · **Battery and charging · Why the Mac stays awake · SMC/NVRAM guide** · Hard drive protection |
+| 2 | Power & battery | **Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM guide · Hard drive protection** |
 | 3 | Network | **Network quality · Flush DNS cache · DNS and interfaces** · DHCP · **Wi-Fi** · TCP (advanced) |
 | 4 | Security | **Security status** · Firewall · **MDM check** · Touch ID for sudo · **Login and background items** · App privacy reset |
 | 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
@@ -140,6 +141,26 @@ NVMe SMART API. macopt tries, in order:
 4. only the Verified/Failing status from `diskutil`.
 
 The screen says which one it used.
+
+### The charge limit service
+
+Apple silicon Macs before macOS 26.4 have no built-in charge limit, and an
+SMC reset can clear an Intel Mac's `BCLM`. *Charge limit* therefore installs
+one small launchd job that runs as root once a minute:
+
+- `/Library/LaunchDaemons/com.github.koding88.macopt.charge.plist`
+- `/Library/PrivilegedHelperTools/com.github.koding88.macopt.charge.js` (a copy
+  of `src/jxa/charge.js`)
+
+Both belong to root, in folders only root can write (macopt checks that
+before installing), so nothing running as you can change what root runs.
+`charge.js` writes only the charging keys: `CHTE`, `CH0B`, `CH0C` on Apple
+silicon (charging stops at the limit, starts again 5% below it), `BCLM` and
+`BFCL` on Intel. It never cuts the adapter (`CHIE`). Removing the limit stops
+the job, turns normal charging back on, puts Intel's previous `BCLM` back and
+deletes both files. On macOS 26.4 or later, macopt opens System Settings ›
+Battery instead, for macOS's own Charge Limit. Firmware that ships with
+macOS 15.8, 26.7 and 27 locks these keys; there the item says so.
 
 ## Structure
 

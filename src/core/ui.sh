@@ -99,12 +99,29 @@ ui_header() {
 ui_item() { # ui_item <key> <label> [description]
     local key="$1" label="$2" desc="${3:-}"
 
+    # Narrow panes cut the label, then drop what does not fit of the description.
+    label=$(trunc_text "$(( W - 7 ))" "$label")
     printf '  %s  %s%s%s' "$(kbd "$key")" "$C_BOLD" "$label" "$C_RESET"
 
-    if [[ -n "$desc" ]]; then
-        printf '  %s%s%s' "$C_MUTED" "$desc" "$C_RESET"
+    if [[ -n "$desc" ]] && (( W - 9 - $(disp_width "$label") > 3 )); then
+        printf '  %s%s%s' "$C_MUTED" "$(trunc_text "$(( W - 9 - $(disp_width "$label") ))" "$desc")" "$C_RESET"
     fi
     printf '\n'
+}
+
+ui_item_off() { # ui_item_off <key> <label> <why> — greyed out, with the reason
+    printf '  %s %s   %s%s\n' "$C_DIM" "$1" "$(trunc_text "$(( W - 8 ))" "$2  $3")" "$C_RESET"
+}
+
+# ui_confirm — 0 only when the answer is y (or the language's own yes)
+ui_confirm() {
+    printf '\n'
+    note "$(t K_confirm)"
+    ui_prompt
+    case "$REPLY" in
+        y|Y|yes|YES|"$(t K_confirm_yes)") return 0 ;;
+    esac
+    return 1
 }
 
 ui_prompt() {

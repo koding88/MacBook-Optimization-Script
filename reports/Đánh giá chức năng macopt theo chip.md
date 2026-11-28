@@ -343,7 +343,17 @@ Chi tiết, nguồn và mã thử: `research_notes/Xác minh trực tuyến/alde
 
 **FACT (LOCAL, M2 Pro 13.2):** JXA đọc được 243 khóa `T*` trong 1,4 giây; TG Pro hiện tên thân thiện nhờ bảng tra theo đời máy. Lần đọc đầu tiên sau khi mở kết nối từng trả giá trị không hợp lý cho vài khóa, nên phải đọc hai lần hoặc lọc ngoài 10–130 °C (INFERENCE). Bảng tên khóa công khai có trong Stats (MIT, `Modules/Sensors/values.swift`). **Sửa (28/11, LOCAL):** giả thuyết “lần đọc đầu trả giá trị cũ” là sai. Cùng một khóa (`Tp01`, `Tp1h`) tự chuyển giữa số thật và đúng 6,7 / 4,633 trong vài giây, không phụ thuộc thứ tự đọc; macopt giữ số hợp lệ gần nhất trong phiên và hiện “–” khi chưa có. Có lúc cả nhóm nhân E không có số hợp lệ hơn 12 giây, trong khi TG Pro vẫn hiện; INFERENCE: TG Pro/Stats còn đọc cảm biến HID (`IOHIDEventSystemClient`, “eACC MTR Temp Sensor”), một hướng có thể làm sau.
 
-**Chưa chốt, phải hỏi lại trước Giai đoạn 4 (INFERENCE từ ghi chú):** Intel `BCLM` là giới hạn do phần cứng tự giữ, ghi một lần là đủ. Apple Silicon dưới 26.4 không có khóa “giới hạn %”; AlDente và `battery` bật/tắt sạc (`CH0B/CH0C` hoặc `CHTE`) theo mức pin, nên cần một tiến trình chạy nền với quyền root (launchd daemon). Từ firmware đi kèm 26.7/15.8/27, các khóa này đã mất và chỉ còn Charge Limit gốc. Không làm: xả pin khi đang cắm (`CHIE`), điều khiển quạt, Auto Boost, ghi đè hệ thống quạt (đều tắt cơ chế an toàn của macOS).
+**Đã chốt trước Giai đoạn 4 (ghi chú gốc, INFERENCE):** Intel `BCLM` là giới hạn do phần cứng tự giữ, ghi một lần là đủ. Apple Silicon dưới 26.4 không có khóa “giới hạn %”; AlDente và `battery` bật/tắt sạc (`CH0B/CH0C` hoặc `CHTE`) theo mức pin, nên cần một tiến trình chạy nền với quyền root (launchd daemon). Từ firmware đi kèm 26.7/15.8/27, các khóa này đã mất và chỉ còn Charge Limit gốc. Không làm: xả pin khi đang cắm (`CHIE`), điều khiển quạt, Auto Boost, ghi đè hệ thống quạt (đều tắt cơ chế an toàn của macOS).
+
+**QUYẾT ĐỊNH CỦA TÁC GIẢ (28/11) — Giai đoạn 4:**
+- **Chip Apple dưới 26.4:** một launchd daemon chạy quyền root, mỗi phút một lần. Nó dừng sạc ở giới hạn và cho sạc lại khi pin thấp hơn giới hạn 5% (giống Charge Limit gốc). Gỡ daemon luôn trả về sạc bình thường.
+- **Chip Apple 26.4+:** mở Cài đặt › Pin kèm hướng dẫn, không gọi PowerUI qua JXA.
+- **Intel:** ghi `BCLM`, và `BFCL` = giới hạn − 5 như bclm làm. Daemon chỉ ghi lại khi giá trị bị reset. Lý do (FACT, [README bclm](https://github.com/zackelia/bclm)): SMC có thể bị reset, nên bclm có lệnh `persist`. Điều này thay cho quyết định cũ "Intel chỉ ghi một lần".
+- **Cách ghi SMC:** dùng JXA (`src/jxa/charge.js`), không dùng helper C. File chỉ được ghi `CHTE/CH0B/CH0C/BCLM/BFCL`, ghi xong đọc lại để kiểm.
+  - FACT (LOCAL 13.2): chạy bằng user thường thì kernel từ chối ghi.
+  - UNKNOWN: JXA có chạy ổn trong launchd daemon hay không. Màn hình hiện mã thoát gần nhất của job.
+- **Chế độ năng lượng:** luôn ghi bằng `pmset -a`. Chế độ A chỉ bật Low Power, không đổi hẹn giờ. Máy chỉ có High Power khi cắm sạc thì ghi `-c`.
+- **Ghi chú triển khai:** tự bật khi mở nắp không lưu giá trị cũ, vì lựa chọn "mặc định Apple" đã là cách hoàn tác. Trên Intel, mục này chỉ mở cho `MacBookPro13,x` trở lên và `MacBook10,1`. MacBook Air 2018–2020: UNKNOWN, chưa có nguồn xác nhận.
 
 ## Những điều phải thử trên phần cứng thật trước khi viết code
 

@@ -2,7 +2,7 @@
 # power.sh — Power & battery group, read-only parts. No sudo.
 
 # ---------------------------------------------------------------- battery
-pw_batt_collect() { batt_read; flow_read; chg_read; }
+pw_batt_collect() { batt_read; flow_read; chg_read; chg_svc_read; }
 
 pw_batt_draw() {
     local v by
@@ -34,7 +34,9 @@ pw_batt_draw() {
 
     section "$(t K_pw_limit)" "${C_HUE[CUR_G]}"
     printf '\n'
-    if [[ "$CHG_LIMIT" == "?" ]]; then
+    if (( CHG_SVC == 1 )) && [[ "$CHG_BY" != native ]]; then
+        mon_row "$(t K_pw_limit_row)" "${CHG_SVC_LIMIT:-?}% ${C_MUTED}(macopt)${C_RESET}"
+    elif [[ "$CHG_LIMIT" == "?" ]]; then
         mon_row "$(t K_pw_limit_row)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
     elif [[ -n "$CHG_LIMIT" ]]; then
         case "$CHG_BY" in
@@ -46,8 +48,13 @@ pw_batt_draw() {
     else
         mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
     fi
-    (( CHG_BLOCKED == 1 )) && [[ "$CHG_BY" != native ]] \
-        && mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
+    if (( CHG_BLOCKED == 1 )) && [[ "$CHG_BY" != native ]]; then
+        if (( CHG_SVC == 1 )); then
+            mon_row "$(t K_pw_charging)" "$(st "$C_GREEN" "$(t K_cl_paused)")"
+        else
+            mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
+        fi
+    fi
     (( CHG_NOAC == 1 )) && mon_row "$(t K_pw_input)" "$(st "$C_YELLOW" "$(t K_pw_noac)")"
     # ACLC is read even without a cable; its meaning then is not known.
     (( FL_EXT == 1 )) && case "$CHG_LED" in
