@@ -4,7 +4,8 @@
 # N4, N11) and research_notes/Xác minh trực tuyến/new_features_pain_points.md.
 
 # ---------------------------------------------------------------- security
-# SEC_FV SEC_GK SEC_SIP   on | off | "" (unknown)
+# SEC_FV SEC_GK          on | off | "" (unknown)
+# SEC_SIP                 on | off | custom (some protections off) | ""
 # SEC_FW                  0 off, 1 on, 2 block all, "" unknown
 # SEC_STEALTH             on | off | ""
 # SEC_XP_VER SEC_XP_DATE  XProtect version and the day its bundle last changed
@@ -28,9 +29,11 @@ sec_read() {
     esac
     out=$(csrutil status 2>/dev/null)
     case "$out" in
-        *"status: enabled"*)  SEC_SIP=on ;;
-        *"status: disabled"*) SEC_SIP=off ;;
-        *)                    SEC_SIP="" ;;   # e.g. "unknown (Custom Configuration)"
+        # "enabled (Custom Configuration)" can hide protections that are off.
+        *"Custom Configuration"*) SEC_SIP=custom ;;
+        *"status: enabled."*)     SEC_SIP=on ;;
+        *"status: disabled."*)    SEC_SIP=off ;;
+        *)                        SEC_SIP="" ;;
     esac
 
     SEC_FW=""; SEC_STEALTH=""
@@ -50,7 +53,8 @@ sec_read() {
     SEC_XP_VER=""; SEC_XP_DATE=""
     if command -v xprotect >/dev/null 2>&1; then
         out=$(xprotect version 2>/dev/null)
-        [[ "$out" =~ ([0-9]+) ]] && (( BASH_REMATCH[1] > 0 )) && SEC_XP_VER="${BASH_REMATCH[1]}"
+        [[ "$out" =~ [Vv]ersion:?\ *([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} > 0 )) \
+            && SEC_XP_VER="${BASH_REMATCH[1]}"
         SEC_XP_DATE=$(stat -f %m /var/protected/xprotect/XProtect.bundle/Contents/Info.plist 2>/dev/null)
     fi
     [[ -n "$SEC_XP_VER" ]] || for xp in /Library/Apple/System/Library/CoreServices/XProtect.bundle \
@@ -61,8 +65,7 @@ sec_read() {
         break
     done
 
-    for key in AutomaticCheckEnabled AutomaticDownload ConfigDataInstall \
-               CriticalUpdateInstall AutomaticallyInstallMacOSUpdates; do
+    for key in AutomaticCheckEnabled ConfigDataInstall CriticalUpdateInstall; do
         v=$(defaults read /Library/Preferences/com.apple.SoftwareUpdate "$key" 2>/dev/null)
         [[ "$v" == 0 || "$v" == 1 ]] || v=""
         printf -v "SEC_AU_$key" '%s' "$v"
@@ -107,7 +110,7 @@ mdm_read() {
         [[ -e "$dir/$f" ]] && MDM_TRACE[${#MDM_TRACE[@]}]="$f"
     done
 
-    MDM_HOSTS=$(grep -cE '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1)[[:space:]]+(deviceenrollment|mdmenrollment|iprofiles|gdmf|acmdm)\.apple\.com' /etc/hosts 2>/dev/null)
+    MDM_HOSTS=$(grep -cE '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|::1?)[[:space:]]+([^#]*[[:space:]])?(deviceenrollment|mdmenrollment|iprofiles|gdmf|acmdm)\.apple\.com([[:space:]#]|$)' /etc/hosts 2>/dev/null)
     [[ "$MDM_HOSTS" =~ ^[0-9]+$ ]] || MDM_HOSTS=0
 
     out=$(profiles list 2>/dev/null)
@@ -190,16 +193,19 @@ fmt_day() { date -r "$1" '+%d/%m/%Y' 2>/dev/null; }
 
 # ---------------------------------------------------------------- Time Machine
 # TM_DEST[] "kind|name" per destination; TM_AUTO 1/0/""; TM_RUNNING 1/0;
+# TM_FDA 0 when the preferences exist but macOS refuses to let us read them
+# (the terminal has no Full Disk Access): the last date is then unknown.
 # TM_PCT; TM_LAST epoch of the newest backup in SnapshotDates (the list
 # Time Machine keeps in its preferences), "" when none; TM_LOCAL local snapshots.
 # `tmutil latestbackup` is not used: it tries to mount the destination and
 # needs root and Full Disk Access.
 tm_read() {
-    local out line name="" kind="" plist=/Library/Preferences/com.apple.TimeMachine.plist d e
+    local out line name="" kind="" plist=/Library/Preferences/com.apple.TimeMachine.plist xml d e
 
     TM_DEST=()
     out=$(tmutil destinationinfo 2>/dev/null)
     while IFS= read -r line; do
+        line="${line#> }"               # the destination in use may be marked
         case "$line" in
             Name*:*) name="${line#*: }" ;;
             Kind*:*) kind="${line#*: }" ;;
@@ -210,25 +216,30 @@ tm_read() {
     done <<< "$out"
     [[ -n "$name$kind" ]] && TM_DEST[${#TM_DEST[@]}]="$kind|$name"
 
-    TM_AUTO=$(defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup 2>/dev/null)
-    [[ "$TM_AUTO" == 0 || "$TM_AUTO" == 1 ]] || TM_AUTO=""
-
     out=$(tmutil status 2>/dev/null)
-    TM_RUNNING=0; TM_PCT=""
+    TM_RUNNING=0
     grep -q 'Running = 1' <<< "$out" && TM_RUNNING=1
-    TM_PCT=$(awk -F' = ' '/ Percent = / { gsub(/[";]/, "", $2); printf "%d", $2 * 100; exit }' <<< "$out")
+    # Percent is -1 while a backup is being prepared.
+    TM_PCT=$(awk -F' = ' '/ Percent = / { gsub(/[";]/, "", $2); if ($2 >= 0) printf "%d", $2 * 100; exit }' <<< "$out")
 
-    # Dates are ISO 8601 in UTC, so the largest string is the newest.
-    TM_LAST=""
-    if [[ -r "$plist" ]]; then
-        d=$(plutil -convert xml1 -o - "$plist" 2>/dev/null | awk '
+    # The preferences are readable by everyone, but macOS privacy protection
+    # refuses them to a terminal without Full Disk Access.
+    TM_FDA=1; TM_AUTO=""; TM_LAST=""
+    if [[ ! -e "$plist" ]]; then
+        :
+    elif ! xml=$(plutil -convert xml1 -o - "$plist" 2>/dev/null); then
+        TM_FDA=0
+    else
+        TM_AUTO=$(awk '/<key>AutoBackup<\/key>/ { getline; if (/<true\/>/) print 1; else if (/<false\/>/) print 0; exit }' <<< "$xml")
+        # Dates are ISO 8601 in UTC, so the largest string is the newest.
+        d=$(awk '
             /<key>SnapshotDates<\/key>/ { in_list = 1; next }
             in_list && /<\/array>/      { in_list = 0 }
             in_list && /<date>/ {
                 gsub(/.*<date>|<\/date>.*/, "")
                 if ($0 > best) best = $0
             }
-            END { print best }')
+            END { print best }' <<< "$xml")
         if [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
             e=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%SZ' "$d" +%s 2>/dev/null)
             [[ "$e" =~ ^[0-9]+$ ]] && TM_LAST="$e"

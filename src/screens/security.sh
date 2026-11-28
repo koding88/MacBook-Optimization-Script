@@ -86,6 +86,8 @@ sec_rows() {
         on)  mon_row "$(t K_sec_sip)" "$(st "$C_GREEN" "$(t K_st_on)")" ;;
         off) mon_row "$(t K_sec_sip)" "$(st "$C_RED" "$(t K_st_off)")"
              adv "$C_RED" "$(t K_fix_sip)" ;;
+        custom) mon_row "$(t K_sec_sip)" "$(st "$C_YELLOW" "$(t K_sec_sip_custom)")"
+             adv "$C_YELLOW" "$(t K_fix_sip_custom)" ;;
         *)   mon_row "$(t K_sec_sip)" "$(st "$C_MUTED" "$(t K_st_unknown)")" ;;
     esac
 
@@ -111,13 +113,14 @@ sec_rows() {
         mon_row "$(t K_sec_data)" "$(st "$C_GREEN" "$(t K_st_auto)")"
     fi
 
+    if [[ "$SEC_AU_AutomaticCheckEnabled" == 0 ]]; then
+        mon_row "$(t K_sec_check)" "$(st "$C_YELLOW" "$(t K_st_off)")"
+        adv "$C_YELLOW" "$(t K_fix_check)"
+    else
+        mon_row "$(t K_sec_check)" "$(st "$C_GREEN" "$(t K_st_on)")"
+    fi
+
     if [[ -n "$full" ]]; then
-        if [[ "$SEC_AU_AutomaticCheckEnabled" == 0 ]]; then
-            mon_row "$(t K_sec_check)" "$(st "$C_YELLOW" "$(t K_st_off)")"
-            adv "$C_YELLOW" "$(t K_fix_check)"
-        else
-            mon_row "$(t K_sec_check)" "$(st "$C_GREEN" "$(t K_st_on)")"
-        fi
         case "$SEC_ALOCK" in
             on)  mon_row "$(t K_sec_alock)" "$(t K_st_on)" ;;
             off) mon_row "$(t K_sec_alock)" "$(t K_st_off)" ;;
@@ -179,6 +182,12 @@ mdm_draw() {
     fi
     if mdm_has_trace .cloudConfigHasActivationRecord || mdm_has_trace .cloudConfigRecordFound; then
         [[ "$MDM_DEP" == yes ]] || adv "$C_YELLOW" "$(t K_fix_mdm_record)"
+    fi
+    # Bypass tools delete the "assigned" markers and write these two, then
+    # block Apple's hosts so macOS cannot ask again.
+    if (( MDM_HOSTS > 0 )) && [[ "$MDM_DEP" != yes ]] \
+        && mdm_has_trace .cloudConfigRecordNotFound && mdm_has_trace .cloudConfigProfileInstalled; then
+        adv "$C_YELLOW" "$(t K_fix_mdm_bypass)"
     fi
 
     printf '\n'
