@@ -88,9 +88,11 @@ mon_live() {
         # next frame would wipe it. bash 3.2 returns 1 both on timeout and at
         # end of input: on a terminal a failure is the timeout; from a pipe it
         # is the end, so stop.
-        if read -t "$every" -n 1 -r key; then
+        # -s: a key typed while collecting was echoed and then drawn over;
+        # print it ourselves so it shows exactly once.
+        if read -s -t "$every" -n 1 -r key; then
             if [[ -n "$key" ]]; then
-                printf '\033[?25h'
+                printf '\033[?25h%s' "$key"
                 read -r MON_KEY || true
                 MON_KEY="$key$MON_KEY"
             fi

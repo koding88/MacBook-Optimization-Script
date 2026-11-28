@@ -7,12 +7,13 @@ REPORT=0   # 1 while the report is drawn: names of disks are left out
 # ---------------------------------------------------------------- Time Machine
 tm_last_row() {
     local d
-    if (( TM_FDA == 0 )); then
-        mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_fda)")"
-        adv "$C_YELLOW" "$(t K_fix_tm_fda)"
-    elif (( ${#TM_DEST[@]} == 0 )); then
+    # tmutil answers without Full Disk Access; only the date needs it.
+    if (( ${#TM_DEST[@]} == 0 )); then
         mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_none)")"
         adv "$C_YELLOW" "$(t K_fix_tm_none)"
+    elif (( TM_FDA == 0 )); then
+        mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_fda)")"
+        adv "$C_YELLOW" "$(t K_fix_tm_fda)"
     elif [[ -n "$TM_LAST" ]]; then
         d=$(days_since "$TM_LAST")
         if (( d > 7 )); then
@@ -41,8 +42,10 @@ tm_draw() {
             1) mon_row "$(t K_tm_auto)" "$(t K_st_on)" ;;
             0) mon_row "$(t K_tm_auto)" "$(st "$C_YELLOW" "$(t K_st_off)")" ;;
         esac
-        if (( TM_RUNNING == 1 )); then
-            mon_row "$(t K_tm_state)" "$(printf "$(t K_tm_running)" "${TM_PCT:-0}")"
+        if (( TM_RUNNING == 1 )) && [[ -n "$TM_PCT" ]]; then
+            mon_row "$(t K_tm_state)" "$(printf "$(t K_tm_running)" "$TM_PCT")"
+        elif (( TM_RUNNING == 1 )); then
+            mon_row "$(t K_tm_state)" "$(t K_tm_busy)"
         else
             mon_row "$(t K_tm_state)" "$(t K_tm_idle)"
         fi
