@@ -82,7 +82,7 @@ chg_read() {
         fi
     fi
 
-    smc_read CH0B CH0C CHTE CHIE CHWA BCLM ACLC
+    smc_read CH0B CH0C CHTE CHIE CHWA BCLM BFCL ACLC
     v=$(smc_get BCLM)
     if [[ -z "$CHG_LIMIT" && "$v" =~ ^[0-9]+$ ]] && (( v > 0 && v < 100 )); then
         CHG_LIMIT="$v"; CHG_BY=bclm
@@ -157,4 +157,327 @@ wake_explain() {
         *[Rr][Tt][Cc]*|*[Mm]aintenance*)         printf K_wk_timer ;;
         *[Kk]eyboard*|*HID*|*[Tt]rackpad*)       printf K_wk_input ;;
     esac
+}
+
+# ---------------------------------------------------------------- pmset settings
+# Research: research_notes/Xác minh trực tuyến/power_boot_intel.md §1, §2, §6.
+# PM_CUSTOM  `pmset -g custom`, read once per screen
+# PM_SECS    the sections it has: "b c" on laptops (battery, adapter), "c" on desktops
+# PM_KEY     powermode (Macs with High Power Mode) | lowpowermode | "" (none, 10.15/11)
+# PM_HPM     1 when High Power Mode exists on this Mac
+pm_read() {
+    PM_CUSTOM=$(pmset -g custom 2>/dev/null)
+    PM_SECS=$(printf '%s\n' "$PM_CUSTOM" | awk '/^Battery Power:/ { printf "b " } /^AC Power:/ { printf "c " }')
+    PM_SECS="${PM_SECS% }"
+    PM_KEY=""
+    if printf '%s\n' "$PM_CUSTOM" | grep -Eq '^[[:space:]]*powermode[[:space:]]'; then
+        PM_KEY=powermode
+    elif printf '%s\n' "$PM_CUSTOM" | grep -Eq '^[[:space:]]*lowpowermode[[:space:]]'; then
+        PM_KEY=lowpowermode
+    fi
+    PM_HPM=0
+    [[ "$PM_KEY" == powermode ]] && PM_HPM=1
+    pmset -g cap 2>/dev/null | grep -qw highpowermode && PM_HPM=1
+    return 0
+}
+
+# pm_val <b|c> <key> — a value from PM_CUSTOM; "mode" means PM_KEY
+pm_val() {
+    local key="$2"
+    [[ "$key" == mode ]] && key="$PM_KEY"
+    [[ -n "$key" ]] || return 0
+    printf '%s\n' "$PM_CUSTOM" | awk -v s="$1" -v k="$key" '
+        /^Battery Power:/ { in_s = (s == "b"); next }
+        /^AC Power:/      { in_s = (s == "c"); next }
+        /^[^ ]/           { in_s = 0 }
+        in_s && $1 == k   { print $2; exit }'
+}
+
+# pm_has <key> — the key exists in some section
+pm_has() { [[ -n "$(pm_val "${PM_SECS%% *}" "$1")" ]]; }
+
+# pm_are_in <sections|""> <key> <value> [<key> <value>…] — after a fresh
+# pm_read, the sections (all of them when "") hold every pair
+pm_are_in() {
+    local secs="$1" s i
+    shift
+    pm_read
+    [[ -n "$secs" ]] || secs="$PM_SECS"
+    [[ -n "$secs" ]] || return 1
+    for s in $secs; do
+        for (( i = 1; i < $#; i += 2 )); do
+            [[ "$(pm_val "$s" "${!i}")" == "${@:i+1:1}" ]] || return 1
+        done
+    done
+    return 0
+}
+
+pm_are() { pm_are_in "" "$@"; }
+
+# pm_ok <key> <value> — the values macopt itself may write back from a saved file
+pm_ok() {
+    case "$1:$2" in
+        mode:0|mode:1|mode:2|hibernatemode:0|hibernatemode:3|hibernatemode:25) return 0 ;;
+        standby:0|standby:1|autopoweroff:0|autopoweroff:1) return 0 ;;
+    esac
+    return 1
+}
+
+# pm_save <key>... — keep each section's value the first time macopt changes it
+pm_save() {
+    local s k v
+    for s in $PM_SECS; do
+        for k in "$@"; do
+            saved_get "pm.$s.$k" > /dev/null && continue
+            v=$(pm_val "$s" "$k")
+            [[ -n "$v" ]] || continue
+            saved_set "pm.$s.$k" "$v" || return 1
+        done
+    done
+    return 0
+}
+
+# pm_saved <key>... — 0 when some value is kept for undo
+pm_saved() {
+    local s k
+    for s in b c; do
+        for k in "$@"; do
+            saved_get "pm.$s.$k" > /dev/null && return 0
+        done
+    done
+    return 1
+}
+
+# pm_restore <key>... — write back the kept values (sudo), check them, forget them
+pm_restore() {
+    local s k v name
+    for s in $PM_SECS; do
+        for k in "$@"; do
+            v=$(saved_get "pm.$s.$k") || continue
+            pm_ok "$k" "$v" || { printf '%s\n' "$(t K_saved_bad)"; return 1; }
+            name="$k"; [[ "$k" == mode ]] && name="$PM_KEY"
+            [[ -n "$name" ]] || return 1
+            [[ "$(pm_val "$s" "$k")" == "$v" ]] && continue
+            sudo -n pmset "-$s" "$name" "$v" || return 1
+        done
+    done
+    pm_read
+    for s in $PM_SECS; do
+        for k in "$@"; do
+            v=$(saved_get "pm.$s.$k") || continue
+            [[ "$(pm_val "$s" "$k")" == "$v" ]] || return 1
+        done
+    done
+    for s in b c; do
+        for k in "$@"; do saved_del "pm.$s.$k" || return 1; done
+    done
+    return 0
+}
+
+# ---------------------------------------------------------------- start on lid open
+# power_boot_intel.md §4: Apple silicon 15+ BootPreference (%00 lid and power,
+# %01 lid, %02 power; deleted = Apple default), Intel 2016+ AutoBoot (%00 off,
+# %03 on). Never the auto-boot variable: it can leave Apple silicon unbootable.
+ab_var() { [[ "$PLAT_ARCH" == as ]] && printf BootPreference || printf AutoBoot; }
+
+# ab_read — AB_VAL: %00…%03, or "absent"
+ab_read() {
+    local v
+    v=$(nvram "$(ab_var)" 2>/dev/null) || { AB_VAL=absent; return 0; }
+    AB_VAL="${v##*$'\t'}"
+    [[ "$AB_VAL" =~ ^%0[0-3]$ ]] || AB_VAL="?"
+    return 0
+}
+
+ab_is() { ab_read; [[ "$AB_VAL" == "$1" ]]; }
+
+# ---------------------------------------------------------------- charge limit service
+# One root launchd job runs src/jxa/charge.js every minute (Apple silicon
+# before 26.4, and Intel to put BCLM back after an SMC reset). Its files
+# belong to root and sit in folders only root can write, so a user process
+# cannot change what root runs.
+CHG_LABEL=com.github.koding88.macopt.charge
+CHG_PLIST="/Library/LaunchDaemons/$CHG_LABEL.plist"
+CHG_DIR=/Library/PrivilegedHelperTools
+CHG_JS="$CHG_DIR/$CHG_LABEL.js"
+CHG_JS_SRC="$MACOPT_ROOT/src/jxa/charge.js"
+CHG_MIN=50
+CHG_MAX=95
+
+# chg_route — after chg_read. CHG_ROUTE: native (macOS Charge Limit, Apple
+# silicon 26.4+) | service | nokeys (this firmware has no switch macopt may use)
+chg_route() {
+    if [[ "$PLAT_ARCH" == as ]] && (( PLAT_OS >= 2604 )); then
+        CHG_ROUTE=native
+    elif [[ "$PLAT_ARCH" == as && -n "$(smc_get CHTE)$(smc_get CH0B)" ]]; then
+        CHG_ROUTE=service
+    elif [[ "$PLAT_ARCH" == intel && -n "$(smc_get BCLM)" ]]; then
+        CHG_ROUTE=service
+    else
+        CHG_ROUTE=nokeys
+    fi
+}
+
+# chg_svc_read — CHG_SVC 1 when the service is installed, CHG_SVC_LIMIT its %,
+# CHG_SVC_STATE ok | off (not loaded) | fail (CHG_SVC_CODE: its last exit
+# code). launchctl print needs no root for this.
+chg_svc_read() {
+    local v out
+    CHG_SVC=0; CHG_SVC_LIMIT=""; CHG_SVC_STATE=""; CHG_SVC_CODE=""
+    [[ -f "$CHG_PLIST" ]] || return 0
+    CHG_SVC=1
+    v=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:5' "$CHG_PLIST" 2>/dev/null)
+    [[ "$v" =~ ^[0-9]+$ ]] && (( v >= CHG_MIN && v <= 100 )) && CHG_SVC_LIMIT="$v"
+    if ! out=$(launchctl print "system/$CHG_LABEL" 2>/dev/null); then
+        CHG_SVC_STATE=off
+    elif [[ "$out" =~ last\ exit\ code\ =\ ([0-9]+) ]] && [[ "${BASH_REMATCH[1]}" != 0 ]]; then
+        CHG_SVC_STATE=fail; CHG_SVC_CODE="${BASH_REMATCH[1]}"
+    else
+        CHG_SVC_STATE=ok
+    fi
+    return 0
+}
+
+# chg_others — other charge tools that would fight over the same switches
+chg_others() {
+    local f
+    for f in /Library/LaunchDaemons/*[Aa]l[Dd]ente* /Library/PrivilegedHelperTools/*[Aa]l[Dd]ente* \
+             /Library/LaunchDaemons/*bclm* "$HOME/Library/LaunchAgents/battery.plist"; do
+        [[ -e "$f" ]] && printf '%s\n' "${f##*/}"
+    done
+}
+
+chg_plist() { # chg_plist <limit>
+    cat <<EOP
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$CHG_LABEL</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/osascript</string>
+        <string>-l</string>
+        <string>JavaScript</string>
+        <string>$CHG_JS</string>
+        <string>tick</string>
+        <string>$1</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>60</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
+EOP
+}
+
+# chg_root_dir <dir> — owned by root and writable by nobody else
+chg_root_dir() {
+    local s
+    [[ -d "$1" && ! -L "$1" ]] || return 1
+    s=$(stat -f '%u %Lp' "$1" 2>/dev/null) || return 1
+    [[ "${s%% *}" == 0 && "${s##* }" =~ [0-7][0145][0145]$ ]]
+}
+
+# chg_copy <plist file> — put the service files in place, owned by root
+chg_copy() {
+    local d
+    for d in "$CHG_DIR" "${CHG_PLIST%/*}"; do
+        chg_root_dir "$d" || { printf '%s is not a root-only folder\n' "$d"; return 1; }
+    done
+    sudo -n /usr/bin/install -o root -g wheel -m 644 "$CHG_JS_SRC" "$CHG_JS" \
+        && sudo -n /usr/bin/install -o root -g wheel -m 644 "$1" "$CHG_PLIST"
+}
+
+# chg_start — (re)load the job. Right after a bootout launchd can still be
+# busy with it, so the bootstrap is tried a few times.
+chg_start() {
+    local i
+    sudo -n /bin/launchctl bootout "system/$CHG_LABEL" 2>/dev/null
+    for i in 1 2 3 4 5; do
+        sudo -n /bin/launchctl bootstrap system "$CHG_PLIST" && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# chg_check <limit> — the job is loaded and its first run did not fail; on
+# Intel BCLM holds the limit, on Apple silicon charging stopped if the
+# battery is already past it.
+chg_check() {
+    local i out code pct
+    for i in 1 2 3 4 5 6 7 8; do
+        out=$(sudo -n /bin/launchctl print "system/$CHG_LABEL" 2>/dev/null) || return 1
+        code=""
+        [[ "$out" =~ last\ exit\ code\ =\ ([0-9]+) ]] && code="${BASH_REMATCH[1]}"
+        [[ -n "$code" ]] && break
+        sleep 1
+    done
+    if [[ -n "$code" && "$code" != 0 ]]; then
+        printf 'the service exited with code %s\n' "$code"
+        return 1
+    fi
+    chg_read
+    if [[ "$PLAT_ARCH" == intel ]]; then
+        [[ "$(smc_get BCLM)" == "$1" ]] || { printf 'BCLM reads %s\n' "$(smc_get BCLM)"; return 1; }
+    else
+        pct=$(sys_batt_pct)
+        if [[ "$pct" =~ ^[0-9]+$ ]] && (( pct >= $1 && CHG_BLOCKED == 0 )); then
+            printf 'charging did not stop\n'; return 1
+        fi
+    fi
+    return 0
+}
+
+# chg_rollback — an install that did not finish leaves nothing behind
+chg_rollback() {
+    chg_stop
+    sudo -n /usr/bin/osascript -l JavaScript "$CHG_JS_SRC" normal "$@" >/dev/null
+    chg_unfiles
+}
+
+# chg_stop — unload the job; not loaded is fine
+chg_stop() {
+    sudo -n /bin/launchctl bootout "system/$CHG_LABEL" 2>/dev/null
+    ! sudo -n /bin/launchctl print "system/$CHG_LABEL" >/dev/null 2>&1
+}
+
+# chg_unfiles — remove the service files
+chg_unfiles() {
+    sudo -n /bin/rm -f "$CHG_PLIST" "$CHG_JS" || return 1
+    [[ ! -e "$CHG_PLIST" && ! -e "$CHG_JS" ]]
+}
+
+# chg_is_normal [bclm] — charging is no longer held back
+chg_is_normal() {
+    chg_read
+    if [[ "$PLAT_ARCH" == intel ]]; then
+        [[ "$(smc_get BCLM)" == "${1:-100}" ]]
+    else
+        (( CHG_BLOCKED == 0 ))
+    fi
+}
+
+# ---------------------------------------------------------------- keep awake
+CAFF_PID=""
+CAFF_LID=0
+
+# sleep_disabled — 1 when sleep is off system-wide (pmset disablesleep)
+sleep_disabled() {
+    pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit }'
+}
+
+# caff_end — on exit: stop caffeinate and give sleep back if macopt took it
+caff_end() {
+    [[ -n "$CAFF_PID" ]] && kill "$CAFF_PID" 2>/dev/null
+    CAFF_PID=""
+    if (( CAFF_LID == 1 )); then
+        sudo -n pmset -a disablesleep 0 2>/dev/null
+        CAFF_LID=0
+    fi
+    return 0
 }

@@ -1,0 +1,629 @@
+# shellcheck shell=bash
+# power_set.sh — Power & battery group, the parts that change settings.
+# Each one: admin rights once, the old value kept for undo (first change
+# only), the write, a read-back, and a line in the history.
+
+# ---------------------------------------------------------------- shared
+# pm_secs_rows <key> <namer fn> — the value named once when every power
+# source has the same, else "battery: … · adapter: …"
+pm_secs_rows() {
+    local s v first="" same=1 out=""
+    for s in $PM_SECS; do
+        v=$(pm_val "$s" "$1")
+        [[ -z "$out" ]] && first="$v"
+        [[ "$v" == "$first" ]] || same=0
+        out+="${out:+ $G_SEP }$(t "K_pm_sec_$s"): $("$2" "$v")"
+    done
+    if (( same == 1 )); then
+        "$2" "$first"
+    else
+        printf '%s' "$out"
+    fi
+}
+
+pm_undo_run() { # pm_undo_run <key>...
+    local rc
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    pm_read
+    task_run "$(t K_ds_s_restore)" pm_restore "$@"
+    rc=$?
+    act_result "$rc" K_act_undo ""
+}
+
+# ---------------------------------------------------------------- energy mode
+pm_mode_name() {
+    case "$1" in
+        0) t K_st_auto ;;
+        1) t K_pm_low ;;
+        2) t K_pm_high ;;
+        *) t K_st_unknown ;;
+    esac
+}
+
+screen_pmode() {
+    while :; do
+        pm_read
+        act_open "$(t K_pm_body)"
+        mon_row "$(t K_ds_now)" "$(pm_secs_rows mode pm_mode_name)"
+        printf '\n'
+        ui_item 1 "$(t K_pm_o_low)"
+        ui_item 2 "$(t K_pm_o_auto)"
+        if (( PM_HPM == 1 )); then
+            ui_item 3 "$(t K_pm_o_high)"
+        else
+            ui_item_off 3 "$(t K_pm_o_high)" "$(t K_pm_no_hpm)"
+        fi
+        if pm_saved mode; then
+            ui_item 4 "$(t K_ds_opt_undo)"
+        else
+            ui_item_off 4 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+        fi
+        ui_item 5 "$(t K_pm_o_reset)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) pm_mode_apply 1 ;;
+            2) pm_mode_apply 0 ;;
+            3) (( PM_HPM == 1 )) && pm_mode_apply 2 ;;
+            4) pm_saved mode && pm_undo_run mode ;;
+            5) pm_reset ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# pm_mode_apply <0|1|2> — always both power sources (-a), as decided.
+pm_mode_apply() {
+    local want="$1" rc text=""
+    act_open ""
+    if pm_are mode "$want"; then
+        act_cancel "$(t K_ds_already)"
+        return 0
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+
+    task_run "$(t K_ds_s_save)" pm_save mode || { act_result 1 K_act_apply ""; return 0; }
+    if (( want == 2 )); then
+        task_run "$(t K_pm_s_write)" pm_set_high
+    else
+        task_run "$(t K_pm_s_write)" sudo -n pmset -a "$PM_KEY" "$want"
+    fi
+    rc=$?
+    if (( rc == 0 )); then
+        if (( want == 2 )); then
+            task_run "$(t K_ds_s_verify)" pm_are_in c mode 2
+        else
+            task_run "$(t K_ds_s_verify)" pm_are mode "$want"
+        fi
+        rc=$?
+    fi
+    (( rc == 0 && want == 2 )) && ! pm_are mode 2 && text="$(t K_pm_ac_only)"
+    act_result "$rc" K_act_apply "$text"
+}
+
+# pm_set_high — pmset refuses -a as a whole when a Mac has High Power on the
+# adapter only; then it is set for the adapter.
+pm_set_high() {
+    sudo -n pmset -a "$PM_KEY" 2 > /dev/null 2>&1
+    pm_are mode 2 && return 0
+    sudo -n pmset -c "$PM_KEY" 2
+}
+
+# pm_reset — every power setting back to Apple's defaults (pmset restoredefaults).
+# The values kept for undo no longer describe "before macopt", so they go.
+pm_reset() {
+    local rc s k
+    act_open "$(t K_pm_reset_warn)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_pm_s_reset)" sudo -n pmset restoredefaults
+    rc=$?
+    if (( rc == 0 )); then
+        for s in b c; do
+            for k in mode hibernatemode standby autopoweroff; do saved_del "pm.$s.$k"; done
+        done
+    fi
+    act_result "$rc" K_act_reset "$(t K_pm_reset_ok)"
+}
+
+# ---------------------------------------------------------------- sleep mode
+sl_name() {
+    case "$1" in
+        0)  t K_sl_0 ;;
+        3)  t K_sl_3 ;;
+        25) t K_sl_25 ;;
+        *)  t K_st_unknown ;;
+    esac
+}
+
+onoff_name() { case "$1" in 1) t K_st_on ;; 0) t K_st_off ;; *) t K_st_unknown ;; esac; }
+
+# sl_preset <default|noimage|hibernate> — prints the pmset pairs for this Mac
+sl_preset() {
+    case "$1" in
+        default)
+            if (( PLAT_BATT == 1 )); then
+                printf 'hibernatemode 3'
+                pm_has standby && printf ' standby 1'
+                pm_has autopoweroff && printf ' autopoweroff 1'
+            else
+                printf 'hibernatemode 0'
+            fi ;;
+        noimage)
+            printf 'hibernatemode 0'
+            pm_has standby && printf ' standby 0'
+            pm_has autopoweroff && printf ' autopoweroff 0' ;;
+        hibernate)
+            printf 'hibernatemode 25' ;;
+    esac
+}
+
+screen_sleep() {
+    local size
+    while :; do
+        pm_read
+        act_open "$(t K_sl_body)"
+        mon_row "$(t K_ds_now)" "$(pm_secs_rows hibernatemode sl_name)"
+        pm_has standby && mon_row "standby" "$(pm_secs_rows standby onoff_name)"
+        pm_has autopoweroff && mon_row "autopoweroff" "$(pm_secs_rows autopoweroff onoff_name)"
+        size=$(stat -f %z /var/vm/sleepimage 2>/dev/null)
+        if [[ "$size" =~ ^[0-9]+$ ]]; then
+            mon_row "$(t K_sl_image)" "$(awk -v b="$size" 'BEGIN { printf "%.1f GB", b / 1073741824 }')"
+        else
+            mon_row "$(t K_sl_image)" "$(t K_sl_noimage)"
+        fi
+        printf '\n'
+        ui_item 1 "$(t K_sl_o_default)"
+        ui_item 2 "$(t K_sl_o_noimage)"
+        ui_item 3 "$(t K_sl_o_hib)"
+        if pm_saved hibernatemode standby autopoweroff; then
+            ui_item 4 "$(t K_ds_opt_undo)"
+        else
+            ui_item_off 4 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) sl_apply default ;;
+            2) sl_apply noimage ;;
+            3) sl_apply hibernate ;;
+            4) pm_saved hibernatemode standby autopoweroff && pm_undo_run hibernatemode standby autopoweroff ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+sl_apply() {
+    local preset="$1" pairs rc
+    act_open ""
+    pairs=$(sl_preset "$preset")
+    # shellcheck disable=SC2086
+    if pm_are $pairs; then
+        act_cancel "$(t K_ds_already)"
+        return 0
+    fi
+    case "$preset" in
+        noimage)   note "$(t K_sl_warn_noimage)"; ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
+        hibernate) note "$(t K_sl_warn_hib)";     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
+    esac
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+
+    task_run "$(t K_ds_s_save)" pm_save hibernatemode standby autopoweroff \
+        || { act_result 1 K_act_apply ""; return 0; }
+    # shellcheck disable=SC2086
+    task_run "$(t K_ds_s_write)" sudo -n pmset -a $pairs
+    rc=$?
+    if (( rc == 0 )); then
+        # shellcheck disable=SC2086
+        task_run "$(t K_ds_s_verify)" pm_are $pairs
+        rc=$?
+    fi
+    # With no image at all, the old file is never written again.
+    if (( rc == 0 )) && [[ "$preset" == noimage && -e /var/vm/sleepimage ]]; then
+        task_run "$(t K_sl_s_rm)" sudo -n /bin/rm -f /var/vm/sleepimage
+        rc=$?
+    fi
+    act_result "$rc" K_act_apply ""
+}
+
+# ---------------------------------------------------------------- start on lid open
+ab_name() {
+    if [[ "$PLAT_ARCH" == as ]]; then
+        case "$1" in
+            absent) t K_ab_both ;;
+            %00)    t K_ab_none ;;
+            %01)    t K_ab_power ;;
+            %02)    t K_ab_lid ;;
+            *)      t K_st_unknown ;;
+        esac
+    else
+        case "$1" in
+            absent|%03) t K_ab_both ;;
+            %00)        t K_ab_none ;;
+            *)          t K_st_unknown ;;
+        esac
+    fi
+}
+
+screen_autoboot() {
+    while :; do
+        ab_read
+        act_open "$(t K_ab_body)"
+        mon_row "$(t K_ds_now)" "$(ab_name "$AB_VAL")"
+        printf '\n'
+        if [[ "$PLAT_ARCH" == as ]]; then
+            ui_item 1 "$(t K_ab_o_none)"
+            ui_item 2 "$(t K_ab_o_power)"
+            ui_item 3 "$(t K_ab_o_lid)"
+            ui_item 4 "$(t K_ab_o_both)"
+        else
+            ui_item 1 "$(t K_ab_o_none)"
+            ui_item 2 "$(t K_ab_o_both)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        printf '\n'
+        note "$(t K_ab_note)"
+        ui_prompt
+
+        case "$PLAT_ARCH:$REPLY" in
+            as:1|intel:1) ab_apply %00 ;;
+            as:2)         ab_apply %01 ;;
+            as:3)         ab_apply %02 ;;
+            as:4)         ab_apply absent ;;
+            intel:2)      ab_apply %03 ;;
+            *:0|*:b|*:B|*:) return 0 ;;
+            *:q|*:Q|*:__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ab_apply <%00…%03|absent> — "absent" is Apple's default on Apple silicon.
+ab_apply() {
+    local want="$1" var rc
+    var=$(ab_var)
+    act_open ""
+    ab_read
+    if [[ "$AB_VAL" == "$want" ]] || [[ "$PLAT_ARCH" == intel && "$want" == %03 && "$AB_VAL" == absent ]]; then
+        act_cancel "$(t K_ds_already)"
+        return 0
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    if [[ "$want" == absent ]]; then
+        task_run "$(t K_ds_s_write)" sudo -n nvram -d "$var"
+    else
+        task_run "$(t K_ds_s_write)" sudo -n nvram "$var=$want"
+    fi
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" ab_is "$want"
+        rc=$?
+    fi
+    act_result "$rc" K_act_apply "$(t K_ab_ok)"
+}
+
+# ---------------------------------------------------------------- hard drive protection
+screen_sms() {
+    local v rc
+    while :; do
+        pm_read
+        act_open "$(t K_sms_body)"
+        v=$(pm_val "${PM_SECS%% *}" sms)
+        mon_row "$(t K_ds_now)" "$(onoff_name "$v")"
+        printf '\n'
+        if [[ "$v" == 0 ]]; then
+            ui_item 1 "$(t K_sms_o_on)"
+        else
+            ui_item_off 1 "$(t K_sms_o_on)" "$(t K_ds_already)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1)  [[ "$v" == 0 ]] || continue
+                act_open ""
+                auth_sudo || { act_cancel "$(t K_auth_fail)"; continue; }
+                task_run "$(t K_ds_s_write)" sudo -n pmset -a sms 1
+                rc=$?
+                if (( rc == 0 )); then
+                    task_run "$(t K_ds_s_verify)" pm_are sms 1
+                    rc=$?
+                fi
+                act_result "$rc" K_act_apply "" ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------- keep awake
+# caffeinate holds the assertions and ends with macopt (-w), even if macopt is
+# killed. The lid-closed variant turns sleep off system-wide (pmset
+# disablesleep), which nothing undoes on its own: the exit trap, and a check
+# at every start, put it back.
+CAFF_START=0
+CAFF_SECS=0
+
+screen_caff() {
+    local sd
+    while :; do
+        sd=$(sleep_disabled)
+        act_open "$(t K_caff_body)"
+        [[ "$sd" == 1 ]] && { finding "$C_YELLOW" "$(t K_caff_sd_on)"; printf '\n'; }
+        ui_item 1 "$(t K_caff_30)"
+        ui_item 2 "$(t K_caff_60)"
+        ui_item 3 "$(t K_caff_120)"
+        ui_item 4 "$(t K_caff_ever)"
+        if (( PLAT_BATT == 1 )); then
+            ui_item 5 "$(t K_caff_lid)"
+        fi
+        [[ "$sd" == 1 ]] && ui_item 6 "$(t K_caff_allow)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) caff_run 1800 0 ;;
+            2) caff_run 3600 0 ;;
+            3) caff_run 7200 0 ;;
+            4) caff_run 0 0 ;;
+            5) (( PLAT_BATT == 1 )) && caff_run 0 1 ;;
+            6) [[ "$sd" == 1 ]] && caff_allow ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+caff_hms() { printf '%d:%02d:%02d' "$(( $1 / 3600 ))" "$(( $1 % 3600 / 60 ))" "$(( $1 % 60 ))"; }
+
+caff_collect() { CAFF_NOW=$(date +%s); }
+
+caff_draw() {
+    local gone=$(( CAFF_NOW - CAFF_START ))
+    if [[ -n "$CAFF_PID" ]] && kill -0 "$CAFF_PID" 2>/dev/null; then
+        ok "$(t K_caff_on)"
+        printf '\n'
+        if (( CAFF_SECS > 0 )); then
+            mon_row "$(t K_caff_left)" "$(caff_hms "$(( CAFF_SECS - gone ))")"
+        else
+            mon_row "$(t K_caff_for)" "$(caff_hms "$gone")"
+        fi
+        if (( CAFF_LID == 1 )); then
+            printf '\n'
+            finding "$C_YELLOW" "$(t K_caff_lid_warn)"
+        fi
+    else
+        note "$(t K_caff_over)"
+    fi
+}
+
+caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
+    local secs="$1" lid="$2" rc=0 args
+    if (( lid == 1 )); then
+        act_open "$(t K_caff_lid_body)"
+        auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+        task_run "$(t K_caff_s_off)" sudo -n pmset -a disablesleep 1
+        rc=$?
+        if (( rc == 0 )); then
+            CAFF_LID=1
+            task_run "$(t K_ds_s_verify)" caff_sd_is 1
+            rc=$?
+        fi
+        (( rc == 0 )) || { caff_end; act_result "$rc" K_act_run ""; return 0; }
+    fi
+
+    args=(-dims -w "$MACOPT_PID")
+    (( secs > 0 )) && args=(-dims -w "$MACOPT_PID" -t "$secs")
+    caffeinate "${args[@]}" &
+    CAFF_PID=$!
+    CAFF_START=$(date +%s)
+    CAFF_SECS="$secs"
+    mon_live caff_collect caff_draw 1 K_caff_stop
+
+    kill "$CAFF_PID" 2>/dev/null
+    wait "$CAFF_PID" 2>/dev/null
+    CAFF_PID=""
+    if (( CAFF_LID == 1 )); then
+        act_open ""
+        task_run "$(t K_caff_s_on)" sudo -n pmset -a disablesleep 0
+        rc=$?
+        if (( rc == 0 )); then
+            task_run "$(t K_ds_s_verify)" caff_sd_is 0
+            rc=$?
+        fi
+        (( rc == 0 )) && CAFF_LID=0
+        act_result "$rc" K_act_run "$(t K_caff_over)"
+    else
+        history_add "$CUR_ITEM" K_act_run 0 || true
+    fi
+    case "$MON_KEY" in q|Q|__quit__) ui_quit ;; esac
+    return 0
+}
+
+caff_sd_is() { [[ "$(sleep_disabled)" == "$1" ]]; }
+
+caff_allow() {
+    local rc
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_caff_s_on)" sudo -n pmset -a disablesleep 0
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" caff_sd_is 0
+        rc=$?
+    fi
+    act_result "$rc" K_act_run "$(t K_caff_over)"
+}
+
+# ---------------------------------------------------------------- charge limit
+# Decisions (28/11): Apple silicon before 26.4 and Intel use the macopt
+# service; Apple silicon 26.4+ opens System Settings (macOS's own Charge
+# Limit). No discharge while plugged in (CHIE), ever.
+screen_chglimit() {
+    local pct others v ok_new=0 ok_rm=0
+    while :; do
+        chg_read; chg_route; chg_svc_read
+        pct=$(sys_batt_pct)
+        if [[ "$CHG_ROUTE" == nokeys && "$PLAT_ARCH" == intel ]]; then
+            act_open "$(t K_cl_body_nobclm)"
+        else
+            act_open "$(t "K_cl_body_$CHG_ROUTE")"
+        fi
+
+        mon_row "$(t K_stat_batt)" "${pct:-?}%"
+        if (( CHG_SVC == 1 )); then
+            mon_row "$(t K_pw_limit_row)" "${CHG_SVC_LIMIT:-?}% ${C_MUTED}(macopt)${C_RESET}"
+        elif [[ "$CHG_BY" == native && -n "$CHG_LIMIT" ]]; then
+            mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}($(t K_pw_by_native))${C_RESET}"
+        elif [[ "$CHG_BY" == bclm ]]; then
+            mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}(BCLM)${C_RESET}"
+        else
+            mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
+        fi
+        if (( CHG_BLOCKED == 1 )); then
+            if (( CHG_SVC == 1 )); then
+                mon_row "$(t K_pw_charging)" "$(st "$C_GREEN" "$(t K_cl_paused)")"
+            else
+                mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
+            fi
+        fi
+        case "$CHG_SVC_STATE" in
+            ok)   mon_row "$(t K_cl_svc)" "$(st "$C_GREEN" "$(t K_cl_svc_ok)")" ;;
+            off)  mon_row "$(t K_cl_svc)" "$(st "$C_YELLOW" "$(t K_cl_svc_off)")" ;;
+            fail) mon_row "$(t K_cl_svc)" "$(st "$C_RED" "$(printf "$(t K_cl_svc_fail)" "$CHG_SVC_CODE")")" ;;
+        esac
+
+        others=$(chg_others | tr '\n' ' ')
+        if [[ -n "$others" ]]; then
+            printf '\n'
+            finding "$C_YELLOW" "$(printf "$(t K_cl_others)" "${others% }")"
+        fi
+
+        printf '\n'
+        ok_new=0; ok_rm=0
+        case "$CHG_ROUTE" in
+            service) ok_new=1; ui_item 1 "$(t K_cl_o_set)" ;;
+            native)  ok_new=1; ui_item 1 "$(t K_cl_o_open)" ;;
+            nokeys)  ui_item_off 1 "$(t K_cl_o_set)" "$(t K_cl_nokeys)" ;;
+        esac
+        if (( CHG_SVC == 1 || CHG_BLOCKED == 1 )) || [[ "$CHG_BY" == bclm ]]; then
+            ok_rm=1; ui_item 2 "$(t K_cl_o_rm)"
+        else
+            ui_item_off 2 "$(t K_cl_o_rm)" "$(t K_ds_no_undo)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        if [[ "$CHG_ROUTE" == service ]]; then
+            printf '\n'
+            note "$(t "K_cl_note_$PLAT_ARCH")"
+        fi
+        ui_prompt
+
+        case "$REPLY" in
+            1)  (( ok_new == 1 )) || continue
+                if [[ "$CHG_ROUTE" == native ]]; then
+                    open "x-apple.systempreferences:com.apple.Battery-Settings.extension" 2>/dev/null \
+                        || open -b com.apple.systempreferences 2>/dev/null
+                    continue
+                fi
+                act_open ""
+                printf '  %s ' "$(printf "$(t K_cl_ask)" "$CHG_MIN" "$CHG_MAX")"
+                read -r v || v=""
+                if [[ "$v" =~ ^[0-9]+$ ]] && (( 10#$v >= CHG_MIN && 10#$v <= CHG_MAX )); then
+                    chg_install "$(( 10#$v ))"
+                elif [[ -n "$v" ]]; then
+                    act_cancel "$(printf "$(t K_cl_bad)" "$CHG_MIN" "$CHG_MAX")"
+                fi ;;
+            2)  (( ok_rm == 1 )) && chg_remove ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# chg_save — Intel: keep BCLM/BFCL as they were before macopt's first limit
+chg_save() {
+    local k v
+    [[ "$PLAT_ARCH" == intel ]] || return 0
+    chg_read
+    for k in BCLM BFCL; do
+        saved_get "chg.$k" > /dev/null && continue
+        v=$(smc_get "$k")
+        [[ "$v" =~ ^[0-9]+$ ]] && (( v >= 0 && v <= 100 )) || continue
+        saved_set "chg.$k" "$v" || return 1
+    done
+    return 0
+}
+
+chg_install() { # chg_install <limit>
+    local limit="$1" tmp rc copied=0
+    act_open "$(t K_cl_install)"
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+
+    task_run "$(t K_ds_s_save)" chg_save || { act_result 1 K_act_apply ""; return 0; }
+    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || { act_result 1 K_act_apply ""; return 0; }
+    chg_plist "$limit" > "$tmp"
+    task_run "$(t K_cl_s_copy)" chg_copy "$tmp"
+    rc=$?
+    rm -f "$tmp"
+    (( rc == 0 )) && copied=1
+    if (( rc == 0 )); then
+        task_run "$(t K_cl_s_start)" chg_start
+        rc=$?
+    fi
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" chg_check "$limit"
+        rc=$?
+    fi
+    # Once files were copied, a failure leaves nothing half-installed (a
+    # failure before that leaves an earlier limit as it was).
+    if (( rc != 0 && copied == 1 )); then
+        # shellcheck disable=SC2046
+        task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args)
+    fi
+    act_result "$rc" K_act_apply "$(printf "$(t "K_cl_ok_$PLAT_ARCH")" "$limit" "$(( limit - 5 ))")"
+}
+
+# chg_remove — stop the service, charge normally (Intel: the BCLM/BFCL kept
+# before macopt's first limit), remove its files, check.
+# chg_normal_args — Intel: "<bclm> [bfcl]" as kept before macopt's first
+# limit, only values the hardware could have held; nothing on Apple silicon.
+chg_normal_args() {
+    local bclm bfcl
+    [[ "$PLAT_ARCH" == intel ]] || return 0
+    bclm=$(saved_get chg.BCLM) || bclm=100
+    bfcl=$(saved_get chg.BFCL) || bfcl=""
+    [[ "$bclm" =~ ^[0-9]+$ ]] && (( bclm >= 50 && bclm <= 100 )) || bclm=100
+    [[ -z "$bfcl" ]] || { [[ "$bfcl" =~ ^[0-9]+$ ]] && (( bfcl <= 100 )); } || bfcl=""
+    printf '%s %s' "$bclm" "$bfcl"
+}
+
+chg_remove() {
+    local rc bclm="" bfcl=""
+    act_open ""
+    read -r bclm bfcl <<< "$(chg_normal_args)"
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+
+    task_run "$(t K_cl_s_stop)" chg_stop
+    rc=$?
+    if (( rc == 0 )); then
+        # shellcheck disable=SC2086
+        task_run "$(t K_cl_s_normal)" sudo -n /usr/bin/osascript -l JavaScript "$CHG_JS_SRC" normal $bclm $bfcl
+        rc=$?
+    fi
+    if (( rc == 0 )); then
+        task_run "$(t K_cl_s_rm)" chg_unfiles
+        rc=$?
+    fi
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" chg_is_normal "$bclm"
+        rc=$?
+    fi
+    if (( rc == 0 )); then
+        { saved_del chg.BCLM && saved_del chg.BFCL; } || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+    fi
+    act_result "$rc" K_act_undo "$(t K_cl_removed)"
+}
