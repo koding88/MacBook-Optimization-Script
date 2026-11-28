@@ -12,6 +12,8 @@
 # SEC_AU_<key>            com.apple.SoftwareUpdate: 1, 0, or "" when unset
 #                         (unset means the macOS default, which is on)
 # SEC_ALOCK               on | off | "" (only Apple silicon and T2 report it)
+# SEC_BOOT                "Full Security" / "Reduced Security" / … or ""
+# SEC_T2                  1 on an Intel Mac with the T2 chip
 sec_read() {
     local out fw=/usr/libexec/ApplicationFirewall/socketfilterfw xp key v
 
@@ -77,6 +79,13 @@ sec_read() {
         Disabled) SEC_ALOCK=off ;;
         *)        SEC_ALOCK="" ;;
     esac
+
+    # The security chip ("iBridge"): the startup security policy, readable
+    # without sudo (LOCAL, Apple silicon 13.2), and whether an Intel Mac has a T2.
+    out=$(system_profiler SPiBridgeDataType 2>/dev/null)
+    SEC_BOOT=$(awk -F': *' '/Secure Boot:/ { print $2; exit }' <<< "$out")
+    SEC_T2=0
+    [[ "$PLAT_ARCH" == intel ]] && grep -q 'T2' <<< "$out" && SEC_T2=1
     return 0
 }
 

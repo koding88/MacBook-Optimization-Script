@@ -121,6 +121,12 @@ sec_rows() {
     fi
 
     if [[ -n "$full" ]]; then
+        case "$SEC_BOOT" in
+            "")              ;;
+            "Full Security") mon_row "$(t K_sec_boot)" "$(st "$C_GREEN" "$SEC_BOOT")" ;;
+            *)               mon_row "$(t K_sec_boot)" "$(st "$C_YELLOW" "$SEC_BOOT")"
+                             adv "$C_YELLOW" "$(t K_fix_boot)" ;;
+        esac
         case "$SEC_ALOCK" in
             on)  mon_row "$(t K_sec_alock)" "$(t K_st_on)" ;;
             off) mon_row "$(t K_sec_alock)" "$(t K_st_off)" ;;

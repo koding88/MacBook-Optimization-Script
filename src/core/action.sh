@@ -60,7 +60,9 @@ act_open() {
 # result. The output of the first step that fails is kept in TASK_ERR for the
 # result card.
 task_run() {
-    local text="$1" rc i=0
+    local text rc i=0
+    # The status line holds a spinner and maybe an exit code: keep it one row.
+    text=$(trunc_text "$(( W - 6 ))" "$1")
     shift
     : > "$TASK_LOG"
 
@@ -88,7 +90,7 @@ task_run() {
         printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$text"
     else
         [[ -s "$TASK_ERR" ]] || cp "$TASK_LOG" "$TASK_ERR" 2>/dev/null
-        printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$G_FAIL" "$C_RESET" "$text" \
+        printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$G_FAIL" "$C_RESET" "$(trunc_text "$(( W - 22 ))" "$text")" \
             "$C_MUTED" "$(printf "$(t K_exit_code)" "$rc")" "$C_RESET"
     fi
     return "$rc"
