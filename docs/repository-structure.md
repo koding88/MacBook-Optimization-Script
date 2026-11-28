@@ -10,6 +10,7 @@ MacBook-Optimization-Script/
 │   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
 │   │   ├── system.sh           read-only machine facts and live stats for the header
 │   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
+│   │   ├── checks.sh           read-only collectors: security settings, Time Machine, app architectures
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
 │   │   ├── i18n.sh             detection, picker, persistence, t()
@@ -25,7 +26,9 @@ MacBook-Optimization-Script/
 │       ├── history.sh
 │       ├── network.sh          Flush DNS cache
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
-│       └── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
+│       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
+│       ├── security.sh         Security status; shared "What to do" advice and view_static
+│       └── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/
@@ -101,7 +104,10 @@ screen_example() {
 A read-only screen that refreshes by itself uses `mon_live <collect fn> <draw
 fn> <seconds>` (`src/screens/monitor.sh`): the collector sets globals, the
 draw function prints from them, and the frame is redrawn in place until Enter.
-Without colour or with `--no-clear` it draws once.
+Without colour or with `--no-clear` it draws once. A screen that is read once
+uses `view_static <collect fn> <draw fn>` (`src/screens/security.sh`); a draw
+function that judges something calls `adv <colour> <text>` per problem and
+ends with `adv_draw`, which prints the "What to do" list.
 
 To make a change undoable, save the old value with `saved_set` before
 writing, and on undo read it with `saved_get`, check it against the values the
