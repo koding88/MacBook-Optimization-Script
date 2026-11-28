@@ -28,7 +28,8 @@ cr_draw() {
         if [[ "$kind" == panic ]]; then
             for p in ${CR_PANIC[@]+"${CR_PANIC[@]}"}; do
                 when=$(date -r "${p%%|*}" '+%d/%m %H:%M' 2>/dev/null)
-                printf '    %s%s  %s%s\n' "$C_MUTED" "$when" "$(trunc_text "$(( W - 18 ))" "${p#*|}")" "$C_RESET"
+                p="${p#*|}"
+                printf '    %s%s  %s%s\n' "$C_MUTED" "$when" "$(trunc_text "$(( W - 18 ))" "${p:-?}")" "$C_RESET"
             done
         fi
         note "$(t "K_cr_${kind}_d")"
@@ -36,6 +37,10 @@ cr_draw() {
     if (( total == 0 )); then
         printf '\n'
         ok "$(t K_cr_none)"
+    fi
+    if (( CR_SYS_OK == 0 )); then
+        printf '\n'
+        note "$(t K_cr_noadmin)"
     fi
     printf '\n'
     note "$(t K_cr_note)"

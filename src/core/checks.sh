@@ -329,6 +329,16 @@ ni_read() {
             scoped && /nameserver\[/ { ns[++n] = $3 }
             scoped && /if_index/ && index($0, ifn) { for (i = 1; i <= n; i++) print ns[i]; exit }')
     fi
+    # A full-tunnel VPN has no scoped resolver: use the first default one.
+    if (( ${#NI_DNS[@]} == 0 )); then
+        while read -r v; do
+            NI_DNS[${#NI_DNS[@]}]="$v"
+        done < <(scutil --dns 2>/dev/null | awk '
+            /^resolver #/ { if (n && !supp) exit; n = 0; supp = 0; delete ns }
+            /nameserver\[/ { ns[++n] = $3 }
+            /flags.*Supplemental/ { supp = 1 }
+            /^$/ && n && !supp { for (i = 1; i <= n; i++) print ns[i]; exit }')
+    fi
 
     while IFS='|' read -r dev port; do
         ip=$(ipconfig getifaddr "$dev" 2>/dev/null)
@@ -366,19 +376,28 @@ ni_read() {
 nq_parse() {
     local text
     text=$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" | tr '\r' '\n')
-    NQ_UP=$(awk -F': *' '/^(Uplink|Upload) capacity:/ { printf "%.0f", $2; exit }' <<< "$text")
-    NQ_DOWN=$(awk -F': *' '/^(Downlink|Download) capacity:/ { printf "%.0f", $2; exit }' <<< "$text")
+    # Capacity in Mbps whatever unit is printed (newer releases use Gbps).
+    NQ_UP=$(awk -F': *' '/^(Uplink|Upload) capacity:/ { nq_mbps($2) } function nq_mbps(s,  v) {
+        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf "%.0f", v; exit }' <<< "$text")
+    NQ_DOWN=$(awk -F': *' '/^(Downlink|Download) capacity:/ { nq_mbps($2) } function nq_mbps(s,  v) {
+        v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf "%.0f", v; exit }' <<< "$text")
     NQ_LEVEL=""; NQ_RPM=""; NQ_IDLE=""
-    [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)\ \(([0-9]+)\ RPM\) ]] && { NQ_LEVEL="${BASH_REMATCH[1]}"; NQ_RPM="${BASH_REMATCH[2]}"; }
-    [[ "$text" =~ Idle\ Latency:\ ([0-9.]+) ]] && NQ_IDLE=$(printf '%.0f' "${BASH_REMATCH[1]}")
+    # 13: "Responsiveness: Low (189 RPM)"; 15.6: "… High 53.144 milliseconds | 1129 RPM"
+    [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)[^0-9]*([0-9.]+\ milliseconds\ \|\ *)?([0-9]+)\ RPM ]] \
+        && { NQ_LEVEL="${BASH_REMATCH[1]}"; NQ_RPM="${BASH_REMATCH[3]}"; }
+    # Cut, not printf: printf follows the locale's decimal comma.
+    [[ "$text" =~ Idle\ Latency:\ ([0-9]+) ]] && NQ_IDLE="${BASH_REMATCH[1]}"
     return 0
 }
 
 # ---------------------------------------------------------------- diagnostic reports
-# cr_kind <file name> — "kind process", or nothing for reports we skip. File
-# names carry the user name, so only the process part is kept.
+# cr_kind <path> — "kind process", or nothing for reports we skip. File names
+# carry the user name, so only the process part is kept, and nothing when the
+# name has no recognisable date. On 13 disk-write and other resource reports
+# are plain .diag files: their "Event:" line says which. .ips files say what
+# they are in bug_type (309 and 109 crashes, 210 panic).
 cr_kind() {
-    local base="$1" kind proc
+    local base="${1##*/}" kind="" proc ev bt
     case "$base" in
         *.panic|panic-*|Kernel*.ips) kind=panic ;;
         JetsamEvent*)                kind=memory ;;
@@ -386,33 +405,52 @@ cr_kind() {
         *.wakeups_resource.diag)     kind=wakeups ;;
         *.diskwrites_resource.diag)  kind=disk ;;
         *.hang|*.spin)               kind=hang ;;
-        *.ips|*.crash)               kind=crash ;;
-        *)                           return 0 ;;
+        *.crash)                     kind=crash ;;
+        *.ips)
+            bt=$(head -c 400 "$1" 2>/dev/null | grep -o '"bug_type":"[0-9]*"' | head -1)
+            case "$bt" in
+                *'"309"'|*'"109"') kind=crash ;;
+                *'"210"')          kind=panic ;;
+            esac ;;
+        *.diag)
+            ev=$(head -n 60 "$1" 2>/dev/null | awk -F': *' '/^Event:/ { print $2; exit }')
+            case "$ev" in
+                "disk writes") kind=disk ;;
+                "cpu usage")   kind=cpu ;;
+                wakeups)       kind=wakeups ;;
+            esac ;;
     esac
-    proc="$base"
-    [[ "$base" =~ ^(.+)[-_][0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6} ]] && proc="${BASH_REMATCH[1]}"
+    [[ -n "$kind" ]] || return 0
+    [[ "$base" =~ ^(.+)[-_][0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6} ]] || return 0
+    proc="${BASH_REMATCH[1]}"
     printf '%s %s\n' "$kind" "$proc"
 }
 
 # cr_read [days] — reports from the last N days (default 30) in the system and
 # user DiagnosticReports folders, read without sudo. CR_LINES[] "kind count
 # process", most frequent first; kinds: panic crash hang memory cpu wakeups
-# disk. CR_PANIC[] "epoch|first panic line" per kernel panic.
+# disk. CR_PANIC[] "epoch|first panic line" per kernel panic, newest first.
+# CR_SYS_OK 0 when the system folder cannot be read (it is admin-only).
 cr_read() {
     local days="${1:-30}" f line
     local -a dirs=(/Library/Logs/DiagnosticReports "$HOME/Library/Logs/DiagnosticReports")
-    CR_LINES=(); CR_PANIC=()
+    CR_LINES=(); CR_PANIC=(); CR_SYS_OK=1
+    [[ -r "${dirs[0]}" && -x "${dirs[0]}" ]] || CR_SYS_OK=0
     while IFS= read -r line; do
         CR_LINES[${#CR_LINES[@]}]="$line"
     done < <(find "${dirs[@]}" -maxdepth 1 -type f -mtime "-$days" 2>/dev/null \
-        | while IFS= read -r f; do cr_kind "${f##*/}"; done \
+        | while IFS= read -r f; do cr_kind "$f"; done \
         | sort | uniq -c | sort -rn \
         | awk '{ c = $1; k = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); print k, c, $0 }')
 
-    while IFS= read -r f; do
-        line=$(grep -o 'panic(cpu[^"\\]*' "$f" 2>/dev/null | head -1)
-        CR_PANIC[${#CR_PANIC[@]}]="$(stat -f %m "$f" 2>/dev/null)|${line:-?}"
+    while IFS= read -r line; do
+        CR_PANIC[${#CR_PANIC[@]}]="$line"
     done < <(find "${dirs[@]}" -maxdepth 1 -type f -mtime "-$days" \
-        \( -name '*.panic' -o -name 'panic-*' -o -name 'Kernel*.ips' \) 2>/dev/null)
+        \( -name '*.panic' -o -name 'panic-*' -o -name 'Kernel*.ips' -o -name '*.ips' \) 2>/dev/null \
+        | while IFS= read -r f; do
+            [[ "$(cr_kind "$f")" == panic\ * ]] || continue
+            printf '%s|%s\n' "$(stat -f %m "$f" 2>/dev/null)" \
+                "$(grep -o 'panic(cpu[^"\\]*' "$f" 2>/dev/null | head -1)"
+        done | sort -t'|' -k1,1nr)
     return 0
 }

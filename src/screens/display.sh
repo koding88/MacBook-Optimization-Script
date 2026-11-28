@@ -4,7 +4,8 @@
 DISP_MAX=12   # sizes listed per kind before "and N more"
 
 disp_collect() {
-    DISP_OUT=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/displays.js" 2>/dev/null)
+    DISP_RC=0
+    DISP_OUT=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/displays.js" 2>/dev/null) || DISP_RC=1
     return 0
 }
 
@@ -42,15 +43,15 @@ disp_draw() {
             mon_row "$(t K_dp_kind)" "$(t K_dp_external)"
         fi
         cur="${w}×${h}"
-        if (( pw > w )); then
-            cur+=" $G_SEP HiDPI ${C_MUTED}(${pw}×${ph} px)${C_RESET}"
-        fi
         (( hz > 0 )) && cur+=" $G_SEP ${hz} Hz"
+        (( pw > w )) && cur+=" $G_SEP HiDPI ${C_MUTED}(${pw}×${ph} px)${C_RESET}"
         mon_row "$(t K_dp_now)" "$cur"
         disp_list_row "HiDPI" "$(disp_sizes "$id" 1)"
         disp_list_row "$(t K_dp_1x)" "$(disp_sizes "$id" 0)"
     done <<< "$DISP_OUT"
-    if (( n == 0 )); then
+    if (( DISP_RC != 0 )); then
+        note "$(t K_dp_fail)"
+    elif (( n == 0 )); then
         note "$(t K_dp_none)"
     fi
     printf '\n'
