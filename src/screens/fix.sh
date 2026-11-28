@@ -47,3 +47,33 @@ cr_draw() {
 }
 
 screen_crash() { view_static cr_collect cr_draw; }
+
+# ---------------------------------------------------------------- fonts and safe mode
+# Safe mode clears the font caches and skips fonts macOS did not install
+# (Apple 116946). macopt does not clear font caches itself: see the report.
+font_collect() {
+    FONT_BOOT=$(system_profiler SPSoftwareDataType 2>/dev/null | awk -F': *' '/Boot Mode:/ { print $2; exit }')
+    return 0
+}
+
+font_draw() {
+    case "$FONT_BOOT" in
+        Safe)   mon_row "$(t K_fo_boot)" "$(st "$C_YELLOW" "$(t K_fo_safe)")" ;;
+        "")     ;;
+        *)      mon_row "$(t K_fo_boot)" "$(t K_fo_normal)" ;;
+    esac
+    printf '\n'
+    note "$(t K_fo_what)"
+    section "$(t K_fo_steps)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    if [[ "$PLAT_ARCH" == as ]]; then
+        note "$(t K_fo_as)"
+    else
+        note "$(t K_fo_intel)"
+    fi
+    section "$(t K_fo_then)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    note "$(t K_fo_after)"
+}
+
+screen_font() { view_static font_collect font_draw; }
