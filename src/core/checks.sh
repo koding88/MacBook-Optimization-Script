@@ -480,3 +480,39 @@ el_scan() {
     done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
     return 0
 }
+
+# ---------------------------------------------------------------- Wi-Fi (wdutil)
+# wf_parse <file> — the WIFI section of `sudo wdutil info` only: the other
+# sections hold Bluetooth device names (often with the user's name) and MAC
+# addresses, which are never read. WF_POWER WF_SSID WF_SEC WF_PHY WF_BAND
+# (2.4 / 5 / 6) WF_CH WF_WIDTH (MHz) WF_RSSI WF_NOISE (dBm) WF_RATE (Mbps)
+# WF_NSS; empty when absent.
+wf_parse() {
+    local k v ch
+    WF_POWER=""; WF_SSID=""; WF_SEC=""; WF_PHY=""; WF_BAND=""; WF_CH=""; WF_WIDTH=""
+    WF_RSSI=""; WF_NOISE=""; WF_RATE=""; WF_NSS=""
+    while IFS='|' read -r k v; do
+        case "$k" in
+            Power)      WF_POWER="${v%% *}" ;;
+            SSID)       WF_SSID="$v" ;;
+            Security)   WF_SEC="$v" ;;
+            "PHY Mode") WF_PHY="$v" ;;
+            RSSI)       [[ "$v" =~ ^(-?[0-9]+) ]] && WF_RSSI="${BASH_REMATCH[1]}" ;;
+            Noise)      [[ "$v" =~ ^(-?[0-9]+) ]] && WF_NOISE="${BASH_REMATCH[1]}" ;;
+            "Tx Rate")  [[ "$v" =~ ^([0-9]+) ]] && WF_RATE="${BASH_REMATCH[1]}" ;;
+            NSS)        [[ "$v" =~ ^([0-9]+)$ ]] && WF_NSS="$v" ;;
+            Channel)    ch="$v" ;;
+        esac
+    done < <(awk '
+        /^[A-Z][A-Z0-9 ]*$/ { sec = $0; next }
+        sec == "WIFI" && /^ +[^ :][^:]*: / {
+            k = $0; sub(/^ +/, "", k); sub(/ *: .*/, "", k)
+            v = $0; sub(/^[^:]*: */, "", v); sub(/ +$/, "", v)
+            print k "|" v }' "$1")
+    # "5g48 (160 MHz, Active)"
+    if [[ "${ch:-}" =~ ^([0-9])g([0-9]+)(\ \(([0-9]+)\ MHz)? ]]; then
+        WF_BAND="${BASH_REMATCH[1]}"; WF_CH="${BASH_REMATCH[2]}"; WF_WIDTH="${BASH_REMATCH[4]}"
+        [[ "$WF_BAND" == 2 ]] && WF_BAND=2.4
+    fi
+    return 0
+}
