@@ -132,8 +132,8 @@ mem_read() {
 # ---------------------------------------------------------------- battery
 # Health is the number System Settings shows ("Maximum Capacity"); when it is
 # missing: Apple silicon NominalCharge ÷ Design, Intel MaxCapacity (mAh) ÷ Design.
-# MaxCapacity on Apple silicon is a percentage, not mAh. The ioreg text holds
-# the battery serial, so it is piped, never put in a here-string (bash 3.2
+# MaxCapacity on Apple silicon is a percentage, not mAh. The ioreg and
+# system_profiler texts both hold the battery serial, so it is piped, never put in a here-string (bash 3.2
 # writes those to a temp file).
 batt_read() {
     local line io sp nom des max
@@ -154,8 +154,8 @@ batt_read() {
     if [[ -z "${BATT_SP_DONE:-}" ]]; then
         BATT_SP_DONE=1
         sp=$(system_profiler SPPowerDataType 2>/dev/null)
-        BATT_HEALTH=$(awk -F': ' '/Maximum Capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<< "$sp")
-        BATT_COND=$(awk -F': ' '/Condition:/ { print $2; exit }' <<< "$sp")
+        BATT_HEALTH=$(awk -F': ' '/Maximum Capacity:/ { gsub(/%/, "", $2); print $2; exit }' < <(printf '%s\n' "$sp"))
+        BATT_COND=$(awk -F': ' '/Condition:/ { print $2; exit }' < <(printf '%s\n' "$sp"))
         if [[ -z "$BATT_HEALTH" ]]; then
             des=$(awk -F' = ' '/"DesignCapacity" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
             nom=$(awk -F' = ' '/"NominalChargeCapacity" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
