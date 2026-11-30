@@ -409,6 +409,10 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - `kCGConfigureForAppOnly` = 0, `ForSession` = 1, `Permanently` = 2 (`CGDisplayConfiguration.h`, SDK 13.3). File override của Apple trong `/System/.../Overrides` dùng mục 16 byte `W H 00000001 00200000`.
   - `diskutil info /` trên máy tác giả báo `Sealed: Broken` (chưa rõ nguyên nhân, ngoài phạm vi).
 - **Chưa chạy thật:** đổi độ phân giải, file HiDPI, daemon giới hạn file mở lúc khởi động, sửa quyền home và kiểm tra ổ trên ổ khởi động, trimforce (cần Intel).
+- **CI chạy thật (30/11, 4 máy ảo GitHub):** đổi độ phân giải (tự trả về sau khoảng 16 giây trên màn ảo Apple Silicon), file HiDPI, daemon maxfiles (nạp tay để giả lập lúc khởi động), kiểm tra ổ khởi động đều qua. Sửa quyền home không chạy được trên CI: home của máy ảo chứa bộ công cụ cài sẵn, lần chạy không sudo kéo dài hơn 26 phút; mục này để thử trên máy thật.
+- **Tác giả chọn khi viết CI (30/11):**
+  - HiDPI cho màn báo mã hãng 0 và mã sản phẩm 0 (như màn ảo): vẫn cho bật, nhưng cảnh báo rằng thiết lập cũng áp cho mọi màn khác không có mã.
+  - Tốc độ lặp phím (`KeyRepeat`, `InitialKeyRepeat`, số nguyên): giá trị nhỏ hơn (nhanh hơn) giá trị của macopt coi là đã đạt, giống các mục tốc độ số thực.
 
 **QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Dọn repo và phát hành (làm ngay sau Giai đoạn 7, trước Tối ưu nhanh):**
 - **`legacy/`:** xóa khỏi cây thư mục. Code cũ vẫn có trong lịch sử git và các release v1.1–v1.6; README chỉ tới Intel v1.6.
