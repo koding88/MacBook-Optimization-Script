@@ -25,7 +25,7 @@ import fcntl
 import termios
 
 SGR = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]')
-QUIET = 0.6          # seconds without output that count as "waiting for input"
+QUIET = 0.3          # seconds without output that count as "waiting for input"
 PROMPT = re.compile('[❯↵]'.encode())
 # The main menu: its last group line, "9  ● <name>" (item lines have no dot).
 MAIN = re.compile(' 9  ● '.encode())
