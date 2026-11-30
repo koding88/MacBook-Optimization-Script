@@ -26,11 +26,17 @@ kbd() { # kbd <key> — a keycap; brackets when there is no color
     fi
 }
 
-bar() { # bar <percent> <cells> — green, yellow past 70, red past 90
+# bar <percent> <cells> [up] — green, yellow past 70, red past 90. With "up"
+# (more is better, as for a battery): red under 20, yellow under 40.
+bar() {
     local pct="$1" len="$2" on color
     on=$(( (pct * len + 50) / 100 ))
     (( on > len )) && on=$len
-    if (( pct >= 90 )); then
+    if [[ "${3:-}" == up ]]; then
+        if (( pct < 20 )); then color="$C_RED"
+        elif (( pct < 40 )); then color="$C_YELLOW"
+        else color="$C_GREEN"; fi
+    elif (( pct >= 90 )); then
         color="$C_RED"
     elif (( pct >= 70 )); then
         color="$C_YELLOW"

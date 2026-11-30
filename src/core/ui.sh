@@ -15,11 +15,11 @@ screen_clear() {
     clear 2>/dev/null || printf '\033[H\033[2J'
 }
 
-# stat_cell <label> <percent> <bar cells> — empty when the value is unknown
+# stat_cell <label> <percent> <bar cells> [up] — empty when the value is unknown
 stat_cell() {
     [[ -n "$2" ]] || return 0
     printf '%s%s%s %s %s%3s%%%s' \
-        "$C_MUTED" "$1" "$C_RESET" "$(bar "$2" "$3")" "$C_BOLD" "$2" "$C_RESET"
+        "$C_MUTED" "$1" "$C_RESET" "$(bar "$2" "$3" "${4:-}")" "$C_BOLD" "$2" "$C_RESET"
 }
 
 # Live, read-only numbers. Bars shrink until every cell fits; at the
@@ -35,7 +35,7 @@ ui_stats_row() {
             case "$part" in
                 disk) cell=$(stat_cell "$(t K_stat_disk)" "$disk" "$cells") ;;
                 mem)  cell=$(stat_cell "$(t K_stat_mem)"  "$mem"  "$cells") ;;
-                batt) cell=$(stat_cell "$(t K_stat_batt)" "$batt" "$cells") ;;
+                batt) cell=$(stat_cell "$(t K_stat_batt)" "$batt" "$cells" up) ;;
             esac
             [[ -n "$cell" ]] || continue
             if [[ -z "$row" ]] && (( $(vis_width "$cell") <= inner )); then
