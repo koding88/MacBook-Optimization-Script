@@ -2,6 +2,9 @@
 # read-only token and no secrets; the repository asks the owner to approve
 # runs from outside contributors first.
 name: ci
+# Runs started by hand show the cases they run; pushes and pull requests keep
+# GitHub's default title (the commit message or the PR title).
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('tests: {0}', inputs.cases || 'all cases') || ' ' }}"
 
 on:
   # Other branches run by hand (Actions › ci › Run workflow, or
