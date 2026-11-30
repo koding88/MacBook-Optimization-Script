@@ -50,6 +50,11 @@ CI runs the same check on every commit of a pull request.
 - `tests/run.sh`: the read-only cases run on your Mac (items that act as
   soon as they open are left out). Cases that change the Mac
   (`# kind: write`) only run on CI.
+- CI has two tiers. A pull request into `develop` runs every write case on
+  four runners and walks every screen in English at 50 columns (about 10–15
+  minutes). A pull request into `main`, or a run started by hand from
+  Actions › ci, also walks every screen in all three languages at 78 and 50
+  columns (20–45 minutes).
 - Follow the rules in [docs/repository-structure.md](docs/repository-structure.md):
   stock `/bin/bash` 3.2, no new dependencies, every change read back and
   undoable, sudo only through `auth_sudo` and `task_run`.

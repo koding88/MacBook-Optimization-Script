@@ -5,6 +5,7 @@
 # (GITHUB_ACTIONS=true), which is thrown away afterwards.
 # Output goes to tests/out (or $TEST_OUT); exit status 1 when a case failed.
 # A case that exits 77 was skipped; cases that skipped a part say so.
+# TEST_SKIP: case names to leave out (CI's quick tier leaves out the walk).
 
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +22,11 @@ partial=()
 for f in tests/cases/*.sh; do
     name=$(basename "$f" .sh)
     if (( $# > 0 )) && ! printf '%s\n' "$@" | grep -qx "$name"; then
+        continue
+    fi
+    if [[ " ${TEST_SKIP:-} " == *" $name "* ]]; then
+        printf 'skip %s (TEST_SKIP)\n' "$name"
+        skip=$(( skip + 1 ))
         continue
     fi
     kind=$(sed -n 's/^# kind: //p' "$f" | head -1)
