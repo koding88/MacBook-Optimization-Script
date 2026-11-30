@@ -19,6 +19,15 @@ if [[ -e "$F" ]]; then
 fi
 mkdir -p "$F"
 
+# Go is in the runner's tool cache, not on PATH: put the newest there.
+if ! command -v go > /dev/null 2>&1; then
+    gobin=""
+    for g in "${RUNNER_TOOL_CACHE:-/nonexistent}"/go/*/*/bin; do
+        [[ -x "$g/go" ]] && gobin="$g"
+    done
+    [[ -n "$gobin" ]] && export PATH="$gobin:$PATH"
+fi
+
 # What each tool would clean with this home folder; a tool that would reach
 # outside it is left out (and said so).
 use_npm=0; use_go=0
