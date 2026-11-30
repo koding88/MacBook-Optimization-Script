@@ -32,8 +32,7 @@ while read -r w h pw ph hz; do
 done <<< "$modes"
 pick="${pick:-$alt}"
 if [[ -z "$pick" ]]; then
-    printf 'skip display %s lists no size other than the one in use (%s)\n' "$id" "$start"
-    exit $(( FAILS > 0 ))
+    skip "display $id lists no size other than the one in use ($start)"
 fi
 num="${pick%%|*}"
 target="${pick#*|}"

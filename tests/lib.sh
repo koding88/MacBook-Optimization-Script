@@ -37,6 +37,13 @@ show_log() {
     sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$1" | tr '\r' '\n' | grep -av '^[[:space:]]*$' | tail -40
 }
 
+# skip <reason> — the case does not apply on this Mac: stop it here. It counts
+# as skipped, or as failed when a check already failed.
+skip() {
+    printf 'skip %s\n' "$*"
+    exit $(( FAILS > 0 ? 1 : 77 ))
+}
+
 # check <what> <command...> — run it; print ok or FAIL and count failures
 check() {
     local what="$1"
