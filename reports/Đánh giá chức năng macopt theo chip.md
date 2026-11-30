@@ -387,6 +387,46 @@ Chi tiết, nguồn và mã thử: `research_notes/Xác minh trực tuyến/alde
   - `mdutil -s -a` báo "Indexing disabled." cho `/` và `/System/Volumes/Data`.
   - `~/.Trash` và `MobileSync/Backup` trả "Operation not permitted" khi terminal chưa có Full Disk Access.
 
+**QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Giai đoạn 7 (Giao diện, Khắc phục sự cố, Màn hình, quyền riêng tư):**
+- **Giao diện:** mỗi màn có từng công tắc, một lựa chọn "áp dụng khuyến nghị" và một lựa chọn "trả về như cũ". Bộ khuyến nghị chỉ gồm các mục tăng tốc Dock và hiệu ứng, không gồm Reduce Motion/Transparency. Đây cũng là bước giao diện của Tối ưu nhanh.
+- **Liquid Glass:** có thêm công tắc thử nghiệm `com.apple.SwiftUI.DisableSolarium` (cờ debug, không được Apple hỗ trợ), có hoàn tác, kèm cảnh báo. Mở System Settings › Appearance vẫn là lựa chọn chính.
+- **Sửa quyền home:** chạy được `diskutil resetUserPermissions` sau khi kiểm tra chỉ đọc và xác nhận 2 bước. Lưu `ls -le ~` trước khi chạy. Không hoàn tác tự động.
+- **Giới hạn file mở:** tác giả giao cho em quyết, theo hướng tối ưu.
+  - Chỉ nâng, không bao giờ thấp hơn mặc định tính theo RAM.
+  - File LaunchDaemon cũ đang hạ giới hạn thì được đề nghị thay, nếu nó đúng dạng một lệnh `launchctl limit maxfiles`.
+  - Hoàn tác dựng lại file cũ từ các con số đã lưu (đã kiểm định dạng). Không giữ bản sao file root trong thư mục của user.
+  - **Tự tính lại mỗi lần khởi động (tác giả chọn, 30/11):** LaunchDaemon của macopt không chứa số cố định. Lúc khởi động, nó đọc `kern.maxfiles`/`kern.maxfilesperproc` mà kernel vừa tính, rồi chỉ nâng: mỗi tiến trình ít nhất 65536, tổng ít nhất gấp đôi. Lý do: mặc định phụ thuộc RAM và bản macOS, nên số ghi cứng đi theo Migration Assistant, đổi RAM hay nâng cấp macOS có thể thành hạ giới hạn. INFERENCE: file 65536/200000 trên máy tác giả từng là mức nâng trên một máy Intel cũ (10.15/11 16 GB: 49152/24576).
+- **TRIM (chỉ Intel):** macopt chạy `sudo trimforce enable` ở chế độ tương tác, để chính trimforce hỏi và khởi động lại máy.
+- **HiDPI cho màn rời:** làm, gắn nhãn thử nghiệm.
+  - Chỉ cho màn rời. Từ chối khi BetterDisplay đang chạy hoặc khi file override đã có.
+  - In sẵn cách gỡ, kể cả từ Recovery, trước khi ghi. Chỉ gỡ file do macopt tạo.
+- **Không làm:** `com.apple.WindowManager AnimationSpeed` của 27 (một nguồn, chưa rõ chiều tăng giảm); reset quyền riêng tư cho mọi app cùng lúc.
+- **Bổ sung khi làm (30/11):** "áp dụng khuyến nghị" không bao giờ làm một mục tốc độ chậm hơn giá trị người dùng đang đặt. Ở một dòng đang ✓, gõ số là trả về như cũ (bản gốc đã lưu, hoặc mặc định macOS).
+- **FACT kiểm được khi làm Giai đoạn 7 (chỉ đọc, hoặc trên ảnh đĩa tạm):**
+  - launchd-842.92.1 (`src/ipc.c`, `adjust_rlimits`): `launchctl limit maxfiles S H` đặt `kern.maxfilesperproc` = S và `kern.maxfiles` = H rồi `setrlimit`; `launchctl` từ chối `unlimited` cho maxfiles. Giới hạn mềm mặc định của launchd là 256 (ba nguồn, gồm bun #37337). bun #37337 cũng báo lỗi "Operation not permitted while System Integrity Protection is engaged" khi hạ giới hạn trên 26.
+  - `diskutil verifyVolume` và `resetUserPermissions` chạy không cần sudo trên ổ do user sở hữu (ảnh đĩa APFS tạm). Trên ảnh đĩa đó, `resetUserPermissions` đặt home `drwxr-x---+`, Desktop/Documents/Downloads/Library `drwx------+`, thêm ACL `group:everyone deny delete`, không đổi file bên trong. Thiết bị khởi động `/dev/disk3s5` là `root:operator 640`.
+  - `tccutil reset ScreenCapture com.macopt.doesnotexist` → mã thoát 64, "No such bundle identifier", không cần sudo (13.2).
+  - `kCGConfigureForAppOnly` = 0, `ForSession` = 1, `Permanently` = 2 (`CGDisplayConfiguration.h`, SDK 13.3). File override của Apple trong `/System/.../Overrides` dùng mục 16 byte `W H 00000001 00200000`.
+  - `diskutil info /` trên máy tác giả báo `Sealed: Broken` (chưa rõ nguyên nhân, ngoài phạm vi).
+- **Chưa chạy thật:** đổi độ phân giải, file HiDPI, daemon giới hạn file mở lúc khởi động, sửa quyền home và kiểm tra ổ trên ổ khởi động, trimforce (cần Intel).
+
+**QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Dọn repo và phát hành (làm ngay sau Giai đoạn 7, trước Tối ưu nhanh):**
+- **`legacy/`:** xóa khỏi cây thư mục. Code cũ vẫn có trong lịch sử git và các release v1.1–v1.6; README chỉ tới Intel v1.6.
+- **`reports/`, `research_notes/`:** dời vào `docs/`, tên file không dấu, sửa các comment trong code trỏ tới chúng. Đánh `export-ignore` để bản phát hành không chứa chúng.
+- **Cách cài:**
+  - lệnh cài một dòng (`install.sh`): tải release, kiểm sha256, đặt `macopt.app` vào /Applications (bấm là mở Terminal và chạy) và lệnh `macopt` vào PATH;
+  - Homebrew tap.
+  - Không phát hành file .zip tải tay.
+- **Ký ứng dụng:** không ký, không notarize (tác giả không có tài khoản Apple Developer).
+- **Phiên bản:** bắt đầu từ `v2.0.0-beta.1`. Tag `vX.Y.Z` là bản chính (Latest), tag `vX.Y.Z-beta.N` là Pre-release. CI kiểm tra tag khớp `MACOPT_VERSION`.
+- **Nhánh:** `main` (bản chính) và `develop` (nhánh thử, tag beta). Nhánh làm việc ngắn hạn `feature/*`, `fix/*` tạo PR vào `develop`; `main` chỉ nhận PR từ `develop`. FACT (30/11): repo thuộc tài khoản cá nhân, chỉ koding88 có quyền ghi; người khác fork rồi tạo PR.
+- **Luật nhánh (`main`, `develop`):** bắt buộc PR và CI xanh; cấm push thẳng, force-push và xóa nhánh. PR của người khác cần tác giả duyệt (CODEOWNERS); tác giả được vượt luật duyệt cho PR của chính mình.
+- **CI chạy thật mọi chức năng làm được trên máy ảo của GitHub:** chạy trên mọi PR, bắt buộc xanh mới merge; tác giả chấp nhận PR chờ lâu.
+  - Máy: `macos-15`, `macos-15-intel`, `macos-26`, `macos-26-intel` (FACT: nhãn trong README của actions/runner-images, 11/2026).
+  - Ghi thật rồi hoàn tác và đọc lại.
+  - Không thử được trên máy ảo: pin, cảm biến, Touch ID, màn hình thật, T2, macOS 10.15–14 (không còn máy ảo), và các lệnh tự khởi động lại máy (trimforce).
+- **Thứ tự:** dọn repo, CI, app và lệnh cài, README, About/topics, rồi ra `v2.0.0-beta.1`. Sau đó mới tới Tối ưu nhanh, rồi tự cập nhật (Giai đoạn 8).
+
 **QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Tối ưu nhanh (làm sau Giai đoạn 7):**
 - **Mục đích:** phần lớn người dùng muốn một nút tối ưu theo khuyến nghị cho nhanh. Người kỹ tính vẫn vào từng mục để bật/tắt.
 - **Vị trí:** phím **O** ở màn hình chính, cạnh A/H/L/Q. Mục "Kiểm tra nhanh" trong Tổng quan giữ nguyên, chỉ xem.

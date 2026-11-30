@@ -14,6 +14,9 @@ MacBook-Optimization-Script/
 │   │   ├── power.sh            power flow, charge limit, sleep blockers; pmset/nvram helpers and the charge service files
 │   │   ├── usedmac.sh          read-only collectors for the Used Mac check (SMART tiers, battery age)
 │   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures, network details, diagnostic reports, Electron apps
+│   │   ├── netsec.sh           firewall and Touch ID for sudo helpers; DHCP and TCP readers
+│   │   ├── clean.sh            cleanup helpers: sizes, the number picker, running apps, guarded delete, Finder trash
+│   │   ├── tweak.sh            defaults switches with saved originals and undo (Interface group, Quick optimize)
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
 │   │   ├── i18n.sh             detection, picker, persistence, t()
@@ -27,20 +30,29 @@ MacBook-Optimization-Script/
 │   │   ├── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
 │   │   ├── charge.js           the only SMC writer: charging keys only, run as root by the charge service
 │   │   ├── displays.js         read-only list of displays and modes, hidden HiDPI included
+│   │   ├── setmode.js          tries a display mode for this process only, keeps it on request
 │   │   └── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
 │   └── screens/
 │       ├── about.sh
 │       ├── history.sh
-│       ├── network.sh          Flush DNS cache, network quality, DNS and ports, Wi-Fi details
+│       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
+│       ├── clean_cache.sh      App caches, developer caches, old logs
+│       ├── clean_files.sh      Trash, installers, build folders; uninstall an app
+│       ├── clean_info.sh       Disk usage, snapshots and device backups, Spotlight
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
+│       ├── security_set.sh     Firewall, Touch ID for sudo
+│       ├── tcc.sh              Reset an app's privacy permissions
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide (read-only)
 │       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
+│       ├── fix_set.sh          Troubleshooting: restart a service, home permissions, verify disk, purge, open file limit, TRIM, periodic
+│       ├── ui.sh               Interface: animations, Dock, Liquid Glass, Finder/screenshots/keyboard
 │       ├── display.sh          Displays: info and every mode
+│       ├── display_set.sh      Displays: change resolution (15 s auto-revert), HiDPI overrides
 │       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags
 ├── helpers/
 │   └── nvme_smart.c            read-only SSD SMART reader (public IOKit API); built on demand

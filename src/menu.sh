@@ -49,7 +49,7 @@ ITEMS=(
     "4|K_it_mdm||K_it_mdm_d|screen_mdm"
     "4|K_it_touchid||K_it_touchid_d|screen_touchid"
     "4|K_it_login||K_it_login_d|screen_login"
-    "4|K_it_tcc|todo||"
+    "4|K_it_tcc||K_it_tcc_d|screen_tcc"
 
     "5|K_it_space||K_it_space_d|screen_space"
     "5|K_it_cache||K_it_cache_d|screen_cache"
@@ -61,10 +61,10 @@ ITEMS=(
     "5|K_it_ds||K_it_ds_d|screen_dsstore"
     "5|K_it_spot||K_it_spot_d|screen_spot"
 
-    "6|K_it_anim|todo||"
-    "6|K_it_dock|todo||"
-    "6|K_it_glass|min:2601 todo||"
-    "6|K_it_finder|todo||"
+    "6|K_it_anim||K_it_anim_d|screen_anim"
+    "6|K_it_dock||K_it_dock_d|screen_dock"
+    "6|K_it_glass|min:2600|K_it_glass_d|screen_glass"
+    "6|K_it_finder||K_it_finder_d|screen_finder"
 
     "7|K_it_cpu||K_it_cpu_d|screen_mon_cpu"
     "7|K_it_gpu||K_it_gpu_d|screen_mon_gpu"
@@ -76,19 +76,19 @@ ITEMS=(
     "7|K_it_slow||K_it_slow_d|screen_mon_slow"
 
     "8|K_it_crash||K_it_crash_d|screen_crash"
-    "8|K_it_restart|todo||"
+    "8|K_it_restart||K_it_restart_d|screen_restart"
     "8|K_it_electron|min:2600 upto:26|K_it_electron_d|screen_electron"
     "8|K_it_font||K_it_font_d|screen_font"
-    "8|K_it_homeperm|todo||"
-    "8|K_it_verify|todo||"
-    "8|K_it_purge|todo||"
-    "8|K_it_maxfiles|todo||"
-    "8|K_it_trim|intel todo||"
-    "8|K_it_periodic|upto:14 cmd:periodic todo||"
+    "8|K_it_homeperm||K_it_homeperm_d|screen_homeperm"
+    "8|K_it_verify||K_it_verify_d|screen_verify"
+    "8|K_it_purge||K_it_purge_d|screen_purge"
+    "8|K_it_maxfiles||K_it_maxfiles_d|screen_maxfiles"
+    "8|K_it_trim|intel|K_it_trim_d|screen_trim"
+    "8|K_it_periodic|upto:14 cmd:periodic|K_it_periodic_d|screen_periodic"
 
     "9|K_it_dispinfo||K_it_dispinfo_d|screen_dispinfo"
-    "9|K_it_res|todo||"
-    "9|K_it_hidpi|todo||"
+    "9|K_it_res||K_it_res_d|screen_res"
+    "9|K_it_hidpi||K_it_hidpi_d|screen_hidpi"
 )
 
 # Letter keys on the group screen: <key>|<label key>|<function>
