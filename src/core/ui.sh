@@ -83,6 +83,7 @@ ui_header() {
     machine="$(sys_machine_line)"
     # Narrow panes drop the model identifier first.
     (( $(disp_width "$machine") > W - 8 )) && machine="${machine#* $G_SEP }"
+    machine="$(trunc_text "$(( W - 8 ))" "$machine")"
     up="$(ui_uptime)"
     sub="${C_MUTED}${machine}${C_RESET}"
     if [[ -n "$up" ]] && (( $(disp_width "$machine $G_SEP $(t K_stat_up) $up") <= W - 8 )); then
