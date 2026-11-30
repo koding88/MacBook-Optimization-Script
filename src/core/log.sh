@@ -8,8 +8,10 @@ rule() {
 }
 
 section() { # section <title> [color] — a blank line, then a titled rule
-    local title="$1" color="${2:-$C_ACCENT}"
-    local pad=$(( W - 5 - $(disp_width "$title") ))
+    local title color="${2:-$C_ACCENT}" pad
+    # Long titles (a disk's model name) are cut to leave room for the rule.
+    title="$(trunc_text "$(( W - 7 ))" "$1")"
+    pad=$(( W - 5 - $(disp_width "$title") ))
     (( pad < 2 )) && pad=2
     printf '\n  %s%s%s %s%s%s %s%s%s\n' \
         "$color" "$G_DOT" "$C_RESET" \
