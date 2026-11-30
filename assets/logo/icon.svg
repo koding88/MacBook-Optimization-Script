@@ -1,0 +1,8 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="#1B1A1A"/>
+<g shape-rendering="crispEdges" transform="scale(9) translate(26.8889 35.8889)">
+<path d="M6 18h6v6h-6zM18 18h6v6h-6zM6 24h6v6h-6zM18 24h6v6h-6zM6 30h6v6h-6zM18 30h6v6h-6zM42 18h6v6h-6zM48 18h6v6h-6zM42 24h6v6h-6zM48 24h6v6h-6z" fill="#4B4646"/>
+<path d="M0 6h6v6h-6zM6 6h6v6h-6zM12 6h6v6h-6zM18 6h6v6h-6zM0 12h6v6h-6zM12 12h6v6h-6zM24 12h6v6h-6zM0 18h6v6h-6zM12 18h6v6h-6zM24 18h6v6h-6zM0 24h6v6h-6zM12 24h6v6h-6zM24 24h6v6h-6zM0 30h6v6h-6zM12 30h6v6h-6zM24 30h6v6h-6z" fill="#B7B1B1"/>
+<path d="M36 6h6v6h-6zM42 6h6v6h-6zM48 6h6v6h-6zM54 6h6v6h-6zM36 12h6v6h-6zM54 12h6v6h-6zM36 18h6v6h-6zM54 18h6v6h-6zM36 24h6v6h-6zM54 24h6v6h-6zM36 30h6v6h-6zM42 30h6v6h-6zM48 30h6v6h-6zM54 30h6v6h-6z" fill="#5BE08A"/>
+</g>
+</svg>
