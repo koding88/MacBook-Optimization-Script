@@ -650,6 +650,7 @@ K_sl_o_hib="Hibernate every time (saves battery, slow to wake)"
 K_sl_warn_noimage="Without an image, open work is lost if the battery runs out during sleep. The image file is removed and not written again."
 K_sl_warn_hib="Every sleep writes all memory to disk and powers off, so sleeping and waking take longer. Apple does not document this mode on Apple silicon."
 K_sl_s_rm="Removing the old sleep image"
+K_sl_no_hib="this Mac has no sleep image setting"
 
 K_ab_body="MacBooks turn on when the lid opens or power is connected. This changes that (Apple 120622 for Apple silicon)."
 K_ab_both="Turns on when the lid opens and when power is connected"

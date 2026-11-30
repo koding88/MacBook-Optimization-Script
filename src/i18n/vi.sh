@@ -650,6 +650,7 @@ K_sl_o_hib="Luôn ngủ đông (tiết kiệm pin, thức dậy chậm)"
 K_sl_warn_noimage="Không có ảnh thì nếu pin cạn trong lúc ngủ, mọi việc đang mở sẽ mất. File ảnh bị xóa và không được ghi lại nữa."
 K_sl_warn_hib="Mỗi lần ngủ máy ghi toàn bộ bộ nhớ ra ổ rồi tắt hẳn, nên ngủ và thức đều lâu hơn. Apple không có tài liệu cho chế độ này trên chip Apple."
 K_sl_s_rm="Đang xóa ảnh bộ nhớ cũ"
+K_sl_no_hib="máy này không có cài đặt ảnh bộ nhớ"
 
 K_ab_body="MacBook tự bật khi mở nắp hoặc khi cắm sạc. Mục này đổi hành vi đó (Apple 120622 cho chip Apple)."
 K_ab_both="Tự bật khi mở nắp và khi cắm sạc"

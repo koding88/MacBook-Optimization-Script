@@ -183,9 +183,17 @@ screen_sleep() {
             mon_row "$(t K_sl_image)" "$(t K_sl_noimage)"
         fi
         printf '\n'
-        ui_item 1 "$(t K_sl_o_default)"
-        ui_item 2 "$(t K_sl_o_noimage)"
-        ui_item 3 "$(t K_sl_o_hib)"
+        # Without hibernatemode (Apple silicon virtual Macs) pmset accepts the
+        # write but keeps nothing.
+        if pm_has hibernatemode; then
+            ui_item 1 "$(t K_sl_o_default)"
+            ui_item 2 "$(t K_sl_o_noimage)"
+            ui_item 3 "$(t K_sl_o_hib)"
+        else
+            ui_item_off 1 "$(t K_sl_o_default)" "$(t K_sl_no_hib)"
+            ui_item_off 2 "$(t K_sl_o_noimage)" "$(t K_sl_no_hib)"
+            ui_item_off 3 "$(t K_sl_o_hib)" "$(t K_sl_no_hib)"
+        fi
         if pm_saved hibernatemode standby autopoweroff; then
             ui_item 4 "$(t K_ds_opt_undo)"
         else
@@ -195,9 +203,9 @@ screen_sleep() {
         ui_prompt
 
         case "$REPLY" in
-            1) sl_apply default ;;
-            2) sl_apply noimage ;;
-            3) sl_apply hibernate ;;
+            1) pm_has hibernatemode && sl_apply default ;;
+            2) pm_has hibernatemode && sl_apply noimage ;;
+            3) pm_has hibernatemode && sl_apply hibernate ;;
             4) pm_saved hibernatemode standby autopoweroff && pm_undo_run hibernatemode standby autopoweroff ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
