@@ -1,6 +1,7 @@
 # kind: read
 # Open every item of every group and go back, then About and History, in
-# each language of $WALK_LANGS (default all three) at 78 and 50 columns.
+# each language of $WALK_LANGS (default all three) at each width of
+# $WALK_COLS (default 78 and 50).
 # Nothing is confirmed. Four items act as soon as they open (a report file on
 # the Desktop, a speed test, sudo for DNS and Wi-Fi); they are opened on CI
 # only.
@@ -21,7 +22,7 @@ walk_steps() {
 }
 
 for lang in ${WALK_LANGS:-en vi zh}; do
-    for cols in 78 50; do
+    for cols in ${WALK_COLS:-78 50}; do
         check "walk $lang $cols" drive "$lang" "$cols" < <(walk_steps)
     done
 done
