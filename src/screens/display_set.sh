@@ -545,6 +545,8 @@ hd_add() {
     kv "$(t K_hd_name)" "$HD_NAME"
     note "$(printf "$(t K_hd_rename)" "$HD_NAME")"
     (( HD_CNT[i] > 1 )) && note "$(printf "$(t K_hd_both)" "${HD_CNT[i]}")"
+    # 0:0 is no identity at all (virtual displays): the file is not one display's.
+    (( HD_V[i] == 0 && HD_P[i] == 0 )) && finding "$C_YELLOW" "$(t K_hd_noid)"
     cf_section "$(t K_hd_rm_title)"
     printf '\n'
     finding "$C_BLUE" "$(t K_hd_rm1)"
