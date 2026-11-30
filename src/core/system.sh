@@ -8,6 +8,8 @@ sys_model() {
 sys_chip() {
     local chip
     chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
+    # "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz" → "Intel Core i7-8700B"
+    chip="${chip//(R)/}"; chip="${chip//(TM)/}"; chip="${chip% @ *}"; chip="${chip% CPU}"
     if [[ -z "$chip" ]]; then
         if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == "1" ]]; then
             chip="Apple Silicon"

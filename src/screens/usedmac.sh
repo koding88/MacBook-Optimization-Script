@@ -18,10 +18,9 @@ um_collect() {
     smart_read
     sec_read
     mdm_read
-    if (( PLAT_BATT == 1 )); then
-        batt_read
-        batt_age_read
-    fi
+    (( PLAT_BATT == 1 )) && batt_read
+    # Also without a battery: it sets every BA_* (empty) the flags read.
+    batt_age_read
     UM_SETUP=$(um_setup_date)
     return 0
 }
