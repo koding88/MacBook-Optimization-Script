@@ -35,7 +35,7 @@ jobs:
         run: |
           /bin/bash --version | head -1
           fail=0
-          for f in bin/macopt src/*.sh src/core/*.sh src/screens/*.sh src/i18n/*.sh tools/*.sh; do
+          for f in bin/macopt src/*.sh src/core/*.sh src/screens/*.sh src/i18n/*.sh tools/*.sh tests/*.sh tests/cases/*.sh; do
             /bin/bash -n "$f" || { echo "::error file=$f::syntax"; fail=1; }
           done
           exit $fail
