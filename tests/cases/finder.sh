@@ -1,7 +1,8 @@
 # kind: write
 # Interface › Finder, screenshots, keys: apply recommended, read every key
 # back, put back (Finder restarts); then set one screenshot row and put it
-# back by typing its number again (SystemUIServer restarts).
+# back by typing its number again (SystemUIServer restarts). A key repeat
+# already faster than macopt's shows as done and is left alone.
 
 rd() { defaults read "$1" "$2" 2>/dev/null || printf absent; }
 # same <got> <want> — equal; numbers compare as numbers
@@ -12,10 +13,11 @@ same() {
     printf '     got "%s", want "%s"\n' "$1" "$2"
     return 1
 }
-# good <type> <wanted> <value> — as good as wanted; a duration at or under it is
+# good <type> <wanted> <value> — as good as wanted; a duration (float or
+# int) at or under it counts
 good() {
     [[ "$3" == "$2" ]] && return 0
-    [[ "$1" == float && "$3" =~ ^[0-9.]+$ ]] && awk -v a="$3" -v b="$2" 'BEGIN { exit !(a - b < 1e-9) }'
+    [[ ( "$1" == float || "$1" == int ) && "$3" =~ ^[0-9.]+$ ]] && awk -v a="$3" -v b="$2" 'BEGIN { exit !(a - b < 1e-9) }'
 }
 row() { IFS='|' read -r D K T WANT REC <<< "${ROWS[$1]}"; }
 at_start() { printf '%s' "${START[$1]}"; }
@@ -64,6 +66,9 @@ ROWS=(
     "NSGlobalDomain|InitialKeyRepeat|int|15|0"
     "NSGlobalDomain|ApplePressAndHoldEnabled|bool|0|0"
 )
+# KeyRepeat 1 is faster than macopt's 2: the start value from here on.
+orig_kr=$(rd NSGlobalDomain KeyRepeat)
+defaults write -g KeyRepeat -int 1
 START=()
 for i in "${!ROWS[@]}"; do
     row "$i"
@@ -79,12 +84,13 @@ check "some recommended row to change" eq "$(( need > 0 ))" 1
 
 finder=$(pgrep -x Finder | head -1)
 printf '     Finder pid "%s", SystemUIServer pid "%s"\n' "$finder" "$(pgrep -x SystemUIServer | head -1)"
-check "apply recommended" drive vi 50 <<'EOF'
+check "apply recommended" drive en 78 <<'EOF'
 timeout 30
 key 6
 key 4
+expect Key repeat \(lower is faster\) +✓ 1
 key r
-expect Hoàn tất
+expect Done
 key
 home
 key q
@@ -92,14 +98,15 @@ EOF
 read_back "recommended" after_rec
 check "history: apply rc 0" eq "$(last_rc K_it_finder)" 0
 check "Finder restarted" running Finder "$finder"
+check "faster key repeat kept" eq "$(rd NSGlobalDomain KeyRepeat)" 1
 
 finder=$(pgrep -x Finder | head -1)
-check "put back" drive en 78 <<'EOF'
+check "put back" drive vi 50 <<'EOF'
 timeout 30
 key 6
 key 4
 key u
-expect Done
+expect Hoàn tất
 key
 home
 key q
@@ -138,3 +145,38 @@ EOF
 read_back "row 9 put back" at_start
 check "history: row put back rc 0" eq "$(last_rc K_it_finder)" 0
 check "SystemUIServer restarted" running SystemUIServer "$ui"
+
+# The faster key repeat is a ✓ row with nothing saved: typing it puts back
+# the macOS default (the key is deleted, K_tw_how), and keeps 1 for undo.
+check "row 11 (✓, nothing saved): typed" drive en 50 <<'EOF'
+timeout 30
+key 6
+key 4
+key 11
+expect Done
+key
+home
+key q
+EOF
+check "row 11: macOS default" eq "$(rd NSGlobalDomain KeyRepeat)" absent
+check "history: row 11 rc 0" eq "$(last_rc K_it_finder)" 0
+
+check "row 11: put back" drive zh 50 <<'EOF'
+timeout 30
+key 6
+key 4
+key u
+expect 完成
+key
+home
+key q
+EOF
+check "row 11: faster value back" eq "$(rd NSGlobalDomain KeyRepeat)" 1
+check "history: put back rc 0" eq "$(last_rc K_it_finder)" 0
+
+if [[ "$orig_kr" == absent ]]; then
+    defaults delete -g KeyRepeat
+else
+    defaults write -g KeyRepeat -int "$orig_kr"
+fi
+check "KeyRepeat as before the case" eq "$(rd NSGlobalDomain KeyRepeat)" "$orig_kr"
