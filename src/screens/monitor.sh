@@ -15,8 +15,8 @@ mon_row() {
     printf '  %s%s%s%*s%s\n' "$C_MUTED" "$1" "$C_RESET" "$pad" '' "$value"
 }
 
-# mon_pct_row <label> <percent> <suffix> — the bar shrinks before the
-# suffix is dropped, so the number always fits.
+# mon_pct_row <label> <percent> <suffix> [up] — the bar shrinks before the
+# suffix is dropped, so the number always fits. "up": more is better (bar).
 mon_pct_row() {
     local avail=$(( W - MON_COL )) sw cells=16 suffix="$3"
     [[ "$2" =~ ^[0-9]+$ ]] || { mon_row "$1" "${C_MUTED}—${C_RESET}"; return 0; }
@@ -25,7 +25,7 @@ mon_pct_row() {
         cells=$(( cells / 2 ))
     done
     (( cells + 7 + sw > avail )) && suffix=""
-    mon_row "$1" "$(bar "$2" "$cells") ${C_BOLD}$(printf '%3s%%' "$2")${C_RESET}${suffix:+  $suffix}"
+    mon_row "$1" "$(bar "$2" "$cells" "${4:-}") ${C_BOLD}$(printf '%3s%%' "$2")${C_RESET}${suffix:+  $suffix}"
 }
 
 mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final newline
@@ -178,11 +178,11 @@ mon_batt_rows() {
         *)               state="$BATT_STATE" ;;
     esac
     [[ -n "$BATT_LEFT" ]] && state+=" ${C_MUTED}$G_SEP $(printf "$(t K_bat_left)" "$BATT_LEFT")${C_RESET}"
-    mon_pct_row "$(t K_bat_charge)" "$BATT_PCT" ""
+    mon_pct_row "$(t K_bat_charge)" "$BATT_PCT" "" up
     mon_row "$(t K_bat_state)" "$state"
     printf '\n'
     if [[ -n "${BATT_HEALTH:-}" ]]; then
-        mon_pct_row "$(t K_bat_health)" "$BATT_HEALTH" ""
+        mon_pct_row "$(t K_bat_health)" "$BATT_HEALTH" "" up
     fi
     case "${BATT_COND:-}" in
         "") ;;
