@@ -4,8 +4,11 @@
 name: ci
 
 on:
+  # Other branches run by hand (Actions › ci › Run workflow, or
+  # gh workflow run ci.yml --ref <branch> -f cases="…") or through a pull
+  # request, so work-in-progress pushes do not fill the five macOS slots.
   push:
-    branches: [develop, main, 'ci/**']
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -81,6 +84,8 @@ jobs:
           sw_vers -productVersion; uname -m; sysctl -n hw.model
           csrutil status || true
       - name: Cases
+        # A run limited to some cases skips the extra walk-only job.
+        if: ${{ !(inputs.cases && matrix.only) }}
         env:
           CASES: ${{ inputs.cases || matrix.only }}
         run: tests/run.sh ${CASES:-}
