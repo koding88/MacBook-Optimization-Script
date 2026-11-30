@@ -25,13 +25,11 @@ trash_clean() { # ~/.Trash has nothing but .DS_Store
 }
 
 if ls "$D" "$DT" "$BD" 2>/dev/null | grep -q macopttest || [[ -e "$BD" ]]; then
-    printf 'skip macopttest files already exist on this runner\n'
-    exit 0
+    skip "macopttest files already exist on this runner"
 fi
 mkdir -p "$D" "$DT"
 if ! ls "$D" > /dev/null 2>&1 || ! ls "$DT" > /dev/null 2>&1; then
-    printf 'skip Downloads or Desktop cannot be read here: %s\n' "$(ls "$D" "$DT" 2>&1 | head -n 2)"
-    exit 0
+    skip "Downloads or Desktop cannot be read here: $(ls "$D" "$DT" 2>&1 | head -n 2)"
 fi
 
 # Installers: a and b go, keep stays; notes and deep are not installers here.

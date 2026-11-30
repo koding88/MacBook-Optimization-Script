@@ -14,8 +14,7 @@ has() { scr "$1" "$2" | grep -Eq "$3"; }
 blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1048576 count="$2" 2>/dev/null; }
 
 if [[ -e "$F" ]]; then
-    printf 'skip %s already exists on this runner\n' "$F"
-    exit 0
+    skip "$F already exists on this runner"
 fi
 mkdir -p "$F"
 

@@ -22,8 +22,7 @@ seed() {
 }
 
 if [[ -e "$F" ]]; then
-    printf 'skip %s already exists on this runner\n' "$F"
-    exit 0
+    skip "$F already exists on this runner"
 fi
 
 # user area: 2 to go
