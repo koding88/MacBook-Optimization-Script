@@ -42,7 +42,7 @@ mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final n
 # an option ("1" then Enter) while it refreshes. Without colour (pipes,
 # NO_COLOR) or with --no-clear it draws once.
 mon_live() {
-    local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" body frame rows key
+    local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" body frame rows prompt
     MON_KEY=""
 
     if (( UI_COLOR == 0 )) || [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
@@ -60,7 +60,10 @@ mon_live() {
     # Some collectors take two seconds; show where we are meanwhile.
     act_open ""
     printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
-    printf '\033[?25l'
+    prompt="  ${C_ACCENT}${G_PROMPT}${C_RESET} "
+    # Keys typed while a frame is collected would be echoed anywhere on the
+    # screen; mon_keys prints them itself, at the prompt.
+    stty -echo 2>/dev/null && UI_NOECHO=1
     while :; do
         theme_width
         "$collect"
@@ -71,37 +74,65 @@ mon_live() {
             printf '\n'
             "$draw"
         )"
-        frame="$body"$'\n\n'"$(mon_hint "$(t K_mon_auto) $(t "$hint")")"
+        frame="$body"$'\n\n'"$(mon_hint "$(t K_mon_auto) $(t "$hint")")"$'\n\n'
         # A frame taller than the window would scroll on every redraw and
         # push its top out of sight: draw it once instead.
         read -r rows _ < <(stty size 2>/dev/null < /dev/tty)
         if [[ "$rows" =~ ^[0-9]+$ ]] && (( $(printf '%s\n' "$frame" | wc -l) >= rows )); then
             screen_clear
-            printf '%s\n\n%s\n' "$body" "$(mon_hint "$(t "$hint")")"
-            printf '\033[?25h'
-            read -r MON_KEY || MON_KEY="__quit__"
-            return 0
-        fi
-        # Home, draw over the old frame, clear what is left of each line and below.
-        printf '\033[H%s\033[K\033[J' "${frame//$'\n'/$'\033[K\n'}"
-        # One key at a time, so a typed option stops the refresh before the
-        # next frame would wipe it. bash 3.2 returns 1 both on timeout and at
-        # end of input: on a terminal a failure is the timeout; from a pipe it
-        # is the end, so stop.
-        # -s: a key typed while collecting was echoed and then drawn over;
-        # print it ourselves so it shows exactly once.
-        if read -s -t "$every" -n 1 -r key; then
-            if [[ -n "$key" ]]; then
-                printf '\033[?25h%s' "$key"
-                read -r MON_KEY || true
-                MON_KEY="$key$MON_KEY"
-            fi
+            printf '%s\n\n%s\n\n%s' "$body" "$(mon_hint "$(t "$hint")")" "$prompt"
+            mon_keys 0
             break
         fi
-        [[ -t 0 ]] || { MON_KEY="__quit__"; break; }
+        # Home, draw over the old frame, clear what is left of each line and
+        # below; the cursor waits at the prompt.
+        printf '\033[?25l\033[H%s\033[K\033[J%s\033[?25h' "${frame//$'\n'/$'\033[K\n'}" "$prompt"
+        mon_keys "$every" && break
     done
-    printf '\033[?25h'
+    if (( ${UI_NOECHO:-0} == 1 )); then
+        stty echo 2>/dev/null
+        UI_NOECHO=0
+    fi
+    printf '\n'
     return 0
+}
+
+# mon_keys <seconds, 0 = no limit> — a small line editor at the prompt. 0 when
+# the line is done (Enter, or the end of input: MON_KEY=__quit__); 1 when the
+# time ran out with nothing typed, so the frame is redrawn. Once something is
+# typed the refresh waits; deleting it all lets the refresh go on.
+# bash 3.2 returns 1 both on timeout and at end of input: on a terminal a
+# failure is the timeout; from a pipe it is the end.
+mon_keys() {
+    local limit="$1" key ok
+    while :; do
+        if [[ -z "$MON_KEY" ]] && (( limit > 0 )); then
+            read -s -t "$limit" -n 1 -r key; ok=$?
+        else
+            read -s -n 1 -r key; ok=$?
+        fi
+        if (( ok != 0 )); then
+            [[ -z "$MON_KEY" ]] && (( limit > 0 )) && [[ -t 0 ]] && return 1
+            [[ -t 0 ]] || MON_KEY="__quit__"
+            return 0
+        fi
+        case "$key" in
+            "")
+                return 0 ;;
+            $'\177'|$'\b')
+                if [[ -n "$MON_KEY" ]]; then
+                    MON_KEY="${MON_KEY%?}"
+                    printf '\b \b'
+                fi ;;
+            $'\004')
+                [[ -z "$MON_KEY" ]] && { MON_KEY="__quit__"; return 0; } ;;
+            [[:cntrl:]])
+                ;;
+            *)
+                MON_KEY="$MON_KEY$key"
+                printf '%s' "$key" ;;
+        esac
+    done
 }
 
 # ---------------------------------------------------------------- CPU

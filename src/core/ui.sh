@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 # ui.sh — header, prompt, quit.
 
-# The spinner hides the cursor; give it back on any exit.
+# The spinner hides the cursor and live screens turn echo off; give both
+# back on any exit.
 ui_restore_tty() {
+    (( ${UI_NOECHO:-0} == 1 )) && stty echo 2>/dev/null
     (( ${UI_COLOR:-0} == 1 )) && printf '\033[0m\033[?25h'
     return 0
 }
