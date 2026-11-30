@@ -262,3 +262,27 @@ Quy ước:
 
 ### Ảnh hưởng tới code macopt
 - Giữ nguyên lệnh. Phải chạy cả hai lệnh bằng sudo. `legacy/modules/network_optimizations.sh:20-21` đã chạy đúng hai lệnh này. Không cần phân nhánh theo phiên bản trong khoảng 10.15–27.
+
+---
+
+## 6. Dữ kiện cho Giai đoạn 5 (30/11/2026)
+
+### FACT (LOCAL, M2 Pro 13.2, chỉ đọc)
+- `socketfilterfw` trên 13.2 có hai mục ghi cho app có chữ ký: `--setallowsigned on|off` (app có sẵn của Apple) và `--setallowsignedapp on|off` (app tải về).
+- Output của `--getallowsigned`: `Automatically allow signed built-in software ENABLED`, hoặc `Automatically allow built-in signed software DISABLED`. Dòng thứ hai là `Automatically allow downloaded signed software ENABLED` hoặc `Automatically allow downloaded software DISABLED`.
+- Output của `--getblockall`: `Block all DISABLED!`, hoặc `Firewall is set to block all non-essential incoming connections`.
+- Trong binary có sẵn câu `Firewall settings cannot be modified from command line on managed Mac computers.`
+- `bioutil -c` không cần sudo, in ra `User 501: 1 fingerprint(s)`. `bioutil -r -s` in ra `Touch ID functionality: 1`.
+- `scutil --help` không liệt kê `--renew`, nhưng `strings /usr/sbin/scutil` có `do_renew`.
+
+### FACT (nguồn)
+- Output trên 26 (ERNW Hardening Guide macOS 26; Ask Different 484180):
+  - `Firewall has block all state set to disabled.`
+  - `Firewall stealth mode is off`
+  - `Automatically allow built-in signed software ENABLED.` (có dấu chấm ở cuối)
+- configd `scutil.tproj/tests.c`, hàm `do_renew`, gọi `SCNetworkInterfaceForceConfigurationRefresh`. Hàm này có trong tag configd-963.50.8 và configd-1061.40.2 (10.15), cũng như ở bản main. Lỗi thì in ra `No interface` và thoát với mã 1.
+- bootp `ipconfig.tproj/client.c` có `getsummary` từ bootp-441, chưa có ở bootp-413.40.2 trở về trước.
+
+### UNKNOWN
+- Mã thoát của `socketfilterfw --set*` khi máy có MDM.
+- Output của `bioutil` trên Mac không có Touch ID. macopt không làm mờ mục này; khi không thấy vân tay thì cảnh báo rằng sudo vẫn hỏi mật khẩu.

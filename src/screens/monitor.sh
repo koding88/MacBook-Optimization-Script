@@ -107,9 +107,9 @@ mon_keys() {
     local limit="$1" key ok
     while :; do
         if [[ -z "$MON_KEY" ]] && (( limit > 0 )); then
-            read -s -t "$limit" -n 1 -r key; ok=$?
+            IFS= read -s -t "$limit" -n 1 -r key; ok=$?
         else
-            read -s -n 1 -r key; ok=$?
+            IFS= read -s -n 1 -r key; ok=$?
         fi
         if (( ok != 0 )); then
             [[ -z "$MON_KEY" ]] && (( limit > 0 )) && [[ -t 0 ]] && return 1
@@ -126,7 +126,7 @@ mon_keys() {
                 fi ;;
             $'\004')
                 [[ -z "$MON_KEY" ]] && { MON_KEY="__quit__"; return 0; } ;;
-            [[:cntrl:]])
+            [[:cntrl:]]|" ")
                 ;;
             *)
                 MON_KEY="$MON_KEY$key"
