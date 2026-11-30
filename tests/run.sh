@@ -28,10 +28,10 @@ for f in tests/cases/*.sh; do
     mkdir -p "$OUT/$name"
     printf '── %s\n' "$name"
     # shellcheck source=/dev/null
-    ( CASE="$name" CASE_OUT="$OUT/$name"; . tests/lib.sh; . "$f"; exit $(( FAILS > 0 )) ) \
-        > "$OUT/$name.txt" 2>&1
-    rc=$?
-    sed 's/^/   /' "$OUT/$name.txt"
+    # Shown as it runs (a case can take minutes) and kept in <name>.txt.
+    ( CASE="$name" CASE_OUT="$OUT/$name"; . tests/lib.sh; . "$f"; exit $(( FAILS > 0 )) ) 2>&1 \
+        | tee "$OUT/$name.txt" | sed -u 's/^/   /'
+    rc=${PIPESTATUS[0]}
     if (( rc == 0 )); then
         pass=$(( pass + 1 ))
     else
