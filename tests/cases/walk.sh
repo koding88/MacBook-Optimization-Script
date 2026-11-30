@@ -1,6 +1,7 @@
 # kind: read
-# Open every item of every group and go back, in each language at 50 and 78
-# columns. Nothing is confirmed, so nothing changes.
+# Open every item of every group and go back, in each language of
+# $WALK_LANGS (default all three) at 78 and 50 columns. Nothing is
+# confirmed, so nothing changes.
 
 walk_steps() {
     local g n i
@@ -13,7 +14,7 @@ walk_steps() {
     printf 'key q\n'
 }
 
-for lang in en vi zh; do
+for lang in ${WALK_LANGS:-en vi zh}; do
     for cols in 78 50; do
         check "walk $lang $cols" drive "$lang" "$cols" < <(walk_steps)
     done

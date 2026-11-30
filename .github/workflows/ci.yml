@@ -53,15 +53,25 @@ jobs:
   tests:
     # The cases drive macopt in a pseudo-terminal. "write" cases change the
     # runner for real (it is thrown away afterwards) and put everything back.
+    # Five jobs, the most macOS jobs a free plan runs at once: every case on
+    # each runner with the walk in English, and the walk in Vietnamese and
+    # Chinese on one more.
+    name: tests (${{ matrix.os }}, ${{ matrix.langs }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        include:
+          - { os: macos-15, langs: en }
+          - { os: macos-15-intel, langs: en }
+          - { os: macos-26, langs: en }
+          - { os: macos-26-intel, langs: en }
+          - { os: macos-26, langs: vi zh, only: walk }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
+      WALK_LANGS: ${{ matrix.langs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -72,11 +82,11 @@ jobs:
           csrutil status || true
       - name: Cases
         env:
-          CASES: ${{ inputs.cases }}
+          CASES: ${{ inputs.cases || matrix.only }}
         run: tests/run.sh ${CASES:-}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
-          name: tests-${{ matrix.os }}
+          name: tests-${{ matrix.os }}-${{ strategy.job-index }}
           path: out/
           retention-days: 14
