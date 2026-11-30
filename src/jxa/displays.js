@@ -1,5 +1,5 @@
 // displays.js — read-only list of displays and their modes, from JXA.
-// Changes nothing. research_notes/Xác minh trực tuyến/display_scaling.md §3.
+// Changes nothing. docs/research/verification/display_scaling.md §3.
 //
 //   osascript -l JavaScript displays.js
 //   D|id|name|builtin(1/0)|width|height|pixelWidth|pixelHeight|hz

@@ -1,6 +1,6 @@
 // nvme_smart.js — the NVMe SMART/Health log from JXA, for Macs where the C
 // helper (helpers/nvme_smart.c) cannot be built or used. Read-only.
-// research_notes/Xác minh trực tuyến/used_mac_inspection.md §1.2(c).
+// docs/research/verification/used_mac_inspection.md §1.2(c).
 //
 //   osascript -l JavaScript nvme_smart.js [bsd name]     default disk0
 // Prints the same "key=value" lines as the C helper, or one "ERR …" line.

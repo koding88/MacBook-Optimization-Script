@@ -64,7 +64,7 @@ quits from anywhere.
 `A` About · `H` History · `L` Language · `Q` Quit.
 
 Why each item exists, and what it does on Intel and Apple silicon Macs, is in
-`reports/Đánh giá chức năng macopt theo chip.md`.
+`docs/research/feature-review.md`.
 
 ## How actions run
 
@@ -173,8 +173,7 @@ src/core/               theme, layout, system facts, platform rules, state, i18n
 src/screens/            one file per group of action screens
 src/i18n/               en · vi · zh
 tools/check-i18n.sh     translation guard
-reports/                research behind the feature list
-legacy/                 the old shell script, kept for reference
+docs/research/          research and decisions behind the feature list
 ```
 
 See `docs/repository-structure.md` for the rules and how to add an item.
@@ -191,8 +190,8 @@ See `docs/repository-structure.md` for the rules and how to add an item.
 
 ## Legacy
 
-The previous single-file script and its modules live in `legacy/`, untouched.
-They still run, but they are no longer the product.
+The previous single-file script (Intel v1.6) is no longer in the tree. It is
+kept in git history and in the [Intel v1.6 release](https://github.com/koding88/MacBook-Optimization-Script/releases/tag/v1.6).
 
 ## License
 

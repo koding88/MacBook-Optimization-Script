@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # usedmac.sh — "Used Mac check": hardware counters that are hard to fake, read
 # without sudo, and flags to ask the seller about. Signals, never proof.
-# Design and flags: research_notes/Xác minh trực tuyến/used_mac_inspection.md §6.
+# Design and flags: docs/research/verification/used_mac_inspection.md §6.
 
 # Thresholds (rules of thumb, easy to change)
 UM_NEW_BATT_MONTHS=24      # F1 battery this much younger than the model

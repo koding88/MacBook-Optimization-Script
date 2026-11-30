@@ -8,7 +8,7 @@ Mức khả thi: **A** = bash + công cụ có sẵn (kể cả JXA). **B** = c�
 
 Máy LOCAL: MacBook Pro 16" M2 Pro (`Mac14,10`), macOS 13.2 (22D49), đang cắm sạc 45 W. Mọi lệnh LOCAL đều chỉ đọc: không sudo, không ghi SMC, không đổi cài đặt.
 
-Không nghiên cứu lại những gì đã có trong `reports/Đánh giá chức năng macopt theo chip.md`: Charge Limit 26.4+ (Apple 102338), bclm hỏng trên Apple Silicon từ 15, cách tính % chai pin, `pmset -g therm`, `caffeinate`/`disablesleep`, Low Power Mode, các mục trong “Menu đã chốt”. Ghi chú này chỉ tham chiếu tới chúng.
+Không nghiên cứu lại những gì đã có trong `docs/research/feature-review.md`: Charge Limit 26.4+ (Apple 102338), bclm hỏng trên Apple Silicon từ 15, cách tính % chai pin, `pmset -g therm`, `caffeinate`/`disablesleep`, Low Power Mode, các mục trong “Menu đã chốt”. Ghi chú này chỉ tham chiếu tới chúng.
 
 ---
 

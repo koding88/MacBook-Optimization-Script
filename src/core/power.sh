@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # power.sh — read-only collectors for the Power & battery group. No sudo.
-# Sources: research_notes/Xác minh trực tuyến/aldente_tgpro.md (battery fields,
+# Sources: docs/research/verification/aldente_tgpro.md (battery fields,
 # SMC charge keys) and new_features_pain_points.md §1 (sleep).
 
 # ---------------------------------------------------------------- power flow
@@ -177,7 +177,7 @@ wake_explain() {
 }
 
 # ---------------------------------------------------------------- pmset settings
-# Research: research_notes/Xác minh trực tuyến/power_boot_intel.md §1, §2, §6.
+# Research: docs/research/verification/power_boot_intel.md §1, §2, §6.
 # PM_CUSTOM  `pmset -g custom`, read once per screen
 # PM_SECS    the sections it has: "b c" on laptops (battery, adapter), "c" on desktops
 # PM_KEY     powermode (Macs with High Power Mode) | lowpowermode | "" (none, 10.15/11)
@@ -405,16 +405,36 @@ chg_root_dir() {
     [[ "${s%% *}" == 0 && "${s##* }" =~ [0-7][0145][0145]$ ]]
 }
 
-# chg_copy <plist file> — put the service files in place, owned by root
+# root_put <dest> <text> — <dest> holds exactly <text>, root:wheel 644. The
+# text passes through a temp file the user could swap before install reads
+# it, so the root copy stays 600 until it reads back equal to <text>; any
+# mismatch removes it. Nothing is touched when the install itself fails.
+root_put() {
+    local dir rc=1
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 1
+    printf '%s\n' "$2" > "$dir/f" \
+        && sudo -n /usr/bin/install -o root -g wheel -m 600 "$dir/f" "$1" && rc=0
+    rm -rf "$dir"
+    (( rc == 0 )) || return 1
+    if [[ "$(sudo -n /bin/cat "$1" 2>/dev/null)" != "$2" ]]; then
+        sudo -n /bin/rm -f "$1"; printf '%s\n' "$(t K_root_e_back)"; return 1
+    fi
+    if sudo -n /bin/chmod 644 "$1" && [[ "$(stat -f '%u %g %Lp' "$1" 2>/dev/null)" == "0 0 644" ]]; then
+        return 0
+    fi
+    sudo -n /bin/rm -f "$1"; printf '%s\n' "$(t K_root_e_owner)"; return 1
+}
+
+# chg_copy <limit> — put the service files in place, owned by root
 chg_copy() {
-    local d
+    local d js
     # /Library is root's, so a folder made here by sudo is root's too.
     [[ -e "$CHG_DIR" ]] || sudo -n /bin/mkdir -m 755 "$CHG_DIR" || return 1
     for d in "$CHG_DIR" "${CHG_PLIST%/*}"; do
         chg_root_dir "$d" || { printf "$(t K_cl_e_dir)\n" "$d"; return 1; }
     done
-    sudo -n /usr/bin/install -o root -g wheel -m 644 "$CHG_JS_SRC" "$CHG_JS" \
-        && sudo -n /usr/bin/install -o root -g wheel -m 644 "$1" "$CHG_PLIST"
+    js=$(cat "$CHG_JS_SRC") && [[ -n "$js" ]] || return 1
+    root_put "$CHG_JS" "$js" && root_put "$CHG_PLIST" "$(chg_plist "$1")"
 }
 
 # chg_start — (re)load the job. Right after a bootout launchd can still be

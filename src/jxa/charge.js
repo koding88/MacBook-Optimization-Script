@@ -13,7 +13,7 @@
 //       Charge normally again: the switches back to 0 on Apple silicon; BCLM
 //       (default 100) and BFCL (default bclm - 5) on Intel.
 //
-// Keys and values: research_notes/Xác minh trực tuyến/aldente_tgpro.md §2.2
+// Keys and values: docs/research/verification/aldente_tgpro.md §2.2
 // (CHTE 01000000 / CH0B and CH0C 02 stop charging, as battery.sh and AlDente
 // write them) and bclm (BCLM 50-100, BFCL = BCLM - 5). Prints one status
 // word; throws (exit 1) when a key is missing or a write does not stick.

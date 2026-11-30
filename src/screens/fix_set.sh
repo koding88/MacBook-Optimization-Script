@@ -2,7 +2,7 @@
 # fix_set.sh — Troubleshooting group, the parts that run something: restart a
 # stuck service, home folder permissions, disk check, purge, open file limit,
 # TRIM, periodic. Each says what it does first and reads the result back.
-# Research: research_notes/Xác minh trực tuyến/tools_defaults_monitoring.md
+# Research: docs/research/verification/tools_defaults_monitoring.md
 # §1, §2, §7; power_boot_intel.md §7; new_features_pain_points.md §8.
 
 MF_DAEMONS=/Library/LaunchDaemons
@@ -635,25 +635,15 @@ mf_save() {
 mf_rm() { sudo -n /bin/rm -f "$MF_DAEMONS/$1" && [[ ! -e "$MF_DAEMONS/$1" ]]; }
 
 # mf_install <content> <basename> — a root daemon from the text macopt
-# generated. The temp file is the user's and could be swapped before install
-# reads it: the root copy stays 600 until it reads back equal to the text in
-# memory, and any mismatch removes it.
+# generated, linted first, then put in place by root_put.
 mf_install() {
-    local dest="$MF_DAEMONS/$2" dir rc=1
+    local dir rc=1
     chg_root_dir "$MF_DAEMONS" || { printf "$(t K_cl_e_dir)\n" "$MF_DAEMONS"; return 1; }
     dir=$(mktemp -d "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 1
-    printf '%s\n' "$1" > "$dir/new.plist" \
-        && plutil -lint -s "$dir/new.plist" \
-        && sudo -n /usr/bin/install -o root -g wheel -m 600 "$dir/new.plist" "$dest" && rc=0
+    printf '%s\n' "$1" > "$dir/new.plist" && plutil -lint -s "$dir/new.plist" && rc=0
     rm -rf "$dir"
-    # Nothing was installed: whatever is at $dest is untouched.
     (( rc == 0 )) || return 1
-    if [[ "$(sudo -n /bin/cat "$dest" 2>/dev/null)" != "$1" ]]; then
-        mf_unwrite "$dest"; printf '%s\n' "$(t K_mf_e_back)"; return 1
-    fi
-    sudo -n /bin/chmod 644 "$dest" || { mf_unwrite "$dest"; return 1; }
-    [[ "$(stat -f '%u %g %Lp' "$dest" 2>/dev/null)" == "0 0 644" ]] \
-        || { mf_unwrite "$dest"; printf '%s\n' "$(t K_mf_e_owner)"; return 1; }
+    root_put "$MF_DAEMONS/$2" "$1"
 }
 
 mf_unwrite() { sudo -n /bin/rm -f "$1"; }
@@ -661,7 +651,7 @@ mf_unwrite() { sudo -n /bin/rm -f "$1"; }
 mf_install_ours() {
     mf_install "$(mf_plist_ours)" "$MF_LABEL.plist" || return 1
     mf_is_ours "$MF_DAEMONS/$MF_LABEL.plist" \
-        || { mf_unwrite "$MF_DAEMONS/$MF_LABEL.plist"; printf '%s\n' "$(t K_mf_e_back)"; return 1; }
+        || { mf_unwrite "$MF_DAEMONS/$MF_LABEL.plist"; printf '%s\n' "$(t K_root_e_back)"; return 1; }
 }
 
 mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
@@ -716,7 +706,7 @@ mf_restore_foreign() {
     mf_install "$(mf_plist_simple "$label" "$prog" "$s" "$h")" "$name" || return 1
     mf_parse "$dest"
     (( MP_OK == 1 )) && [[ "$MP_LABEL" == "$label" && "$MP_PROG" == "$prog" && "$MP_S" == "$s" && "$MP_H" == "$h" ]] \
-        || { mf_unwrite "$dest"; printf '%s\n' "$(t K_mf_e_back)"; return 1; }
+        || { mf_unwrite "$dest"; printf '%s\n' "$(t K_root_e_back)"; return 1; }
 }
 
 mf_forget() { # mf_forget <key>...

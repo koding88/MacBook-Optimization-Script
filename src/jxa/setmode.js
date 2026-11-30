@@ -1,5 +1,5 @@
 // setmode.js — try one display mode, then keep it or let macOS put the old
-// one back. research_notes/Xác minh trực tuyến/display_scaling.md §3.4, §5.
+// one back. docs/research/verification/display_scaling.md §3.4, §5.
 //
 //   osascript -l JavaScript setmode.js check <id> <w> <h> <pw> <ph> <hz>
 //       found | missing                                  changes nothing

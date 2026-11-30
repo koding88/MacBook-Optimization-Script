@@ -2,7 +2,7 @@
 # display_set.sh — Displays group, the parts that change something: a size
 # tried for 15 seconds before it is kept (src/jxa/setmode.js), and
 # experimental HiDPI sizes for an external display through an override file.
-# research_notes/Xác minh trực tuyến/display_scaling.md §2, §5, §8.
+# docs/research/verification/display_scaling.md §2, §5, §8.
 
 # Overridable, so tests can point them at fake folders.
 HD_DIR=/Library/Displays/Contents/Resources/Overrides
