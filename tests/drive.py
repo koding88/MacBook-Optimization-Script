@@ -26,7 +26,9 @@ import termios
 
 SGR = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]')
 QUIET = 0.3          # seconds without output that count as "waiting for input"
-PROMPT = re.compile('[❯↵]'.encode())
+# An alternation, not a [class]: in bytes a class would match the lead byte
+# that every box-drawing character shares.
+PROMPT = re.compile('❯|↵'.encode())
 # The main menu: its last group line, "9  ● <name>" (item lines have no dot).
 MAIN = re.compile(' 9  ● '.encode())
 
