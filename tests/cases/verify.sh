@@ -4,7 +4,7 @@
 # were found.
 
 check "verify" drive zh 78 <<'EOF'
-timeout 1200
+timeout 300
 key 8
 key 6
 key 1
