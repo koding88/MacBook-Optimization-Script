@@ -4,6 +4,16 @@
 # ---------------------------------------------------------------- battery
 pw_batt_collect() { batt_read; flow_read; chg_read; chg_svc_read; }
 
+# chg_above_note — above macopt's limit the battery waits: nothing drains it
+# while plugged in (by decision: no discharge), so say so.
+chg_above_note() {
+    local pct
+    (( CHG_SVC == 1 )) && [[ "$CHG_SVC_LIMIT" =~ ^[0-9]+$ ]] || return 0
+    pct=$(sys_batt_pct)
+    [[ "$pct" =~ ^[0-9]+$ ]] && (( pct > CHG_SVC_LIMIT )) || return 0
+    finding "$C_BLUE" "$(printf "$(t K_cl_above)" "$pct" "$CHG_SVC_LIMIT")"
+}
+
 pw_batt_draw() {
     local v by
 
@@ -28,8 +38,12 @@ pw_batt_draw() {
         esac
         mon_row "$(t K_pw_battery)" "$v"
     fi
-    if (( FL_EXT == 1 && FL_CHG == 0 && FL_NCR != 0 )); then
-        mon_row "$(t K_pw_ncr)" "${C_MUTED}$(printf "$(t K_pw_ncr_v)" "$FL_NCR")${C_RESET}"
+    # macopt's own pause explains itself below; other codes are shown in hex,
+    # the way they are built (one bit per reason).
+    if (( FL_EXT == 1 && FL_CHG == 0 && FL_NCR != 0 )) && ! (( CHG_SVC == 1 && CHG_BLOCKED == 1 )); then
+        v="$FL_NCR"
+        (( ${#v} <= 18 )) && v=$(printf '0x%x' "$FL_NCR")
+        mon_row "$(t K_pw_ncr)" "${C_MUTED}$(printf "$(t K_pw_ncr_v)" "$v")${C_RESET}"
     fi
 
     section "$(t K_pw_limit)" "${C_HUE[CUR_G]}"
@@ -63,6 +77,7 @@ pw_batt_draw() {
         green)  mon_row "MagSafe" "$(st "$C_GREEN" "$(t K_pw_led_green)")" ;;
         orange) mon_row "MagSafe" "$(st "$C_YELLOW" "$(t K_pw_led_orange)")" ;;
     esac
+    chg_above_note
     printf '\n'
     note "$(t K_pw_obc)"
     note "$(t K_bat_note)"
