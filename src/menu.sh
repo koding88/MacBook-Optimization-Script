@@ -40,14 +40,14 @@ ITEMS=(
     "3|K_it_netq|min:1200 cmd:networkQuality|K_it_netq_d|screen_netq"
     "3|K_it_dns||K_it_dns_d|screen_dns"
     "3|K_it_netinfo||K_it_netinfo_d|screen_netinfo"
-    "3|K_it_dhcp|todo||"
+    "3|K_it_dhcp||K_it_dhcp_d|screen_dhcp"
     "3|K_it_wifi|cmd:wdutil|K_it_wifi_d|screen_wifi"
-    "3|K_it_tcp|todo||"
+    "3|K_it_tcp||K_it_tcp_d|screen_tcp"
 
     "4|K_it_secstat||K_it_secstat_d|screen_secstat"
-    "4|K_it_fw|todo||"
+    "4|K_it_fw||K_it_fw_d|screen_fw"
     "4|K_it_mdm||K_it_mdm_d|screen_mdm"
-    "4|K_it_touchid|min:1400 todo||"
+    "4|K_it_touchid||K_it_touchid_d|screen_touchid"
     "4|K_it_login||K_it_login_d|screen_login"
     "4|K_it_tcc|todo||"
 

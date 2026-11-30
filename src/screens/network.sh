@@ -178,3 +178,133 @@ screen_wifi() {
     wf_draw
     pause "$(t K_press_enter)"
 }
+
+# ---------------------------------------------------------------- DHCP
+screen_dhcp() {
+    local i v
+    while :; do
+        dh_read
+        act_open "$(t K_dh_body)"
+        if (( ${#DH_DEV[@]} == 0 )); then
+            act_cancel "$(t K_dh_none)"
+            return 0
+        fi
+        for (( i = 0; i < ${#DH_DEV[@]}; i++ )); do
+            v="${DH_IP[i]:-$(t K_st_unknown)}"
+            [[ -n "${DH_ROUTER[i]}" ]] && v+=" $G_SEP $(t K_dh_router) ${DH_ROUTER[i]}"
+            [[ "${DH_DEV[i]}" == "$DH_MAIN" ]] && v+=" $G_SEP $(t K_dh_main)"
+            ui_item "$(( i + 1 ))" "${DH_PORT[i]} (${DH_DEV[i]})" "$v"
+        done
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+            *)
+                [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#DH_DEV[@]} )) \
+                    && dh_renew "${DH_DEV[10#$REPLY - 1]}" ;;
+        esac
+    done
+}
+
+# dh_renew <device> — nothing to undo: a renewal changes no setting.
+dh_renew() {
+    local dev="$1" old rc
+    act_open ""
+    old=$(dh_stamp "$dev")
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(printf "$(t K_dh_s_renew)" "$dev")" sudo -n scutil --renew "$dev"
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_dh_s_wait)" dh_wait "$dev" "$old"
+        rc=$?
+    fi
+    # Without a lease time to compare (before macOS 13), only the request is sure.
+    if [[ -n "$old" ]]; then
+        act_result "$rc" K_act_run "$(printf "$(t K_dh_ok)" "$dev" "$(ipconfig getifaddr "$dev" 2>/dev/null)")"
+    else
+        act_result "$rc" K_act_run "$(printf "$(t K_dh_ok_req)" "$dev" "$(ipconfig getifaddr "$dev" 2>/dev/null)")"
+    fi
+}
+
+# ---------------------------------------------------------------- TCP
+tcp_label() {
+    case "$1" in
+        net.inet.tcp.delayed_ack)        printf 'delayed_ack' ;;
+        net.inet.tcp.mssdflt)            printf 'mssdflt' ;;
+        net.inet.tcp.blackhole)          printf 'blackhole (TCP)' ;;
+        net.inet.udp.blackhole)          printf 'blackhole (UDP)' ;;
+        net.inet.tcp.path_mtu_discovery) printf 'path MTU disc.' ;;
+        net.inet.tcp.always_keepalive)   printf 'always_keepalive' ;;
+    esac
+}
+
+screen_tcp() {
+    local oid i n v d ack
+    while :; do
+        tcp_read
+        act_open "$(t K_tcp_body)"
+        i=0
+        for oid in $TCP_OIDS; do
+            v="${TCP_VAL[i]}"; d=$(tcp_def "$oid")
+            if [[ -z "$v" ]]; then
+                mon_row "$(tcp_label "$oid")" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+            elif [[ "$v" == "$d" ]]; then
+                mon_row "$(tcp_label "$oid")" "$v ${C_MUTED}$G_SEP $(t K_tcp_def)${C_RESET}"
+            else
+                mon_row "$(tcp_label "$oid")" "$(st "$C_YELLOW" "$v $G_SEP $(printf "$(t K_tcp_def_is)" "$d")")"
+            fi
+            i=$(( i + 1 ))
+        done
+        if [[ -r /etc/sysctl.conf ]]; then
+            n=$(grep -cE '^[[:space:]]*net\.' /etc/sysctl.conf)
+            (( n > 0 )) && mon_row "/etc/sysctl.conf" "$(st "$C_YELLOW" "$(printf "$(t K_tcp_conf)" "$n")")"
+        fi
+        printf '\n'
+        note "$(t K_tcp_note)"
+        printf '\n'
+        ack="${TCP_VAL[0]}"
+        if [[ "$ack" == 0 ]]; then
+            ui_item_off 1 "$(t K_tcp_o_smb)" "$(printf "$(t K_tcp_is)" 0)"
+        else
+            ui_item 1 "$(t K_tcp_o_smb)"
+        fi
+        if [[ "$ack" == 3 ]]; then
+            ui_item_off 2 "$(t K_tcp_o_def)" "$(printf "$(t K_tcp_is)" 3)"
+        else
+            ui_item 2 "$(t K_tcp_o_def)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) [[ "$ack" != 0 ]] && tcp_ack_set 0 ;;
+            2) [[ "$ack" != 3 ]] && tcp_ack_set 3 ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# tcp_ack_set <0|3> — lasts until restart; "back" is macOS's own value, so
+# there is nothing to keep for undo.
+tcp_ack_set() {
+    local rc ok
+    act_open ""
+    if [[ "$1" == 0 ]]; then
+        note "$(t K_tcp_w_smb)"
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+        ok="$(t K_tcp_ok_smb)"
+    else
+        ok="$(t K_tcp_ok_def)"
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_ds_s_write)" sudo -n sysctl -w "net.inet.tcp.delayed_ack=$1"
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" tcp_ack_is "$1"
+        rc=$?
+    fi
+    act_result "$rc" K_act_apply "$ok"
+}
