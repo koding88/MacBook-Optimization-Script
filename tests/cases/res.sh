@@ -40,10 +40,10 @@ target="${pick#*|}"
 printf '     display %s: %s, trying size %s: %s\n' "$id" "$start" "$num" "$target"
 
 # A: not kept
-poll > "$CASE_OUT/modes.a.txt" &
+poll > "$CASE_OUT/modes.a.txt" 2> /dev/null &
 pp=$!
 check "A: try and do not answer" drive en 78 <<EOF
-timeout 60
+timeout 45
 key 9
 key 2
 key 1
@@ -67,7 +67,7 @@ check "A: history: nothing recorded" eq "$(last_rc K_it_res)" ""
 
 # B: kept, then put back
 check "B: try and keep" drive vi 50 <<EOF
-timeout 60
+timeout 45
 key 9
 key 2
 key 1
@@ -84,7 +84,7 @@ check "B: new size in use" eq "$(now_mode)" "$target"
 check "B: history: apply rc 0" eq "$(last_rc K_it_res)" 0
 
 check "B: put back the size from before" drive zh 50 <<'EOF'
-timeout 60
+timeout 45
 key 9
 key 2
 key 1

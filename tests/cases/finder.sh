@@ -80,7 +80,7 @@ check "some recommended row to change" eq "$(( need > 0 ))" 1
 finder=$(pgrep -x Finder | head -1)
 printf '     Finder pid "%s", SystemUIServer pid "%s"\n' "$finder" "$(pgrep -x SystemUIServer | head -1)"
 check "apply recommended" drive vi 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 4
 key r
@@ -95,7 +95,7 @@ check "Finder restarted" running Finder "$finder"
 
 finder=$(pgrep -x Finder | head -1)
 check "put back" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 4
 key u
@@ -111,7 +111,7 @@ check "Finder restarted" running Finder "$finder"
 PICK=8   # row 9: Thumbnail after a screenshot
 ui=$(pgrep -x SystemUIServer | head -1)
 check "row 9: set" drive en 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 4
 key 9
@@ -126,7 +126,7 @@ check "SystemUIServer restarted" running SystemUIServer "$ui"
 
 ui=$(pgrep -x SystemUIServer | head -1)
 check "row 9: put back by typing the ✓ row" drive zh 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 4
 key 9
