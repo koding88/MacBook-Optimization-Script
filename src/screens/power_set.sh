@@ -502,6 +502,7 @@ screen_chglimit() {
                 mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
             fi
         fi
+        chg_above_note
         case "$CHG_SVC_STATE" in
             ok)   mon_row "$(t K_cl_svc)" "$(st "$C_GREEN" "$(t K_cl_svc_ok)")" ;;
             off)  mon_row "$(t K_cl_svc)" "$(st "$C_YELLOW" "$(t K_cl_svc_off)")" ;;

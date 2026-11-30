@@ -18,9 +18,14 @@ io_sub() {
 
 # flow_read — FL_EXT (1 on power), FL_CHG (1 charging), FL_HW (% from the raw
 # capacity, what the battery itself reports), FL_BATT_W (signed: + charging,
-# − discharging), FL_ADAPTER_W (rating), FL_IN_W / FL_LOAD_W (Apple silicon
-# telemetry, empty elsewhere), FL_NCR (NotChargingReason, 0 = none).
+# − discharging), FL_ADAPTER_W (rating), FL_IN_W / FL_LOAD_W (Apple silicon,
+# empty elsewhere), FL_NCR (NotChargingReason, 0 = none).
 # Never reads BatteryData: it holds the battery serial number.
+# Live numbers first (LOCAL, M2 Pro 13.2, 30/11): PowerTelemetryData is a
+# snapshot refreshed now and then, its fields out of step with each other
+# (SystemLoad 25.5 W against SystemPowerIn 12.3 W with the battery at 0 A),
+# and Amperage is an average; the SMC's PDTR (DC in) and PSTR (system total)
+# and InstantAmperage are read at the moment.
 flow_read() {
     local io v a cur max
     io=$(ioreg -rn AppleSmartBattery -w0 2>/dev/null | sed 's/^[ |+-]*//')
@@ -37,7 +42,8 @@ flow_read() {
     (( ${FL_HW:-0} > 100 )) && FL_HW=100
 
     # Amperage is a 64-bit unsigned field; bash arithmetic gives it its sign.
-    v=$(io_top "$io" Voltage); a=$(io_top "$io" Amperage)
+    v=$(io_top "$io" Voltage); a=$(io_top "$io" InstantAmperage)
+    [[ "$a" =~ ^[0-9]+$ ]] || a=$(io_top "$io" Amperage)
     FL_BATT_W=""
     if [[ "$v" =~ ^[0-9]+$ && "$a" =~ ^[0-9]+$ ]]; then
         a=$(( a ))
@@ -47,10 +53,21 @@ flow_read() {
     FL_ADAPTER_W=$(io_sub "$io" AdapterDetails Watts)
     [[ "$FL_ADAPTER_W" =~ ^[0-9]+$ ]] || FL_ADAPTER_W=""
     FL_IN_W=""; FL_LOAD_W=""
-    v=$(io_sub "$io" PowerTelemetryData SystemPowerIn)
-    [[ "$v" =~ ^[0-9]+$ ]] && FL_IN_W=$(awk -v m="$v" 'BEGIN { printf "%.1f", m / 1000 }')
-    v=$(io_sub "$io" PowerTelemetryData SystemLoad)
-    [[ "$v" =~ ^[0-9]+$ ]] && FL_LOAD_W=$(awk -v m="$v" 'BEGIN { printf "%.1f", m / 1000 }')
+    if [[ "$PLAT_ARCH" == as ]]; then
+        smc_read PDTR PSTR
+        v=$(smc_get PDTR)
+        [[ "$v" =~ ^[0-9.]+$ ]] && FL_IN_W=$(awk -v w="$v" 'BEGIN { printf "%.1f", w }')
+        v=$(smc_get PSTR)
+        [[ "$v" =~ ^[0-9.]+$ ]] && FL_LOAD_W=$(awk -v w="$v" 'BEGIN { printf "%.1f", w }')
+    fi
+    if [[ -z "$FL_IN_W" ]]; then
+        v=$(io_sub "$io" PowerTelemetryData SystemPowerIn)
+        [[ "$v" =~ ^[0-9]+$ ]] && FL_IN_W=$(awk -v m="$v" 'BEGIN { printf "%.1f", m / 1000 }')
+    fi
+    if [[ -z "$FL_LOAD_W" ]]; then
+        v=$(io_sub "$io" PowerTelemetryData SystemLoad)
+        [[ "$v" =~ ^[0-9]+$ ]] && FL_LOAD_W=$(awk -v m="$v" 'BEGIN { printf "%.1f", m / 1000 }')
+    fi
     FL_NCR=$(io_sub "$io" ChargerData NotChargingReason)
     [[ "$FL_NCR" =~ ^[0-9]+$ ]] || FL_NCR=0
     return 0
