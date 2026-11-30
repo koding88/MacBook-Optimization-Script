@@ -2,3 +2,4 @@
 *.log
 *.swp
 helpers/bin/
+tests/out/
