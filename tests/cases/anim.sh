@@ -77,7 +77,7 @@ if (( major <= 15 )); then
     dock=$(pgrep -x Dock | head -1)
 
     check "apply recommended" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 1
 key r
@@ -92,7 +92,7 @@ EOF
 
     dock=$(pgrep -x Dock | head -1)
     check "put back" drive vi 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 1
 key u
@@ -106,13 +106,13 @@ EOF
     check "Dock restarted" running Dock "$dock"
 
     PICK=0   # row 1: Mission Control animation (not recommended)
-    steps='timeout 60
+    steps='timeout 30
 key 6
 key 1
 key 1'
 else
     check "greyed rows and nothing recommended on $major" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 1
 expect macOS 15 and earlier only
@@ -121,7 +121,7 @@ home
 key q
 EOF
     PICK=5   # row 6: Reduce motion
-    steps='timeout 60
+    steps='timeout 30
 key 6
 key 1
 key 6'

@@ -7,7 +7,7 @@ gl_val() { defaults read -g com.apple.SwiftUI.DisableSolarium 2>/dev/null || pri
 major=$(sw_vers -productVersion | cut -d. -f1)
 if (( major < 26 )); then
     check "greyed before macOS 26" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 3
 expect Liquid Glass: Needs macOS 26\+
@@ -22,7 +22,7 @@ before=$(gl_val)
 check "starts not set" eq "$before" absent
 
 check "set" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 3
 expect DisableSolarium flag: Default
@@ -37,7 +37,7 @@ check "written" eq "$(gl_val)" 1
 check "history: set rc 0" eq "$(last_rc K_it_glass)" 0
 
 check "put back" drive zh 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 3
 expect DisableSolarium 标志：开

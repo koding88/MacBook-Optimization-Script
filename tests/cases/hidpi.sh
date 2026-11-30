@@ -14,7 +14,7 @@ read -r num v p nw nh <<< "$(awk -F'|' '$1 == "X" {
 
 if [[ -z "$num" ]]; then
     check "no external display: the screen says so" drive en 78 <<'EOF'
-timeout 60
+timeout 45
 key 9
 key 3
 expect No external display is connected
@@ -33,7 +33,7 @@ printf '     display row %s: vendor %s product %s, %s×%s px; file %s\n' "$num" 
 check "no file before" eq "$([[ -e "$f" || -L "$f" ]] && printf exists)" ""
 if [[ -e "$sysf" ]]; then
     check "macOS's own file: the screen says so" drive en 78 <<'EOF'
-timeout 60
+timeout 45
 key 9
 key 3
 expect macOS has its own file
@@ -66,7 +66,7 @@ PY
 pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$f" 2>/dev/null; }
 
 check "write" drive en 78 <<EOF
-timeout 60
+timeout 45
 key 9
 key 3
 key $num
@@ -91,7 +91,7 @@ check "scale-resolutions" entries_ok
 check "history: write rc 0" eq "$(last_rc K_it_hidpi)" 0
 
 check "remove" drive zh 50 <<EOF
-timeout 60
+timeout 45
 key 9
 key 3
 key $num

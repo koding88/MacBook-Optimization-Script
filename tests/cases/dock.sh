@@ -1,7 +1,8 @@
 # kind: write
 # Interface › Dock: apply recommended, read every key back, put back; then
 # set one row and put it back by typing its number again. Each change
-# restarts the Dock.
+# restarts the Dock. A show and hide time already faster than macopt's is
+# left alone.
 
 rd() { defaults read "$1" "$2" 2>/dev/null || printf absent; }
 # same <got> <want> — equal; numbers compare as numbers
@@ -57,6 +58,10 @@ ROWS=(
     "com.apple.dock|launchanim|bool|0|1"
     "com.apple.dock|show-recents|bool|0|0"
 )
+# A show and hide time faster than macopt's 0.15: "recommended" must leave
+# it alone (never slower), so it is the start value from here on.
+orig_mod=$(rd com.apple.dock autohide-time-modifier)
+defaults write com.apple.dock autohide-time-modifier -float 0.1
 START=()
 for i in "${!ROWS[@]}"; do
     row "$i"
@@ -72,7 +77,7 @@ check "some recommended row to change" eq "$(( need > 0 ))" 1
 
 dock=$(pgrep -x Dock | head -1)
 check "apply recommended" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 2
 key r
@@ -84,10 +89,11 @@ EOF
 read_back "recommended" after_rec
 check "history: apply rc 0" eq "$(last_rc K_it_dock)" 0
 check "Dock restarted" running Dock "$dock"
+check "faster show and hide time kept" same "$(rd com.apple.dock autohide-time-modifier)" 0.1
 
 dock=$(pgrep -x Dock | head -1)
 check "put back" drive zh 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 2
 key u
@@ -103,7 +109,7 @@ check "Dock restarted" running Dock "$dock"
 PICK=5   # row 6: Recent apps in the Dock
 dock=$(pgrep -x Dock | head -1)
 check "row 6: set" drive vi 50 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 2
 key 6
@@ -118,7 +124,7 @@ check "Dock restarted" running Dock "$dock"
 
 dock=$(pgrep -x Dock | head -1)
 check "row 6: put back by typing the ✓ row" drive en 78 <<'EOF'
-timeout 60
+timeout 30
 key 6
 key 2
 key 6
@@ -130,3 +136,10 @@ EOF
 read_back "row 6 put back" at_start
 check "history: row put back rc 0" eq "$(last_rc K_it_dock)" 0
 check "Dock restarted" running Dock "$dock"
+
+if [[ "$orig_mod" == absent ]]; then
+    defaults delete com.apple.dock autohide-time-modifier
+else
+    defaults write com.apple.dock autohide-time-modifier -float "$orig_mod"
+fi
+check "show and hide time as before the case" same "$(rd com.apple.dock autohide-time-modifier)" "$orig_mod"
