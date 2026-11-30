@@ -47,8 +47,9 @@ CI runs the same check on every commit of a pull request.
 
 - `bash tools/check-i18n.sh`: every user-visible string has a key in
   `src/i18n/en.sh`, `vi.sh` and `zh.sh`.
-- `tests/run.sh`: the read-only cases run on your Mac. Cases that change the
-  Mac (`# kind: write`) only run on CI.
+- `tests/run.sh`: the read-only cases run on your Mac (items that act as
+  soon as they open are left out). Cases that change the Mac
+  (`# kind: write`) only run on CI.
 - Follow the rules in [docs/repository-structure.md](docs/repository-structure.md):
   stock `/bin/bash` 3.2, no new dependencies, every change read back and
   undoable, sudo only through `auth_sudo` and `task_run`.
