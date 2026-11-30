@@ -1,17 +1,23 @@
 # kind: read
-# Open every item of every group and go back, in each language of
-# $WALK_LANGS (default all three) at 78 and 50 columns. Nothing is
-# confirmed, so nothing changes.
+# Open every item of every group and go back, then About and History, in
+# each language of $WALK_LANGS (default all three) at 78 and 50 columns.
+# Nothing is confirmed. Four items act as soon as they open (a report file on
+# the Desktop, a speed test, sudo for DNS and Wi-Fi); they are opened on CI
+# only.
+WALK_CI_ONLY=" K_it_report K_it_netq K_it_dns K_it_wifi "
 
 walk_steps() {
-    local g n i
+    local g k last="" i=0
     printf 'timeout 180\n'
-    while read -r g n; do
-        for (( i = 1; i <= n; i++ )); do
-            printf 'key %s\nkey %s\nhome\n' "$g" "$i"
-        done
-    done < <(menu_counts)
-    printf 'key q\n'
+    while IFS='|' read -r g k; do
+        [[ "$g" == "$last" ]] || { last=$g; i=0; }
+        i=$(( i + 1 ))
+        if [[ "${GITHUB_ACTIONS:-}" != true && "$WALK_CI_ONLY" == *" $k "* ]]; then
+            continue
+        fi
+        printf 'key %s\nkey %s\nhome\n' "$g" "$i"
+    done < <(sed -n 's/^[[:space:]]*"\([1-9]\)|\([A-Za-z_]*\)|.*/\1|\2/p' src/menu.sh)
+    printf 'key a\nhome\nkey h\nhome\nkey q\n'
 }
 
 for lang in ${WALK_LANGS:-en vi zh}; do
