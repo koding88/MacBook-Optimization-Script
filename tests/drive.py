@@ -26,6 +26,7 @@ import termios
 
 SGR = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]')
 QUIET = 0.6          # seconds without output that count as "waiting for input"
+PROMPT = re.compile('[❯↵]'.encode())
 # The main menu: its last group line, "9  ● <name>" (item lines have no dot).
 MAIN = re.compile(' 9  ● '.encode())
 
@@ -80,14 +81,19 @@ def fail(code, why):
 
 
 def quiet():
+    """Wait until macopt asks for input: the output has stopped and ends
+    near a prompt (❯, or ↵ for "press Enter"). A screen that is still
+    measuring something can be silent for a long time without a prompt."""
     end = time.time() + limit
     while time.time() < end:
         pump(0.1)
         if not alive:
             return
         if since and time.time() - last >= QUIET:
-            return
-    fail(2, 'screen never settled')
+            tail = SGR.sub(b'', since)[-600:]
+            if PROMPT.search(tail):
+                return
+    fail(2, 'no prompt within %ds' % limit)
 
 
 for step in steps:

@@ -16,6 +16,7 @@ drive() {
     local lang="${1:-en}" cols="${2:-78}" log
     DRIVE_N=$(( DRIVE_N + 1 ))
     log="$CASE_OUT/drive$DRIVE_N.$lang.$cols.log"
+    printf '…    %s %s at %s columns (%s)\n' "$CASE" "$lang" "$cols" "$(date +%H:%M:%S)"
     if ! python3 tests/drive.py "$log" "$cols" "$lang"; then
         show_log "$log"
         return 1
