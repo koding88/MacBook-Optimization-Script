@@ -2,9 +2,13 @@
 # read-only token and no secrets; the repository asks the owner to approve
 # runs from outside contributors first.
 name: ci
-# Runs started by hand show the cases they run; pushes and pull requests keep
+# Two tiers. Quick (pushes to and pull requests into develop): every write
+# case on the four runners, and the walk in English at 50 columns. Full
+# (main, and runs started by hand unless "full" is off): the walk in all
+# three languages at 78 and 50 columns on every runner as well.
+# Runs started by hand show what they run; pushes and pull requests keep
 # GitHub's default title (the commit message or the PR title).
-run-name: "${{ github.event_name == 'workflow_dispatch' && format('tests: {0}', inputs.cases || 'all cases') || ' ' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('tests: {0}', inputs.cases || (inputs.full && 'full run' || 'quick run')) || ' ' }}"
 
 on:
   # Other branches run by hand (Actions › ci › Run workflow, or
@@ -18,6 +22,14 @@ on:
     inputs:
       cases:
         description: Case names to run (space separated); empty runs all
+        required: false
+        default: ''
+      full:
+        description: Full run (the walk in every language and width)
+        type: boolean
+        default: true
+      runner:
+        description: Only this runner (e.g. macos-26-intel); empty runs all
         required: false
         default: ''
 
@@ -59,25 +71,25 @@ jobs:
   tests:
     # The cases drive macopt in a pseudo-terminal. "write" cases change the
     # runner for real (it is thrown away afterwards) and put everything back.
-    # Five jobs, the most macOS jobs a free plan runs at once: every case on
-    # each runner with the walk in English, and the walk in Vietnamese and
-    # Chinese on one more.
-    name: tests (${{ matrix.os }}, ${{ matrix.langs }})
+    # Five jobs, the most macOS jobs a plan runs at once: every case on each
+    # runner, and a fifth job for the walk. A full run also walks in English
+    # on each runner, and in Vietnamese and Chinese on the fifth.
+    name: tests (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, langs: en }
-          - { os: macos-15-intel, langs: en }
-          - { os: macos-26, langs: en }
-          - { os: macos-26-intel, langs: en }
-          - { os: macos-26, langs: vi zh, only: walk }
+          - { name: macos-15, os: macos-15 }
+          - { name: macos-15-intel, os: macos-15-intel }
+          - { name: macos-26, os: macos-26 }
+          - { name: macos-26-intel, os: macos-26-intel }
+          - { name: walk, os: macos-26, only: walk }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
-      WALK_LANGS: ${{ matrix.langs }}
+      FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.full) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -87,11 +99,21 @@ jobs:
           sw_vers -productVersion; uname -m; sysctl -n hw.model
           csrutil status || true
       - name: Cases
-        # A run limited to some cases skips the extra walk-only job.
-        if: ${{ !(inputs.cases && matrix.only) }}
+        # A run limited to some cases skips the extra walk-only job; one
+        # limited to a runner skips the others.
+        if: ${{ !(inputs.cases && matrix.only) && (!inputs.runner || inputs.runner == matrix.os) }}
         env:
           CASES: ${{ inputs.cases || matrix.only }}
-        run: tests/run.sh ${CASES:-}
+          ONLY: ${{ matrix.only }}
+        run: |
+          if [[ "$ONLY" == walk ]]; then
+            if [[ "$FULL" == true ]]; then export WALK_LANGS="vi zh"; else export WALK_LANGS=en WALK_COLS=50; fi
+          elif [[ "$FULL" == true ]]; then
+            export WALK_LANGS=en
+          else
+            export TEST_SKIP=walk
+          fi
+          tests/run.sh ${CASES:-}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
