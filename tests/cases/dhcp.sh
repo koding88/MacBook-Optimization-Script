@@ -1,7 +1,8 @@
 # kind: write
 # Network › Renew DHCP lease on the port in use: macOS reports a new lease,
 # and the network comes back (address, default route, HTTPS to github.com).
-# Risky on a runner: losing the network loses the job. Run it on its own.
+# Risky on a runner: losing the network loses the job, so it waits up to a
+# minute for the network to come back before the next case.
 
 # dh_ports — the DHCP ports in the screen's order (src/core/netsec.sh dh_read)
 dh_ports() {
@@ -26,8 +27,7 @@ online() { # online <dev> — up to 60 s for an address and an answer from githu
 dev=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2; exit }')
 n=$(dh_ports | grep -nx "$dev" | cut -d: -f1)
 if [[ -z "$dev" || -z "$n" ]]; then
-    printf 'skip the port in use (%s) holds no DHCP lease\n' "${dev:-none}"
-    exit 0
+    skip "the port in use (${dev:-none}) holds no DHCP lease"
 fi
 ip=$(ipconfig getifaddr "$dev")
 old=$(lease "$dev")

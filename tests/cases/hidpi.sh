@@ -22,8 +22,7 @@ key
 home
 key q
 EOF
-    printf 'skip no external display (setmode.js list: built-in only)\n'
-    exit $(( FAILS > 0 ))
+    skip "no external display (setmode.js list: built-in only)"
 fi
 
 vdir="/Library/Displays/Contents/Resources/Overrides/DisplayVendorID-$(printf %x "$v")"
@@ -40,8 +39,7 @@ expect macOS has its own file
 home
 key q
 EOF
-    printf 'skip macOS has its own override for this display: %s\n' "$sysf"
-    exit $(( FAILS > 0 ))
+    skip "macOS has its own override for this display: $sysf"
 fi
 vdir_before=no
 [[ -e "$vdir" ]] && vdir_before=yes

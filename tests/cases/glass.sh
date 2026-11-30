@@ -14,8 +14,7 @@ expect Liquid Glass: Needs macOS 26\+
 home
 key q
 EOF
-    printf 'skip DisableSolarium: macOS %s, the item needs 26+ (min:2600 in src/menu.sh)\n' "$(sw_vers -productVersion)"
-    exit $(( FAILS > 0 ))
+    skip "DisableSolarium: macOS $(sw_vers -productVersion), the item needs 26+ (min:2600 in src/menu.sh)"
 fi
 
 before=$(gl_val)

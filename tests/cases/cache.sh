@@ -63,8 +63,7 @@ app_listed() {
 
 for d in "$A" "$B" "$P" "$K" "$R" "$H"; do
     if [[ -e "$C/$d" ]]; then
-        printf 'skip %s already exists on this runner\n' "$C/$d"
-        exit 0
+        skip "$C/$d already exists on this runner"
     fi
 done
 blob "$C/$A/data.bin" 8

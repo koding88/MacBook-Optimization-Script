@@ -31,8 +31,7 @@ md_all() {
 
 printf '     before: / %s, Data %s\n' "$(md /)" "$( [[ -d "$DATA" ]] && md "$DATA")"
 if ! md_all on; then
-    printf 'skip Spotlight indexing is not on for the startup disk here\n'
-    exit 0
+    skip "Spotlight indexing is not on for the startup disk here"
 fi
 
 check "turn off" drive en 78 <<'EOF'

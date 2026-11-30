@@ -83,8 +83,7 @@ KEEP=(
 
 for f in "$APP" "${LEFT[@]}" "${KEEP[@]}" "$SYS"; do
     if [[ -e "$f" ]]; then
-        printf 'skip %s already exists on this runner\n' "$f"
-        exit 0
+        skip "$f already exists on this runner"
     fi
 done
 check "build the fake app" mk_app "$APP" "$ID"
