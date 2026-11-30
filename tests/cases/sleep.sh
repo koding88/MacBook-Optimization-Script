@@ -17,7 +17,25 @@ pm_live() { pmset -g 2>/dev/null | awk -v k="$1" '$1 == k { print $2; exit }'; }
 
 before=$(pm_snap)
 printf '     start: %s\n' "$before"
-check "pmset has hibernatemode" eq "$(pm_vals hibernatemode | grep -c .)" 1
+
+# Apple silicon virtual Macs have no hibernatemode: the presets are greyed
+# out and picking one changes nothing.
+if [[ -z "$(pm_vals hibernatemode)" ]]; then
+    check "presets greyed out" drive en 78 <<'EOF'
+key 2
+key 3
+expect Apple default +this Mac has no sleep image setting
+key 3
+expect Sleep mode
+home
+key q
+EOF
+    check "unchanged" eq "$(pm_snap)" "$before"
+    check "history: nothing ran" eq "$(last_rc K_it_sleep)" ""
+    printf 'skip apply and undo: pmset has no hibernatemode on this Mac\n'
+    return 0
+fi
+check "one hibernatemode" eq "$(pm_vals hibernatemode | grep -c .)" 1
 
 # 1. Hibernate every time (hibernatemode 25), undone in Chinese at 50 columns.
 check "apply hibernate" drive en 78 <<'EOF'
