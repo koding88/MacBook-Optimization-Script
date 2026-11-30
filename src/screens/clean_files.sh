@@ -49,7 +49,7 @@ cf_auto_note() {
     note "$(t K_clx_e_auto)"
 }
 
-cf_section() { section "$(trunc_text "$(( W - 7 ))" "$1")" "${C_HUE[CUR_G]}"; }
+cf_section() { section "$1" "${C_HUE[CUR_G]}"; }
 
 cf_wait() {
     (( UI_COLOR == 1 )) || return 0
