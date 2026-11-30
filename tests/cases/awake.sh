@@ -62,7 +62,8 @@ check "history: run rc 0" eq "$(last_rc K_it_caff)" 0
 
 # 2. Sleep turned off system-wide (as a lid-closed keep-awake leaves it when
 # macopt is killed): macopt says so, and "Allow sleep again" puts it back.
-if [[ "$sd_before" != 0 ]]; then
+# On the runners pmset -g has no SleepDisabled line until sleep is turned off.
+if [[ "$sd_before" == 1 ]]; then
     printf 'skip allow sleep again: SleepDisabled starts at "%s"\n' "$sd_before"
 else
     check "turn sleep off" sudo -n pmset -a disablesleep 1
@@ -78,7 +79,8 @@ key
 home
 key q
 EOF
-    check "sleep is back on" eq "$(sleep_off)" 0
+    printf '     SleepDisabled now "%s" (started "%s")\n' "$(sleep_off)" "$sd_before"
+    check "sleep is back on" eval '[[ "$(sleep_off)" != 1 ]]'
     check "history: allow rc 0" eq "$(last_rc K_it_caff)" 0
-    [[ "$(sleep_off)" == 0 ]] || sudo -n pmset -a disablesleep 0
+    [[ "$(sleep_off)" != 1 ]] || sudo -n pmset -a disablesleep 0
 fi
