@@ -136,6 +136,8 @@ for step in steps:
 end = time.time() + 30
 while alive and time.time() < end:
     pump(0.2)
+if alive:
+    fail(3, 'macopt did not exit')
 _, status = os.waitpid(pid, 0)
 log.close()
 code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128
