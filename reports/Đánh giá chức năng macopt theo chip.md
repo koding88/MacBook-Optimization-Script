@@ -351,7 +351,7 @@ Chi tiết, nguồn và mã thử: `research_notes/Xác minh trực tuyến/alde
 - **Intel:** ghi `BCLM`, và `BFCL` = giới hạn − 5 như bclm làm. Daemon chỉ ghi lại khi giá trị bị reset. Lý do (FACT, [README bclm](https://github.com/zackelia/bclm)): SMC có thể bị reset, nên bclm có lệnh `persist`. Điều này thay cho quyết định cũ "Intel chỉ ghi một lần".
 - **Cách ghi SMC:** dùng JXA (`src/jxa/charge.js`), không dùng helper C. File chỉ được ghi `CHTE/CH0B/CH0C/BCLM/BFCL`, ghi xong đọc lại để kiểm.
   - FACT (LOCAL 13.2): chạy bằng user thường thì kernel từ chối ghi.
-  - UNKNOWN: JXA có chạy ổn trong launchd daemon hay không. Màn hình hiện mã thoát gần nhất của job.
+  - ~~UNKNOWN: JXA có chạy ổn trong launchd daemon hay không.~~ **FACT (LOCAL, M2 Pro 13.2, 30/11, chạy thật với sudo):** cài với giới hạn 80% thì job chạy mỗi phút, 5 lần chạy đều mã thoát 0, `CHTE` = 01000000, macOS báo "Battery Is Not Charging", bộ sạc vẫn cấp điện và pin không xả. Gỡ thì cả 4 bước ✓ và khoảng một phút sau máy sạc lại. Intel và các bản macOS khác vẫn UNKNOWN.
 - **Chế độ năng lượng:** luôn ghi bằng `pmset -a`. Chế độ A chỉ bật Low Power, không đổi hẹn giờ. Máy chỉ có High Power khi cắm sạc thì ghi `-c`.
 - **Ghi chú triển khai:** tự bật khi mở nắp không lưu giá trị cũ, vì lựa chọn "mặc định Apple" đã là cách hoàn tác. Trên Intel, mục này chỉ mở cho `MacBookPro13,x` trở lên và `MacBook10,1`. MacBook Air 2018–2020: UNKNOWN, chưa có nguồn xác nhận.
 
