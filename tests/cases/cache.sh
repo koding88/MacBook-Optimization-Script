@@ -102,7 +102,7 @@ check "com.apple.* not numbered" test -z "$(row_no en 78 'com\.apple\.macopttest
 check "com.apple.*: macOS manages it" has en 78 'com\.apple\.macopttest .*macOS manages it'
 check "running app's cache not numbered" test -z "$(row_no en 78 'com\.example\.macopttest\.run ')"
 check "running app's cache: in use" has en 78 'com\.example\.macopttest\.run .*in use, close it first'
-check "helper of the running app: in use" has en 78 'com\.example\.macopttest\.run\.Shi.*in use, close it first'
+check "helper of the running app: in use" has en 78 'com\.example\.macopttest\.run\.Sh.*in use, close it first'
 check "nothing changed by the list" eq "$(files "$C/$A" | wc -w | tr -d ' ')" 2
 
 # 2. Delete A and the plain-named one, in Vietnamese at 50 columns.
