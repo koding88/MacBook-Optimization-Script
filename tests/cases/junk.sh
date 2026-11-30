@@ -1,0 +1,145 @@
+# kind: write
+# Cleanup › Trash, installers, builds: seed fake installers in Downloads and
+# Desktop and fake build folders, move the picked ones to the Trash through
+# the TUI (Finder), check exactly those moved, then empty the Trash.
+
+D="$HOME/Downloads"
+DT="$HOME/Desktop"
+BD="$HOME/macopttest-builds"
+TR="$HOME/.Trash"
+
+scr() { perl -pe 's/\e\[[0-9;?]*[A-Za-z]//g; s/\r/\n/g' "$CASE_OUT/drive$DRIVE_N.$1.$2.log" 2>/dev/null; }
+row_no() { scr "$1" "$2" | sed -nE "s#^ +([0-9]+) +$3.*#\1#p" | head -n 1; }
+has() { scr "$1" "$2" | grep -Eq "$3"; }
+blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1048576 count="$2" 2>/dev/null; }
+
+# in_trash <name> — 0 when ~/.Trash holds it; 2 when the Trash cannot be read
+in_trash() {
+    ls -A "$TR" > /dev/null 2>&1 || { printf '     ~/.Trash not readable\n'; return 2; }
+    [[ -e "$TR/$1" ]]
+}
+
+trash_clean() { # ~/.Trash has nothing but .DS_Store
+    ls -A "$TR" > /dev/null 2>&1 || { printf '     ~/.Trash not readable\n'; return 2; }
+    [[ -z "$(find "$TR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null)" ]]
+}
+
+if ls "$D" "$DT" "$BD" 2>/dev/null | grep -q macopttest || [[ -e "$BD" ]]; then
+    printf 'skip macopttest files already exist on this runner\n'
+    exit 0
+fi
+mkdir -p "$D" "$DT"
+if ! ls "$D" > /dev/null 2>&1 || ! ls "$DT" > /dev/null 2>&1; then
+    printf 'skip Downloads or Desktop cannot be read here: %s\n' "$(ls "$D" "$DT" 2>&1 | head -n 2)"
+    exit 0
+fi
+
+# Installers: a and b go, keep stays; notes and deep are not installers here.
+blob "$D/macopttest-a.dmg" 3
+blob "$D/macopttest-sub/macopttest-b.pkg" 2
+blob "$DT/macopttest-keep.iso" 1
+blob "$D/macopttest-notes.txt" 1
+blob "$D/macopttest-deep/x/y/macopttest-deep.dmg" 1
+# An image that is attached: shown, not numbered.
+dev=""
+if hdiutil create -quiet -size 2m -fs HFS+ -volname macopttest -layout NONE "$D/macopttest-attached.dmg"; then
+    dev=$(hdiutil attach -nobrowse -noautoopen -noverify "$D/macopttest-attached.dmg" 2>/dev/null | awk 'NR == 1 { print $1 }')
+fi
+printf '     attached image: %s\n' "${dev:-none}"
+
+# Build folders: proj1 (fresh, in use) and proj2 (old) go; proj4 stays; proj3
+# has no package.json, so it is not a build folder.
+blob "$BD/proj1/node_modules/a/data.bin" 4
+touch "$BD/proj1/package.json"
+blob "$BD/proj4/node_modules/x/node_modules/y/data.bin" 1
+blob "$BD/proj4/node_modules/x/data.bin" 2
+touch "$BD/proj4/package.json"
+blob "$BD/proj2/target/debug/data.bin" 2
+touch "$BD/proj2/Cargo.toml"
+touch -t "$(date -v-30d +%Y%m%d%H%M)" "$BD/proj2/target" "$BD/proj2/Cargo.toml"
+blob "$BD/proj3/node_modules/data.bin" 1
+
+# 1. The installer list.
+check "installer list" drive en 78 <<'EOF'
+key 5
+key 5
+key 2
+expect Installers:
+key 0
+home
+key q
+EOF
+na=$(row_no en 78 '~/Downloads/macopttest-a\.dmg')
+nb=$(row_no en 78 '~/Downloads/macopttest-sub/macopttest-b\.pkg')
+nk=$(row_no en 78 '~/Desktop/macopttest-keep\.iso')
+printf '     numbers: a=%s b=%s keep=%s\n' "$na" "$nb" "$nk"
+check "dmg numbered" test -n "$na"
+check "pkg two folders deep numbered" test -n "$nb"
+check "iso on the Desktop numbered" test -n "$nk"
+check "not an installer: not listed" eval '! has en 78 macopttest-notes'
+check "three folders deep: not listed" eval '! has en 78 macopttest-deep'
+if [[ -n "$dev" ]]; then
+    check "attached image not numbered" test -z "$(row_no en 78 '~/Downloads/macopttest-attached')"
+    check "attached image: in use" has en 78 'in use \(disk image attached\)'
+fi
+
+# 2. Two installers, then two build folders, to the Trash, in Vietnamese.
+if [[ -n "$na" && -n "$nb" ]]; then
+    check "to the Trash" drive vi 50 <<EOF
+timeout 150
+key 5
+key 5
+key 2
+key $na $nb
+expect Vào Thùng rác: 2 mục
+key y
+expect Hoàn tất
+key
+key 3
+key 2
+key ~/macopttest-builds
+expect 1  ~/macopttest-builds/proj1
+expect 2  ~/macopttest-builds/proj4
+expect 3  ~/macopttest-builds/proj2
+key 1 3
+expect Vào Thùng rác: 2 mục
+expect Một số thư mục
+key y
+expect Hoàn tất
+key
+home
+key q
+EOF
+fi
+check "dmg moved" test ! -e "$D/macopttest-a.dmg"
+check "pkg moved" test ! -e "$D/macopttest-sub/macopttest-b.pkg"
+check "dmg in the Trash" in_trash macopttest-a.dmg
+check "pkg in the Trash" in_trash macopttest-b.pkg
+check "iso kept" test -f "$DT/macopttest-keep.iso"
+check "notes kept" test -f "$D/macopttest-notes.txt"
+check "deep dmg kept" test -f "$D/macopttest-deep/x/y/macopttest-deep.dmg"
+check "proj1 node_modules moved" test ! -e "$BD/proj1/node_modules"
+check "proj2 target moved" test ! -e "$BD/proj2/target"
+check "proj4 node_modules kept" test -f "$BD/proj4/node_modules/x/data.bin"
+check "proj3 node_modules kept" test -f "$BD/proj3/node_modules/data.bin"
+check "manifests kept" test -f "$BD/proj1/package.json" -a -f "$BD/proj2/Cargo.toml"
+check "history: to the Trash rc 0" eq "$(last_rc K_it_junk)" 0
+
+# 3. Empty the Trash, in Chinese at 50 columns.
+check "empty the Trash" drive zh 50 <<'EOF'
+timeout 150
+key 5
+key 5
+key 1
+key 1
+key y
+expect 完成
+key
+home
+key q
+EOF
+check "Trash empty" trash_clean
+check "history: empty rc 0" eq "$(last_rc K_it_junk)" 0
+
+[[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
+rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$BD"

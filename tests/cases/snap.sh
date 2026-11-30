@@ -1,0 +1,79 @@
+# kind: write
+# Cleanup › Snapshots, iPhone backups is report only. Make a local Time
+# Machine snapshot (tmutil) and a fake device backup, check the screen lists
+# them as tmutil and the backup's Info.plist say, remove both, check the
+# screen no longer does.
+
+BK="$HOME/Library/Application Support/MobileSync/Backup"
+DEV="$BK/00000000-MACOPTTEST"
+WHEN=2026-11-14T03:23:45Z
+
+tm_list() { tmutil listlocalsnapshots / 2>/dev/null | grep '^com\.apple\.TimeMachine\.' | sort; }
+
+# 1. A local snapshot. tmutil prints the new one's date; the list says its name.
+tm_before=$(tm_list)
+printf '     snapshots before: %s\n' "$(printf '%s' "$tm_before" | grep -c .)"
+out=$(sudo -n tmutil localsnapshot 2>&1)
+printf '     tmutil localsnapshot: %s\n' "$out"
+tm_new=$(comm -13 <(printf '%s\n' "$tm_before") <(tm_list) | head -n 1)
+tm_show=""
+if [[ "$tm_new" =~ ^com\.apple\.TimeMachine\.([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9]{2})([0-9]{2})[0-9]{2}(\.local)?$ ]]; then
+    tm_show="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}:${BASH_REMATCH[3]}"
+fi
+printf '     new snapshot: %s (shown as "%s")\n' "${tm_new:-none}" "$tm_show"
+check "tmutil made a snapshot" test -n "$tm_show"
+
+# 2. A device backup with a name and a date.
+bk_show=""
+mk_ms=0; mk_bk=0
+[[ -e "${BK%/*}" ]] || mk_ms=1
+[[ -e "$BK" ]] || mk_bk=1
+if mkdir -p "$DEV" 2>/dev/null && ls "$BK" > /dev/null 2>&1; then
+    epoch=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$WHEN" +%s)
+    bk_show=$(date -j -r "$epoch" '+%Y-%m-%d %H:%M')
+    cat > "$DEV/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Device Name</key><string>macopttest iPhone</string>
+<key>Last Backup Date</key><date>$WHEN</date>
+</dict></plist>
+EOF
+    dd if=/dev/zero of="$DEV/data.bin" bs=1048576 count=2 2>/dev/null
+else
+    printf '     backup not seeded: %s cannot be written or read here\n' "$BK"
+fi
+
+steps="key 5
+key 7
+expect Time Machine local snapshots"
+[[ -n "$tm_show" ]] && steps+=$'\n'"expect ● $tm_show"
+[[ -n "$bk_show" ]] && steps+=$'\n'"expect macopttest iPhone +[0-9.]+ MB · $bk_show"
+check "listed" drive en 78 <<EOF
+$steps
+key
+home
+key q
+EOF
+
+# 3. Remove both; the screen follows, in Chinese at 50 columns.
+if [[ -n "$tm_new" ]]; then
+    d="${tm_new#com.apple.TimeMachine.}"
+    sudo -n tmutil deletelocalsnapshots "${d%.local}" > /dev/null 2>&1
+fi
+check "snapshot deleted (tmutil)" eq "$(tm_list)" "$tm_before"
+rm -rf "$DEV"
+(( mk_bk == 1 )) && rm -rf "$BK"
+(( mk_ms == 1 )) && rm -rf "${BK%/*}"
+
+steps="key 5
+key 7
+expect 时间机器本地快照"
+[[ -z "$tm_before" ]] && steps+=$'\n'"expect 启动磁盘上没有。"
+[[ -n "$bk_show" && $mk_bk == 1 ]] && steps+=$'\n'"expect 此 Mac 上没有设备备份。"
+check "gone" drive zh 50 <<EOF
+$steps
+key
+home
+key q
+EOF
