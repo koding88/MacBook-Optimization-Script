@@ -418,13 +418,20 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - Homebrew tap.
   - Không phát hành file .zip tải tay.
 - **Ký ứng dụng:** không ký, không notarize (tác giả không có tài khoản Apple Developer).
-- **Phiên bản:** bắt đầu từ `v2.0.0-beta.1`. Tag `vX.Y.Z` là bản chính (Latest), tag `vX.Y.Z-beta.N` là Pre-release. CI kiểm tra tag khớp `MACOPT_VERSION`.
+- **Phiên bản:** bắt đầu từ `v2.0.0-beta.1`. Tag `vX.Y.Z` là bản chính (Latest), tag `vX.Y.Z-beta.N` là Pre-release. ~~CI kiểm tra tag khớp `MACOPT_VERSION`.~~ Thay bằng: phiên bản chỉ nằm trong tag, được ghi vào bản đóng gói lúc build (xem mục Phát hành bên dưới).
 - **Nhánh:** `main` (bản chính) và `develop` (nhánh thử, tag beta). Nhánh làm việc ngắn hạn `feature/*`, `fix/*` tạo PR vào `develop`; `main` chỉ nhận PR từ `develop`. FACT (30/11): repo thuộc tài khoản cá nhân, chỉ koding88 có quyền ghi; người khác fork rồi tạo PR.
 - **Luật nhánh (`main`, `develop`):** bắt buộc PR và CI xanh; cấm push thẳng, force-push và xóa nhánh. PR của người khác cần tác giả duyệt (CODEOWNERS); tác giả được vượt luật duyệt cho PR của chính mình.
 - **CI chạy thật mọi chức năng làm được trên máy ảo của GitHub:** chạy trên mọi PR, bắt buộc xanh mới merge; tác giả chấp nhận PR chờ lâu.
   - Máy: `macos-15`, `macos-15-intel`, `macos-26`, `macos-26-intel` (FACT: nhãn trong README của actions/runner-images, 11/2026).
   - Ghi thật rồi hoàn tác và đọc lại.
   - Không thử được trên máy ảo: pin, cảm biến, Touch ID, màn hình thật, T2, macOS 10.15–14 (không còn máy ảo), và các lệnh tự khởi động lại máy (trimforce).
+- **Phát hành (CD, tác giả chọn 30/11):** bấm nút "Release" trong GitHub Actions và chọn beta hoặc stable.
+  - Workflow tự tính phiên bản kế tiếp từ commit: `feat` tăng minor, `fix` tăng patch, `!` tăng major.
+  - Nó gắn tag, đóng gói (ghi số phiên bản vào `bin/macopt` lúc build), rồi tạo GitHub Release với ghi chú sinh từ commit.
+  - Phiên bản chỉ nằm trong tag, không có commit "tăng phiên bản". Lý do (FACT, tài liệu GitHub Actions): PR do `GITHUB_TOKEN` tạo không kích hoạt workflow mới, nên không có CI xanh để qua luật nhánh. Chạy từ git checkout thì macopt lấy phiên bản bằng `git describe`.
+  - Lần đầu nhập tay `2.0.0-beta.1`, vì công thức tự tính sẽ ra 0.4.0 từ 0.3.0.
+  - Beta phát hành từ `develop` (Pre-release); stable phát hành từ `main` (Latest).
+- **Chuẩn commit (tác giả chọn 30/11):** Conventional Commits 1.0. CI kiểm mọi commit trong PR (`tools/check-commits.sh`). 41 commit chưa vào `main` đã được đổi tên, giữ nguyên cây file.
 - **Thứ tự:** dọn repo, CI, app và lệnh cài, README, About/topics, rồi ra `v2.0.0-beta.1`. Sau đó mới tới Tối ưu nhanh, rồi tự cập nhật (Giai đoạn 8).
 
 **QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Tối ưu nhanh (làm sau Giai đoạn 7):**
