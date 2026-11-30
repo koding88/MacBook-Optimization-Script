@@ -1,0 +1,737 @@
+# shellcheck shell=bash
+# clean_info.sh — Cleanup group, the screens that look before anything is
+# removed: disk usage (read-only), snapshots and device backups (report
+# only), and Spotlight indexing (on, off, rebuild).
+
+# ================================================================ disk usage
+# Folders measured this session, so going back is instant. Rows are
+# "<KB or ?>\t<d|f|l|v>\t<0|1 part unreadable>\t<name>", biggest first.
+SPA_CDIR=()
+SPA_CDAT=()
+SPA_CWHEN=()
+SPA_ROWS=""
+SPA_WHEN=""
+SPA_DENIED=0
+SPA_MSG=""
+
+# spa_purg <free KB> — bytes macOS frees on its own beyond df's free space;
+# empty when unknown or negligible. Finder's "available" is the volume's
+# capacity for important usage; diskutil's container free space is the
+# fallback (on 13.2 it equals df's free, so it rarely shows anything).
+spa_purg() {
+    local avail=$(( $1 * 1024 )) imp d
+    imp=$(osascript -l JavaScript -e 'ObjC.import("Foundation"); var v = Ref();
+$.NSURL.fileURLWithPath("/").getResourceValueForKeyError(v, $.NSURLVolumeAvailableCapacityForImportantUsageKey, null);
+ObjC.unwrap(v[0])' 2>/dev/null)
+    [[ "$imp" =~ ^[0-9]+$ ]] \
+        || imp=$(diskutil info / 2>/dev/null | sed -n 's/.*Container Free Space:.*(\([0-9]*\) Bytes).*/\1/p' | head -n 1)
+    [[ "$imp" =~ ^[0-9]+$ ]] || return 0
+    d=$(( imp - avail ))
+    (( d >= 100000000 )) && printf '%s' "$d"
+}
+
+spa_disk_rows() {
+    local vol=/ size="" avail="" used purg
+    [[ -d /System/Volumes/Data ]] && vol=/System/Volumes/Data
+    read -r _ size _ avail _ <<< "$(df -k "$vol" 2>/dev/null | tail -n 1)"
+    if ! [[ "$size" =~ ^[0-9]+$ && "$avail" =~ ^[0-9]+$ ]] || (( size == 0 )); then
+        mon_row "$(t K_spa_size)" "$(t K_st_unknown)"
+        return 0
+    fi
+    used=$(( size - avail ))
+    mon_row "$(t K_spa_size)" "$(fmt_bytes "$(( size * 1024 ))" 1000)"
+    mon_row "$(t K_spa_used)" "$(fmt_bytes "$(( used * 1024 ))" 1000) $C_MUTED($(( used * 100 / size ))%)$C_RESET"
+    mon_row "$(t K_spa_free)" "$(fmt_bytes "$(( avail * 1024 ))" 1000)"
+    purg=$(spa_purg "$avail")
+    if [[ -n "$purg" ]]; then
+        mon_row "$(t K_spa_purg)" "≈ $(fmt_bytes "$purg" 1000)"
+        printf '\n'
+        note "$(t K_spa_purg_n)"
+    fi
+}
+
+screen_space() {
+    local home="${HOME%/}"
+    while :; do
+        act_open "$(t K_spa_body)"
+        spa_disk_rows
+        printf '\n'
+        ui_item 1 "$(t K_spa_o_home)" "~"
+        ui_item 2 "$(t K_spa_o_apps)" "/Applications"
+        ui_item 3 "$(t K_spa_o_lib)" "~/Library"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) spa_browse "$home" ;;
+            2) spa_browse /Applications ;;
+            3) spa_browse "$home/Library" ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# spa_scan_rows <dir> — prints the rows (unsorted). Runs in a subshell: it
+# changes folder and globbing. 3 when the folder cannot be read.
+spa_scan_rows() {
+    local kids=() dirs=() ops=() k i j n pdev devs line kb name tmp errs
+    cd "$1" 2>/dev/null && [[ -r . && -x . ]] || return 3
+    shopt -s nullglob dotglob
+    for k in *; do
+        # A name with a tab or newline would break the row format.
+        [[ "$k" == *$'\t'* || "$k" == *$'\n'* ]] && continue
+        kids[${#kids[@]}]="$k"
+    done
+    n=${#kids[@]}
+    (( n > 0 )) || return 0
+
+    # Another volume inside (e.g. ~/OrbStack) is listed, never measured.
+    pdev=$(stat -f %d . 2>/dev/null)
+    for k in "${kids[@]}"; do
+        [[ -d "$k" && ! -L "$k" ]] && dirs[${#dirs[@]}]="$k"
+    done
+    devs=" "
+    if (( ${#dirs[@]} > 0 )); then
+        i=0
+        while IFS= read -r line; do
+            [[ "$line" != "$pdev" ]] && devs+="$i "
+            i=$(( i + 1 ))
+        done < <(stat -f %d -- "${dirs[@]}" 2>/dev/null)
+        # A folder that vanished meanwhile shifts the lines: ask one by one.
+        if (( i != ${#dirs[@]} )); then
+            devs=" "
+            for (( i = 0; i < ${#dirs[@]}; i++ )); do
+                [[ "$(stat -f %d -- "${dirs[i]}" 2>/dev/null)" == "$pdev" ]] || devs+="$i "
+            done
+        fi
+    fi
+    local other=$'\n'
+    for (( i = 0; i < ${#dirs[@]}; i++ )); do
+        [[ "$devs" == *" $i "* ]] && other+="${dirs[i]}"$'\n'
+    done
+    for k in "${kids[@]}"; do
+        [[ "$other" == *$'\n'"$k"$'\n'* ]] || ops[${#ops[@]}]="$k"
+    done
+
+    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 1
+    errs=""
+    (( ${#ops[@]} > 0 )) && errs=$(du -skPx -- "${ops[@]}" 2>&1 > "$tmp")
+    # Folders with something unreadable inside: the first part of each path.
+    local bad=$'\n'
+    while IFS= read -r line; do
+        [[ "$line" == "du: "* ]] || continue
+        line="${line#du: }"
+        line="${line%: *}"
+        bad+="${line%%/*}"$'\n'
+    done <<< "$errs"
+
+    # du prints the operands in order and skips the ones it cannot read.
+    j=0
+    local got=()
+    while IFS= read -r line; do
+        kb="${line%%$'\t'*}"
+        name="${line#*$'\t'}"
+        [[ "$kb" =~ ^[0-9]+$ ]] || continue
+        for (( i = j; i < ${#ops[@]}; i++ )); do
+            if [[ "${ops[i]}" == "$name" ]]; then
+                got[i]="$kb"
+                j=$(( i + 1 ))
+                break
+            fi
+        done
+    done < "$tmp"
+    rm -f "$tmp"
+
+    for (( i = 0; i < ${#ops[@]}; i++ )); do
+        k="${ops[i]}"
+        if [[ -L "$k" ]]; then line=l
+        elif [[ -d "$k" ]]; then line=d
+        else line=f
+        fi
+        j=0
+        [[ -n "${got[i]:-}" && "$bad" == *$'\n'"$k"$'\n'* ]] && j=1
+        printf '%s\t%s\t%s\t%s\n' "${got[i]:-?}" "$line" "$j" "$k"
+    done
+    while IFS= read -r k; do
+        [[ -n "$k" ]] && printf '%s\t%s\t%s\t%s\n' "-" v 0 "$k"
+    done <<< "${other#$'\n'}"
+    return 0
+}
+
+# spa_measure <dir> [again] — SPA_ROWS, SPA_WHEN, SPA_DENIED for <dir>, from
+# this session's results unless asked to measure again.
+spa_measure() {
+    local dir="$1" i out rc
+    if [[ -n "${2:-}" ]]; then
+        # The folder and everything measured under it.
+        for (( i = 0; i < ${#SPA_CDIR[@]}; i++ )); do
+            [[ "${SPA_CDIR[i]}" == "$dir" || "${SPA_CDIR[i]}" == "$dir"/* ]] && SPA_CDIR[i]=""
+        done
+    fi
+    for (( i = 0; i < ${#SPA_CDIR[@]}; i++ )); do
+        if [[ "${SPA_CDIR[i]}" == "$dir" ]]; then
+            SPA_ROWS="${SPA_CDAT[i]}"
+            SPA_WHEN="${SPA_CWHEN[i]%%|*}"
+            SPA_DENIED="${SPA_CWHEN[i]#*|}"
+            return 0
+        fi
+    done
+
+    act_open ""
+    [[ "$dir" == "${HOME%/}" ]] && { note "$(t K_spa_tcc)"; printf '\n'; }
+    printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
+    printf '  %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 4 ))" "$(t K_spa_slow)")" "$C_RESET"
+    out=$(spa_scan_rows "$dir")
+    rc=$?
+    SPA_DENIED=0
+    (( rc == 3 )) && SPA_DENIED=1
+    # Unknown sizes ("?", "-") sort as 0, so they end up last.
+    SPA_ROWS=$(printf '%s\n' "$out" | awk 'NF' | sort -t "$(printf '\t')" -k1,1nr)
+    SPA_WHEN=$(date +%H:%M)
+    i=${#SPA_CDIR[@]}
+    SPA_CDIR[i]="$dir"
+    SPA_CDAT[i]="$SPA_ROWS"
+    SPA_CWHEN[i]="$SPA_WHEN|$SPA_DENIED"
+}
+
+# spa_draw <dir> — the list; SPA_NAMES[] / SPA_TYPES[] / SPA_KBS[] hold the
+# numbered rows.
+spa_draw() {
+    local dir="$1" i n=0 total=0 unk=0 part=0 rest=0 restkb=0 kb type pt name size key shown
+    local nw=$(( W - 19 )) pts=()
+    SPA_NAMES=(); SPA_TYPES=(); SPA_KBS=()
+    act_open ""
+    shown=$(tilde "$dir")
+    [[ "$dir" == "${HOME%/}" ]] && shown="~"
+    printf '  %s%s%s\n\n' "$C_BOLD" "$(trunc_text "$(( W - 4 ))" "$shown")" "$C_RESET"
+
+    if (( SPA_DENIED == 1 )); then
+        finding "$C_YELLOW" "$(t K_spa_denied)"
+    elif [[ -z "$SPA_ROWS" ]]; then
+        note "$(t K_spa_empty)"
+    else
+        while IFS="$(printf '\t')" read -r kb type pt name; do
+            [[ -n "$name" ]] || continue
+            [[ "$kb" =~ ^[0-9]+$ ]] && total=$(( total + kb ))
+            [[ "$kb" == "?" ]] && unk=1
+            [[ "$pt" == 1 ]] && part=1
+            if (( ${#SPA_NAMES[@]} >= 20 )); then
+                rest=$(( rest + 1 ))
+                [[ "$kb" =~ ^[0-9]+$ ]] && restkb=$(( restkb + kb ))
+                continue
+            fi
+            SPA_NAMES[${#SPA_NAMES[@]}]="$name"
+            SPA_TYPES[${#SPA_TYPES[@]}]="$type"
+            SPA_KBS[${#SPA_KBS[@]}]="$kb"
+            pts[${#pts[@]}]="$pt"
+        done <<< "$SPA_ROWS"
+        n=$(( ${#SPA_NAMES[@]} + rest ))
+
+        mon_row "$(t K_spa_total)" "$(cl_size "$total") $C_MUTED$G_SEP $(printf "$(t K_spa_items)" "$n") $G_SEP $SPA_WHEN$C_RESET"
+        printf '\n'
+        for (( i = 0; i < ${#SPA_NAMES[@]}; i++ )); do
+            kb="${SPA_KBS[i]}"; type="${SPA_TYPES[i]}"; name="${SPA_NAMES[i]}"
+            case "$kb" in
+                "?") size="?" ;;
+                "-") size="—" ;;
+                *)   size=$(cl_size "$kb") ;;
+            esac
+            [[ "${pts[i]}" == 1 ]] && size="≥ $size"
+            case "$type" in
+                d) name="$name/" ;;
+                l) name="$name →" ;;
+            esac
+            name=$(trunc_text "$nw" "$name")
+            case "$type" in
+                v) shown=$(trunc_text "$nw" "${SPA_NAMES[i]}/  $(t K_spa_vol)")
+                   name="$C_MUTED$shown$C_RESET" ;;
+                f|l) name="$C_MUTED$name$C_RESET" ;;
+            esac
+            key=$(kbd "$(printf '%2d' "$(( i + 1 ))")")
+            printf '  %s  %*s%s  %s\n' "$key" "$(( 9 - $(disp_width "$size") ))" '' "$size" "$name"
+        done
+        if (( rest > 0 )); then
+            printf '  %s%s%s\n' "$C_MUTED" \
+                "$(trunc_text "$(( W - 4 ))" "$(printf "$(t K_spa_others)" "$rest" "$(cl_size "$restkb")")")" "$C_RESET"
+        fi
+        if (( unk == 1 || part == 1 )); then
+            printf '\n'
+            note "$(t K_spa_fda)"
+        fi
+    fi
+
+    printf '\n'
+    note "$(printf "$(t K_spa_hint)" "$(t K_it_cache)" "$(t K_it_devcache)" "$(t K_it_junk)")"
+    printf '\n'
+    ui_item r "$(t K_spa_o_re)"
+    ui_item 0 "$(t K_spa_o_up)"
+    if [[ -n "$SPA_MSG" ]]; then
+        printf '\n'
+        finding "$C_YELLOW" "$SPA_MSG"
+        SPA_MSG=""
+    elif (( ${#SPA_NAMES[@]} > 0 )); then
+        printf '\n'
+        mon_hint "$(t K_spa_pick)"
+        printf '\n'
+    fi
+}
+
+# spa_browse <start> — never above <start>.
+spa_browse() {
+    local start="$1" dir="$1" again="" i
+    SPA_MSG=""
+    while :; do
+        spa_measure "$dir" $again
+        again=""
+        spa_draw "$dir"
+        ui_prompt
+
+        case "$REPLY" in
+            r|R) again=1 ;;
+            0|b|B|"")
+                [[ "$dir" == "$start" ]] && return 0
+                dir="${dir%/*}" ;;
+            q|Q|__quit__) ui_quit ;;
+            *)
+                if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#SPA_NAMES[@]} )); then
+                    i=$(( 10#$REPLY - 1 ))
+                    case "${SPA_TYPES[i]}:${SPA_KBS[i]}" in
+                        d:"?") SPA_MSG="$(t K_spa_cant)" ;;
+                        d:*)   dir="$dir/${SPA_NAMES[i]}" ;;
+                        v:*)   SPA_MSG="$(t K_spa_isvol)" ;;
+                        *)     SPA_MSG="$(t K_spa_file)" ;;
+                    esac
+                else
+                    SPA_MSG="$(t K_bad_key)"
+                fi ;;
+        esac
+    done
+}
+
+# ================================================================ snapshots, backups
+SNP_BKDIR_REL="Library/Application Support/MobileSync/Backup"
+
+# snp_tm_date <snapshot name> — "2026-11-30 09:15" from
+# com.apple.TimeMachine.2026-11-30-091500.local; the name when it differs.
+snp_tm_date() {
+    printf '%s' "$1" | sed -E 's/^com\.apple\.TimeMachine\.([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9]{2})([0-9]{2})[0-9]{2}(\.local)?$/\1 \2:\3/'
+}
+
+# snp_bk_date <PlistBuddy date> — "Sat Nov 14 10:23:45 +07 2026" becomes
+# "2026-11-14 10:23"; anything else is kept as it is.
+snp_bk_date() {
+    printf '%s' "$1" | awk '{
+        m = index("JanFebMarAprMayJunJulAugSepOctNovDec", $2)
+        if (NF >= 5 && m % 3 == 1 && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+:[0-9]+/ && $NF ~ /^[0-9][0-9][0-9][0-9]$/)
+            printf "%s-%02d-%02d %s", $NF, (m + 2) / 3, $3, substr($4, 1, 5)
+        else
+            printf "%s", $0
+    }'
+}
+
+snp_collect() {
+    local out line vol name seen=$'\n' d kb dev when
+    SNP_TM_OK=0; SNP_TM=()
+    if command -v tmutil > /dev/null 2>&1; then
+        if out=$(tmutil listlocalsnapshots / 2>/dev/null); then
+            SNP_TM_OK=1
+            while IFS= read -r line; do
+                case "$line" in
+                    com.apple.TimeMachine.*) SNP_TM[${#SNP_TM[@]}]="$line" ;;
+                esac
+            done <<< "$out"
+        fi
+    fi
+
+    SNP_AP_OK=0; SNP_SYS=0; SNP_APPLE=(); SNP_THIRD=()
+    if command -v diskutil > /dev/null 2>&1; then
+        for vol in /System/Volumes/Data /; do
+            [[ -d "$vol" ]] || continue
+            out=$(diskutil apfs listSnapshots "$vol" 2>/dev/null) || continue
+            SNP_AP_OK=1
+            while IFS= read -r name; do
+                [[ -n "$name" && "$seen" != *$'\n'"$name"$'\n'* ]] || continue
+                seen+="$name"$'\n'
+                case "$name" in
+                    com.apple.TimeMachine.*) ;;
+                    com.apple.os.update-*) SNP_SYS=1 ;;
+                    com.apple.*) SNP_APPLE[${#SNP_APPLE[@]}]="$name" ;;
+                    *) SNP_THIRD[${#SNP_THIRD[@]}]="$name" ;;
+                esac
+            done < <(printf '%s\n' "$out" | sed -n 's/^[|[:space:]]*Name:[[:space:]]*//p')
+        done
+    fi
+
+    # Without Full Disk Access the folder says "Operation not permitted".
+    SNP_BK=none; SNP_BKN=(); SNP_BKV=(); SNP_BKKB=0
+    d="${HOME%/}/$SNP_BKDIR_REL"
+    if [[ ! -e "$d" && -e "${d%/*}" ]] && ! ls "${d%/*}" > /dev/null 2>&1; then
+        SNP_BK=fda
+    elif [[ -e "$d" ]]; then
+        if ! out=$(ls -1 "$d" 2>/dev/null); then
+            SNP_BK=fda
+        else
+            SNP_BK=ok
+            while IFS= read -r -d '' dev; do
+                kb=$(cl_kb "$dev")
+                [[ -n "$kb" ]] && SNP_BKKB=$(( SNP_BKKB + kb ))
+                name=""; when=""
+                # PlistBuddy offers to create a missing file: never ask it then.
+                if [[ -f "$dev/Info.plist" ]]; then
+                    name=$(/usr/libexec/PlistBuddy -c "Print :'Device Name'" "$dev/Info.plist" 2>/dev/null) || name=""
+                    when=$(/usr/libexec/PlistBuddy -c "Print :'Last Backup Date'" "$dev/Info.plist" 2>/dev/null) || when=""
+                    name=$(printf '%s' "$name" | LC_ALL=C tr -d '\000-\037\177')
+                    when=$(printf '%s' "$when" | LC_ALL=C tr -d '\000-\037\177')
+                fi
+                [[ -n "$when" ]] && when=$(snp_bk_date "$when")
+                SNP_BKN[${#SNP_BKN[@]}]="${name:-$(t K_snp_bk_noname)}"
+                SNP_BKV[${#SNP_BKV[@]}]="$(cl_size "$kb")${when:+ $G_SEP $when}"
+            done < <(find -P "$d" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        fi
+    fi
+}
+
+snp_list() { # snp_list <colour> <text> — one dotted line, cut to the pane
+    printf '  %s%s%s %s\n' "$1" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$2")"
+}
+
+snp_draw() {
+    local i n v nw
+    note "$(t K_snp_body)"
+
+    section "$(t K_snp_tm)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    if (( SNP_TM_OK == 0 )); then
+        if command -v tmutil > /dev/null 2>&1; then
+            snp_list "$C_MUTED" "$(t K_st_unknown)"
+        else
+            snp_list "$C_MUTED" "$(printf "$(t K_why_cmd)" tmutil)"
+        fi
+    elif (( ${#SNP_TM[@]} == 0 )); then
+        ok "$(t K_snp_tm_none)"
+    else
+        n=${#SNP_TM[@]}
+        for (( i = 0; i < n && i < 12; i++ )); do
+            snp_list "$C_BLUE" "$(snp_tm_date "${SNP_TM[i]}")"
+        done
+        (( n > 12 )) && printf '    %s%s%s\n' "$C_MUTED" "$(printf "$(t K_snp_more)" "$(( n - 12 ))")" "$C_RESET"
+    fi
+    printf '\n'
+    note "$(t K_snp_tm_note)"
+
+    section "$(t K_snp_apfs)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    if (( SNP_AP_OK == 0 )); then
+        snp_list "$C_MUTED" "$(t K_st_unknown)"
+    else
+        (( SNP_SYS == 1 )) && snp_list "$C_GREEN" "$(t K_snp_sys)"
+        for v in ${SNP_APPLE[@]+"${SNP_APPLE[@]}"}; do
+            snp_list "$C_MUTED" "$v  ($(t K_snp_apple))"
+        done
+        for v in ${SNP_THIRD[@]+"${SNP_THIRD[@]}"}; do
+            snp_list "$C_YELLOW" "$v"
+        done
+        if (( ${#SNP_THIRD[@]} > 0 )); then
+            printf '\n'
+            finding "$C_YELLOW" "$(t K_snp_third)"
+        elif (( SNP_SYS == 0 && ${#SNP_APPLE[@]} == 0 )); then
+            ok "$(t K_snp_apfs_none)"
+        fi
+    fi
+
+    section "$(t K_snp_bk)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    case "$SNP_BK" in
+        none) ok "$(t K_snp_bk_none)" ;;
+        fda)  finding "$C_YELLOW" "$(t K_snp_bk_fda)" ;;
+        ok)
+            if (( ${#SNP_BKN[@]} == 0 )); then
+                ok "$(t K_snp_bk_none)"
+            else
+                for (( i = 0; i < ${#SNP_BKN[@]}; i++ )); do
+                    v="${SNP_BKV[i]}"
+                    nw=$(( W - 8 - $(disp_width "$v") ))
+                    (( nw < 8 )) && nw=8
+                    printf '  %s%s%s %s%s%s  %s%s%s\n' "$C_BLUE" "$G_DOT" "$C_RESET" \
+                        "$C_BOLD" "$(trunc_text "$nw" "${SNP_BKN[i]}")" "$C_RESET" \
+                        "$C_MUTED" "$(trunc_text "$(( W - 6 - nw ))" "$v")" "$C_RESET"
+                done
+                printf '\n'
+                mon_row "$(t K_spa_total)" "$(cl_size "$SNP_BKKB")"
+            fi ;;
+    esac
+    printf '\n'
+    note "$(t K_snp_bk_where)"
+}
+
+screen_snap() {
+    view_static snp_collect snp_draw
+}
+
+# ================================================================ Spotlight
+SPL_DATA=/System/Volumes/Data
+
+# spl_word <status line> — on, off or unknown. mdutil words vary by version
+# ("Indexing enabled.", "Indexing and searching disabled.", "Error: …").
+spl_word() {
+    case "$1" in
+        *"Indexing enabled"*) printf on ;;
+        *disabled*)           printf off ;;
+        *)                    printf unknown ;;
+    esac
+}
+
+# spl_parse — reads `mdutil -s` output on stdin: "<path>\t<on|off|unknown>"
+# per volume. The status is on the next, indented line (13.2), or after
+# "path: " on the same line.
+spl_parse() {
+    local line vol=""
+    while IFS= read -r line; do
+        if [[ "$line" == /* ]]; then
+            if [[ "$line" == *: ]]; then
+                vol="${line%:}"
+                continue
+            fi
+            [[ "$line" == *": "* ]] || continue
+            printf '%s\t%s\n' "${line%%: *}" "$(spl_word "${line#*: }")"
+            vol=""
+        elif [[ -n "$vol" && -n "${line//[[:space:]]/}" ]]; then
+            printf '%s\t%s\n' "$vol" "$(spl_word "$line")"
+            vol=""
+        fi
+    done
+}
+
+# spl_read — SPL_ROOT, SPL_DST (empty when there is no Data volume), and the
+# volumes under /Volumes in SPL_VOLS[] / SPL_VST[].
+spl_read() {
+    local vol st
+    SPL_ROOT=unknown; SPL_DST=""; SPL_VOLS=(); SPL_VST=()
+    while IFS="$(printf '\t')" read -r vol st; do
+        case "$vol" in
+            /) SPL_ROOT="$st" ;;
+            "$SPL_DATA") SPL_DST="$st" ;;
+            /Volumes/?*)
+                [[ -d "$vol" && ! -L "$vol" ]] || continue
+                SPL_VOLS[${#SPL_VOLS[@]}]="$vol"
+                SPL_VST[${#SPL_VST[@]}]="$st" ;;
+        esac
+    done < <(mdutil -s -a 2>&1 | spl_parse)
+}
+
+# spl_is <on|off> <path>... — 0 when every path reads as <on|off> now.
+spl_is() {
+    local want="$1" p
+    shift
+    for p in "$@"; do
+        [[ "$(mdutil -s "$p" 2>&1 | spl_parse | awk -F '\t' 'NR == 1 { print $2 }')" == "$want" ]] || return 1
+    done
+    return 0
+}
+
+# spl_are <on|off> <path>... — the read-back after a change, which the
+# status can lag by a moment.
+spl_are() {
+    local try
+    for try in 1 2 3; do
+        spl_is "$@" && return 0
+        (( try < 3 )) && sleep 1
+    done
+    return 1
+}
+
+# spl_startup — the startup disk's paths: / and, on 10.15+, the Data volume
+# that holds the user's files (the two can differ).
+spl_startup() {
+    printf '/\n'
+    [[ -n "$SPL_DST" ]] && printf '%s\n' "$SPL_DATA"
+}
+
+spl_st() {
+    case "$1" in
+        on)  st "$C_GREEN" "$(t K_st_on)" ;;
+        off) st "$C_YELLOW" "$(t K_st_off)" ;;
+        *)   st "$C_MUTED" "$(t K_st_unknown)" ;;
+    esac
+}
+
+# spl_why <write output> <path>... — the card after a failed read-back: what
+# mdutil said when it was asked, then the status it reports now.
+spl_why() {
+    local out="$1"
+    shift
+    {
+        printf '%s\n' "$out" | spl_flat | grep -i error
+        mdutil -s "$@" 2>&1 | spl_flat
+    } > "$TASK_ERR"
+}
+
+# spl_flat — mdutil's "path:" / indented status pairs as "path: status" lines
+spl_flat() {
+    awk '/^\// { p = $0; next } NF { sub(/^[ \t]+/, ""); print (p == "" ? "" : p " ") $0 }'
+}
+
+spl_on_batt() {
+    (( PLAT_BATT == 1 )) && pmset -g ps 2>/dev/null | head -n 1 | grep -q "Battery Power"
+}
+
+screen_spot() {
+    local i n last name
+    if ! command -v mdutil > /dev/null 2>&1; then
+        act_open ""
+        act_cancel "$(printf "$(t K_why_cmd)" mdutil)"
+        return 0
+    fi
+    while :; do
+        spl_read
+        act_open "$(t K_spl_body)"
+        mon_row "$(t K_spl_startup)" "$(spl_st "$SPL_ROOT")"
+        [[ -n "$SPL_DST" && "$SPL_DST" != "$SPL_ROOT" ]] && mon_row "$(t K_spl_data)" "$(spl_st "$SPL_DST")"
+        for (( i = 0; i < ${#SPL_VOLS[@]}; i++ )); do
+            mon_row "$(trunc_text 17 "${SPL_VOLS[i]#/Volumes/}")" "$(spl_st "${SPL_VST[i]}")"
+        done
+        if [[ "$SPL_ROOT" == off ]]; then
+            printf '\n'
+            finding "$C_YELLOW" "$(t K_spl_off_find)"
+        fi
+
+        printf '\n'
+        if [[ "$SPL_ROOT" == on && "${SPL_DST:-on}" == on ]]; then
+            ui_item_off 1 "$(t K_spl_o_on)" "$(t K_tid_is_on)"
+        else
+            ui_item 1 "$(t K_spl_o_on)"
+        fi
+        if [[ "$SPL_ROOT" == off && "${SPL_DST:-off}" == off ]]; then
+            ui_item_off 2 "$(t K_spl_o_off)" "$(t K_tid_is_off)"
+        else
+            ui_item 2 "$(t K_spl_o_off)"
+        fi
+        if [[ "$SPL_ROOT" == on ]]; then
+            ui_item 3 "$(t K_spl_o_re)"
+        else
+            ui_item_off 3 "$(t K_spl_o_re)" "$(t K_spl_why_re)"
+        fi
+        n=${#SPL_VOLS[@]}
+        for (( i = 0; i < n; i++ )); do
+            name="${SPL_VOLS[i]#/Volumes/}"
+            if [[ "${SPL_VST[i]}" == on ]]; then
+                ui_item "$(( i + 4 ))" "$(printf "$(t K_spl_o_voff)" "$name")"
+            else
+                ui_item "$(( i + 4 ))" "$(printf "$(t K_spl_o_von)" "$name")"
+            fi
+        done
+        last=$(( n + 4 ))
+        ui_item "$last" "$(t K_spl_o_set)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1) [[ "$SPL_ROOT" == on && "${SPL_DST:-on}" == on ]] || spl_set on ;;
+            2) [[ "$SPL_ROOT" == off && "${SPL_DST:-off}" == off ]] || spl_set off ;;
+            3) [[ "$SPL_ROOT" == on ]] && spl_rebuild ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+            *)
+                if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]]; then
+                    i=$(( 10#$REPLY ))
+                    if (( i == last )); then
+                        spl_open
+                    elif (( i >= 4 && i < last )); then
+                        i=$(( i - 4 ))
+                        if [[ "${SPL_VST[i]}" == on ]]; then
+                            spl_vol off "${SPL_VOLS[i]}"
+                        else
+                            spl_vol on "${SPL_VOLS[i]}"
+                        fi
+                    fi
+                fi ;;
+        esac
+    done
+}
+
+# spl_set <on|off> — the startup disk. mdutil exits 0 even when it refuses,
+# so only the read-back decides.
+spl_set() {
+    local want="$1" rc paths=() p ok wout
+    act_open ""
+    spl_read
+    while IFS= read -r p; do paths[${#paths[@]}]="$p"; done < <(spl_startup)
+    if spl_is "$want" "${paths[@]}"; then
+        act_cancel "$(t K_ds_already)"
+        return 0
+    fi
+    if [[ "$want" == off ]]; then
+        finding "$C_RED" "$(t K_spl_off_warn)"
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+        ok="$(t K_spl_ok_off)"
+    else
+        note "$(t K_spl_on_note)"
+        ok="$(t K_spl_ok_on)"
+    fi
+    printf '\n'
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_ds_s_write)" sudo -n mdutil -i "$want" "${paths[@]}"
+    rc=$?
+    if (( rc == 0 )); then
+        wout=$(cat "$TASK_LOG" 2>/dev/null)
+        task_run "$(t K_ds_s_verify)" spl_are "$want" "${paths[@]}"
+        rc=$?
+        (( rc == 0 )) || spl_why "$wout" "${paths[@]}"
+    fi
+    act_result "$rc" K_act_apply "$ok"
+}
+
+spl_rebuild() {
+    local rc
+    act_open ""
+    finding "$C_YELLOW" "$(t K_spl_re_warn)"
+    spl_on_batt && { printf '\n'; finding "$C_RED" "$(t K_spl_batt)"; }
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    printf '\n'
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_spl_s_erase)" spl_erase
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" spl_are on /
+        rc=$?
+    fi
+    act_result "$rc" K_act_run "$(t K_spl_ok_re)"
+}
+
+# spl_erase — mdutil -E prints the volume's status; an "Error" there is a failure.
+spl_erase() {
+    local out
+    out=$(sudo -n mdutil -E / 2>&1) || { printf '%s\n' "$out" | spl_flat; return 1; }
+    printf '%s\n' "$out" | spl_flat
+    [[ "$out" != *Error* ]]
+}
+
+spl_vol() { # spl_vol <on|off> <path>
+    local want="$1" vol="$2" rc wout
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_ds_s_write)" sudo -n mdutil -i "$want" "$vol"
+    rc=$?
+    if (( rc == 0 )); then
+        wout=$(cat "$TASK_LOG" 2>/dev/null)
+        task_run "$(t K_ds_s_verify)" spl_are "$want" "$vol"
+        rc=$?
+        (( rc == 0 )) || spl_why "$wout" "$vol"
+    fi
+    if [[ "$want" == on ]]; then
+        act_result "$rc" K_act_apply "$(printf "$(t K_spl_ok_von)" "${vol#/Volumes/}")"
+    else
+        act_result "$rc" K_act_apply "$(printf "$(t K_spl_ok_voff)" "${vol#/Volumes/}")"
+    fi
+}
+
+# spl_open — Spotlight settings, where Spotlight Privacy (Search Privacy on
+# newer macOS) excludes folders. 13+ uses the System Settings extension ID.
+spl_open() {
+    local id=com.apple.preference.spotlight
+    (( PLAT_OS >= 1300 )) && id=com.apple.Spotlight-Settings.extension
+    act_open ""
+    open "x-apple.systempreferences:$id" 2>/dev/null || open -b com.apple.systempreferences 2>/dev/null
+    act_cancel "$(t K_spl_set_note)"
+}
