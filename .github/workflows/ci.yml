@@ -36,6 +36,20 @@ jobs:
       - name: Translations
         run: bash tools/check-i18n.sh
 
+  commits:
+    # Every commit of a pull request follows Conventional Commits.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: tools/check-commits.sh "$BASE"
+
   tests:
     # The cases drive macopt in a pseudo-terminal. "write" cases change the
     # runner for real (it is thrown away afterwards) and put everything back.
