@@ -231,13 +231,15 @@ tw_is() { # tw_is <id> <value>
 }
 
 # tw_good <value> — already as good as macopt's value for the current row.
-# Floats are durations: anything at or under the wanted value is at least as
-# fast, so it is never made slower. Absent always counts as not good: the
-# macOS defaults known here (autohide-delay 0.2, autohide-time-modifier 0.5)
-# are slower, and the others are not known.
+# Floats and ints are durations (ints: KeyRepeat, InitialKeyRepeat): anything
+# at or under the wanted value is at least as fast, so it is never made
+# slower. Absent always counts as not good: the macOS defaults known here
+# (autohide-delay 0.2, autohide-time-modifier 0.5) are slower, and the others
+# are not known.
 tw_good() {
     tw_same "$1" "$TW_WANT" && return 0
-    [[ "$TW_TYPE" == float && "$1" =~ ^[0-9.]+$ && "$TW_WANT" =~ ^[0-9.]+$ ]] || return 1
+    [[ "$TW_TYPE" == float || "$TW_TYPE" == int ]] || return 1
+    [[ "$1" =~ ^[0-9.]+$ && "$TW_WANT" =~ ^[0-9.]+$ ]] || return 1
     awk -v a="$1" -v b="$TW_WANT" 'BEGIN { exit !(a - b < 1e-9) }'
 }
 
