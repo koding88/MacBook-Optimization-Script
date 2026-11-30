@@ -2,7 +2,7 @@
 
 Ngày nghiên cứu: 28/11/2026. Phạm vi: macOS 14 Sonoma, 15 Sequoia, 26 Tahoe, 27 Golden Gate; Apple Silicon (AS) và Intel. Ràng buộc: bash 3.2 của `/bin/bash`, chỉ dùng lệnh có sẵn trên macOS, menu chọn số.
 
-Những gì **đã có trong lộ trình** (mục “Menu đề xuất: 8 nhóm” của `reports/Đánh giá chức năng macopt theo chip.md`) không được đề xuất lại ở đây: power mode, caffeinate, hibernatemode, AutoBoot/BootPreference, sức khỏe pin, hướng dẫn SMC/NVRAM, networkQuality, DNS flush, DHCP renew, wdutil, firewall, trạng thái bảo mật, MDM, Touch ID cho sudo, phân tích dung lượng, cache app/dev, log cũ, Trash/installer/build artifacts, snapshot, `.DS_Store`, Spotlight, Dock/hiệu ứng/Liquid Glass, giám sát, các mục khắc phục sự cố, lịch sử/hoàn tác, tự cập nhật.
+Những gì **đã có trong lộ trình** (mục “Menu đề xuất: 8 nhóm” của `docs/research/feature-review.md`) không được đề xuất lại ở đây: power mode, caffeinate, hibernatemode, AutoBoot/BootPreference, sức khỏe pin, hướng dẫn SMC/NVRAM, networkQuality, DNS flush, DHCP renew, wdutil, firewall, trạng thái bảo mật, MDM, Touch ID cho sudo, phân tích dung lượng, cache app/dev, log cũ, Trash/installer/build artifacts, snapshot, `.DS_Store`, Spotlight, Dock/hiệu ứng/Liquid Glass, giám sát, các mục khắc phục sự cố, lịch sử/hoàn tác, tự cập nhật.
 
 Quy ước: **FACT** là đã kiểm bằng nguồn (có URL) hoặc chạy lệnh chỉ đọc trên máy tác giả (ghi “LOCAL”: M2 Pro, macOS 13.2, 22D49). **INFERENCE** là suy luận. **UNKNOWN** là chưa đủ bằng chứng. Mọi lệnh LOCAL đều chỉ đọc và không dùng sudo.
 

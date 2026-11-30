@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # checks.sh — read-only collectors for Overview and Security. No sudo.
-# Sources: reports/Đánh giá chức năng macopt theo chip.md (security status,
-# N4, N11) and research_notes/Xác minh trực tuyến/new_features_pain_points.md.
+# Sources: docs/research/feature-review.md (security status,
+# N4, N11) and docs/research/verification/new_features_pain_points.md.
 
 # ---------------------------------------------------------------- security
 # SEC_FV SEC_GK          on | off | "" (unknown)

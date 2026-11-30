@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # metrics.sh — read-only collectors for the Monitoring screens. No sudo.
 # Each *_read sets globals; screens draw from them. Sources and the Intel vs
-# Apple silicon differences are in research_notes/.../monitoring.md.
+# Apple silicon differences are in docs/research/chip-review/monitoring.md.
 
 # fmt_bytes <bytes> [1000|1024] — "27.0 GB"; memory uses 1024, disks 1000
 fmt_bytes() {

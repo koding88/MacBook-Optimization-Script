@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # usedmac.sh — read-only facts for "Used Mac check". No sudo.
-# research_notes/Xác minh trực tuyến/used_mac_inspection.md; the author's order
-# for SMART (reports/…, 28/11): build the C helper from source when the
+# docs/research/verification/used_mac_inspection.md; the author's order
+# for SMART (docs/research/feature-review.md, 28/11): build the C helper from source when the
 # Command Line Tools are there, else a prebuilt helper, else JXA, else diskutil.
 
 HELPER_SRC="$MACOPT_ROOT/helpers/nvme_smart.c"

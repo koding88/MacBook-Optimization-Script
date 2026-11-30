@@ -575,16 +575,13 @@ chg_save() {
 }
 
 chg_install() { # chg_install <limit>
-    local limit="$1" tmp rc copied=0
+    local limit="$1" rc copied=0
     act_open "$(t K_cl_install)"
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
     task_run "$(t K_ds_s_save)" chg_save || { act_result 1 K_act_apply ""; return 0; }
-    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || { act_result 1 K_act_apply ""; return 0; }
-    chg_plist "$limit" > "$tmp"
-    task_run "$(t K_cl_s_copy)" chg_copy "$tmp"
+    task_run "$(t K_cl_s_copy)" chg_copy "$limit"
     rc=$?
-    rm -f "$tmp"
     (( rc == 0 )) && copied=1
     if (( rc == 0 )); then
         task_run "$(t K_cl_s_start)" chg_start

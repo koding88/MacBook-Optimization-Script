@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # smc.sh — read-only SMC values through src/jxa/smc.js (no root, no writes).
-# Research and the local test: research_notes/Xác minh trực tuyến/aldente_tgpro.md §1.
+# Research and the local test: docs/research/verification/aldente_tgpro.md §1.
 
 SMC_JS="$MACOPT_ROOT/src/jxa/smc.js"
 SENS_LAST=""   # "KEY VALUE AGE …": the last good temperature per sensor

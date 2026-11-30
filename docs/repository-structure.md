@@ -60,11 +60,12 @@ MacBook-Optimization-Script/
 ├── tools/
 │   └── check-i18n.sh           key parity + missing-key check
 ├── docs/
-│   └── repository-structure.md
-├── reports/                    research report behind the feature list
-├── research_notes/             per-topic notes with sources
+│   ├── repository-structure.md
+│   └── research/               evidence and decisions (Vietnamese); not shipped in releases
+│       ├── feature-review.md   the report: feature verdicts per chip and macOS, author decisions
+│       ├── verification/       online verification notes with sources
+│       └── chip-review/        per-area command reviews
 ├── assets/
-├── legacy/                     pre-redesign shell script, untouched
 └── README.md
 ```
 
@@ -76,7 +77,9 @@ MacBook-Optimization-Script/
 4. All user-visible text lives in `src/i18n/*.sh` behind `K_` keys.
 5. `t <key>` resolves a key. A missing key prints the key itself, and
    `tools/check-i18n.sh` fails.
-6. `legacy/` is reference only. Nothing sources it.
+6. `docs/research/` is the evidence behind each feature: the report with the
+   author's decisions (`feature-review.md`, in Vietnamese) and per-topic notes
+   with sources. Code comments cite it. It is left out of release archives.
 7. macopt runs as the user. Only the commands that need root go through
    `sudo -n`, after `auth_sudo` has asked once for the session. Starting
    macopt itself with sudo is refused.

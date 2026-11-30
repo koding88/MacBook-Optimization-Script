@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # netsec.sh — firewall, Touch ID for sudo, DHCP renewal, TCP parameters:
 # readers (no sudo) and the writers the Network and Security screens run
-# after auth_sudo. Sources: reports/Đánh giá chức năng macopt theo chip.md
-# (Mạng và bảo mật) and research_notes/Xác minh trực tuyến/security_mdm_auth.md §4.
+# after auth_sudo. Sources: docs/research/feature-review.md
+# (Mạng và bảo mật) and docs/research/verification/security_mdm_auth.md §4.
 
 # ---------------------------------------------------------------- firewall
 # socketfilterfw is the only way from macOS 15 (Apple 121011); its --get*
