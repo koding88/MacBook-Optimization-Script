@@ -1,0 +1,771 @@
+# shellcheck shell=bash
+# clean_files.sh — Cleanup group: the Trash, old installers, build folders,
+# and one app with its leftovers. Everything removed here goes to the Trash
+# through Finder (cl_trash), so Put Back works; emptying the Trash is the one
+# step that cannot be undone.
+
+# Overridable, so tests can point them at fake folders.
+CF_APPS_DIR=/Applications
+CF_LIB_DIR=/Library
+
+# ---------------------------------------------------------------- shared
+# cf_show <path> — for the screen: ~ for the home folder, no control characters
+cf_show() { tilde "$1" | LC_ALL=C tr -d '\000-\037\177'; }
+
+# cf_tail <width> <text> — cut from the left, so a path keeps its file name
+cf_tail() {
+    local s="$2"
+    (( $(disp_width "$s") <= $1 )) && { printf '%s' "$s"; return 0; }
+    (( ${#s} > $1 - 1 )) && s="${s:${#s}-($1 - 1)}"
+    while [[ -n "$s" ]] && (( $(disp_width "$s") > $1 - 1 )); do s="${s#?}"; done
+    printf '…%s' "$s"
+}
+
+# cf_days <epoch> — whole days since then; 0 when unknown or in the future
+cf_days() {
+    [[ "$1" =~ ^[0-9]+$ ]] || { printf 0; return 0; }
+    local d=$(( (CF_NOW - $1) / 86400 ))
+    (( d < 0 )) && d=0
+    printf '%s' "$d"
+}
+
+cf_age() { # cf_age <days> — "30 days old"
+    case "$1" in
+        0) t K_jk_age0 ;;
+        1) t K_jk_age1 ;;
+        *) printf "$(t K_jk_age)" "$1" ;;
+    esac
+}
+
+# cf_parent_ok <path> — its real parent folder is where the path says, so no
+# link on the way leads somewhere else
+cf_parent_ok() { cl_parent_ok "$1"; }
+
+# cf_auto_note — the result card keeps one line per message; the Automation
+# refusal needs all of its words to be useful
+cf_auto_note() {
+    grep -Fq "$(t K_clx_e_auto)" "$TASK_ERR" 2>/dev/null || return 0
+    printf '\n'
+    note "$(t K_clx_e_auto)"
+}
+
+cf_section() { section "$(trunc_text "$(( W - 7 ))" "$1")" "${C_HUE[CUR_G]}"; }
+
+cf_wait() {
+    (( UI_COLOR == 1 )) || return 0
+    act_open ""
+    printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
+}
+
+# The list on screen: path, title, size (KB, empty when unknown), detail line,
+# and a mark ("in use…") repeated on the confirm screen.
+cf_list_reset() { CF_P=(); CF_T=(); CF_KB=(); CF_D=(); CF_M=(); }
+
+cf_add() { # cf_add <path> <title> <KB> <detail> [mark]
+    CF_P[${#CF_P[@]}]="$1"
+    CF_T[${#CF_T[@]}]="$2"
+    CF_KB[${#CF_KB[@]}]="$3"
+    CF_D[${#CF_D[@]}]="$4"
+    CF_M[${#CF_M[@]}]="${5:-}"
+}
+
+cf_sort() { # biggest first, unknown sizes last
+    local i order=() P=() T=() K=() D=() M=()
+    (( ${#CF_P[@]} > 1 )) || return 0
+    while IFS=$'\t' read -r _ i; do
+        order[${#order[@]}]=$i
+    done < <(for i in "${!CF_P[@]}"; do printf '%s\t%s\n' "${CF_KB[i]:--1}" "$i"; done | sort -t $'\t' -k1,1nr -k2,2n)
+    for i in "${order[@]}"; do
+        P[${#P[@]}]="${CF_P[i]}"; T[${#T[@]}]="${CF_T[i]}"; K[${#K[@]}]="${CF_KB[i]}"
+        D[${#D[@]}]="${CF_D[i]}"; M[${#M[@]}]="${CF_M[i]}"
+    done
+    CF_P=("${P[@]}"); CF_T=("${T[@]}"); CF_KB=("${K[@]}"); CF_D=("${D[@]}"); CF_M=("${M[@]}")
+}
+
+cf_sum() { # cf_sum <index>... — CF_SUM: their size; "+ unknown" when some are
+    local i kb=0 unk=0
+    for i in "$@"; do
+        if [[ "${CF_KB[i]}" =~ ^[0-9]+$ ]]; then kb=$(( kb + CF_KB[i] )); else unk=1; fi
+    done
+    CF_SUM=$(cl_size "$kb")
+    (( unk == 1 )) && CF_SUM=$(printf "$(t K_jk_plus_q)" "$CF_SUM")
+    return 0
+}
+
+cf_row() { # cf_row <index> <number shown>
+    local i="$1" d="${CF_D[$1]}" c="$C_MUTED"
+    [[ -n "${CF_M[i]}" ]] && { d+=" $G_SEP ${CF_M[i]}"; c="$C_YELLOW"; }
+    printf '  %s%3s%s  %s\n' "$C_BOLD" "$2" "$C_RESET" "$(cf_tail "$(( W - 8 ))" "${CF_T[i]}")"
+    printf '       %s%s%s\n' "$c" "$(trunc_text "$(( W - 9 ))" "$d")" "$C_RESET"
+}
+
+# cf_choose <head fn> [tail fn] — the numbered list, then the picks. 0 with
+# CL_PICK set; 1 to go back. A wrong answer changes nothing and redraws.
+cf_choose() {
+    local bad=0 i
+    while :; do
+        act_open ""
+        "$1"
+        for i in "${!CF_P[@]}"; do cf_row "$i" "$(( i + 1 ))"; done
+        [[ -n "${2:-}" ]] && "$2"
+        printf '\n'
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        note "$(t K_jk_pick)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 1 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        cl_pick "${#CF_P[@]}" "$REPLY" && return 0
+        bad=1
+    done
+}
+
+cf_picked_marked() {
+    local k
+    for k in "${CL_PICK[@]}"; do [[ -n "${CF_M[k]}" ]] && return 0; done
+    return 1
+}
+
+# cf_confirm [warning] — what goes to the Trash, then y. 1 when cancelled.
+cf_confirm() {
+    local k
+    act_open ""
+    cf_sum "${CL_PICK[@]}"
+    cf_section "$(printf "$(t K_jk_conf)" "${#CL_PICK[@]}" "$CF_SUM")"
+    printf '\n'
+    for k in "${CL_PICK[@]}"; do cf_row "$k" "$(( k + 1 ))"; done
+    printf '\n'
+    [[ -n "${1:-}" ]] && note "$1"
+    note "$(t K_jk_conf_note)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 1; }
+}
+
+cf_gone() { # cf_gone <path>... — prints each one still there; 1 when any is
+    local p rc=0
+    for p in "$@"; do
+        if [[ -e "$p" || -L "$p" ]]; then
+            printf '%s: %s\n' "$(t K_clx_e_left)" "$(cf_show "$p")"
+            rc=1
+        fi
+    done
+    return "$rc"
+}
+
+# cf_trash_run [recheck fn] — the picked rows to the Trash in one Finder call,
+# after checking they are still what was scanned. The recheck prints its own
+# reason and returns 1 to stop. CF_APP: the app being uninstalled, if picked.
+cf_trash_run() {
+    local k p paths=() rc rc2 moved=() n=0
+    act_open ""
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        if [[ -L "$p" || ! -e "$p" ]] || ! cf_parent_ok "$p"; then
+            act_cancel "$(printf "$(t K_jk_changed)" "$(cf_show "$p")")"
+            return 0
+        fi
+        paths[${#paths[@]}]="$p"
+    done
+    if [[ -n "${1:-}" ]] && ! "$1"; then
+        return 0
+    fi
+    task_run "$(t K_jk_s_trash)" cl_trash "${paths[@]}"
+    rc=$?
+    task_run "$(t K_jk_s_gone)" cf_gone "${paths[@]}"
+    rc2=$?
+    (( rc == 0 )) && rc=$rc2
+    for k in "${CL_PICK[@]}"; do
+        [[ -e "${CF_P[k]}" || -L "${CF_P[k]}" ]] && continue
+        moved[${#moved[@]}]=$k
+        n=$(( n + 1 ))
+    done
+    cf_sum ${moved[@]+"${moved[@]}"}
+    if (( rc != 0 && n > 0 )); then
+        printf '\n'
+        note "$(printf "$(t K_jk_partial)" "$n" "${#paths[@]}" "$CF_SUM")"
+    fi
+    cf_auto_note
+    if [[ -n "${CF_APP:-}" ]] && [[ -e "$CF_APP" || -L "$CF_APP" ]]; then
+        printf '\n'
+        note "$(t K_un_drag)"
+    fi
+    act_result "$rc" K_act_run "$(printf "$(t K_jk_ok)" "$n" "$CF_SUM")"
+}
+
+# ---------------------------------------------------------------- the Trash
+# jk_trash_kb — JK_TKB: KB in ~/.Trash; 1 (and empty) when macOS does not let
+# this terminal read it (Full Disk Access)
+jk_trash_kb() {
+    local d="$HOME/.Trash"
+    JK_TKB=""
+    if [[ ! -e "$d" && ! -L "$d" ]]; then
+        JK_TKB=0
+        return 0
+    fi
+    ls -A "$d" > /dev/null 2>&1 || return 1
+    JK_TKB=$(cl_kb "$d")
+    [[ -n "$JK_TKB" ]]
+}
+
+jk_trash_row() {
+    if jk_trash_kb; then
+        if (( JK_TKB == 0 )); then
+            mon_row "$(t K_jk_tr_size)" "$(t K_jk_tr_empty)"
+        else
+            mon_row "$(t K_jk_tr_size)" "$(cl_size "$JK_TKB")"
+        fi
+        return 0
+    fi
+    mon_row "$(t K_jk_tr_size)" "$(st "$C_YELLOW" "$(t K_jk_tr_fda)")"
+    printf '\n'
+    note "$(t K_jk_tr_fda_how)"
+    return 1
+}
+
+# jk_empty_trash — Finder empties the Trash of every disk. A large Trash takes
+# longer than AppleScript's default two-minute wait, hence the timeout.
+jk_empty_trash() {
+    local out rc
+    out=$(osascript -e 'with timeout of 3600 seconds' \
+        -e 'tell application "Finder" to empty trash' \
+        -e 'end timeout' 2>&1)
+    rc=$?
+    (( rc == 0 )) && return 0
+    case "$out" in
+        *-1743*) printf '%s\n' "$(t K_clx_e_auto)" ;;
+        *)       printf '%s\n' "$out" ;;
+    esac
+    return "$rc"
+}
+
+# jk_trash_left — 1 when ~/.Trash still holds anything but Finder's .DS_Store
+jk_trash_left() {
+    local n
+    n=$(find -P "$HOME/.Trash" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null | wc -l | tr -d ' ')
+    [[ "$n" == 0 ]] && return 0
+    printf "$(t K_jk_tr_left)\n" "$n"
+    return 1
+}
+
+jk_trash() {
+    while :; do
+        act_open "$(t K_jk_tr_body)"
+        jk_trash_row
+        printf '\n'
+        ui_item 1 "$(t K_jk_tr_o_empty)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) jk_trash_empty ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+jk_trash_empty() {
+    local before="" rc text
+    act_open "$(t K_jk_tr_warn)"
+    jk_trash_row && before="$JK_TKB"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    printf '\n'
+    task_run "$(t K_jk_tr_s_empty)" jk_empty_trash
+    rc=$?
+    if [[ -n "$before" ]]; then
+        if (( rc == 0 )); then
+            task_run "$(t K_jk_s_gone)" jk_trash_left
+            rc=$?
+        fi
+        jk_trash_kb || JK_TKB="$before"
+        text=$(printf "$(t K_jk_tr_ok)" "$(cl_size "$(( before > JK_TKB ? before - JK_TKB : 0 ))")")
+    else
+        # Not readable: Finder's answer is all there is.
+        text="$(t K_jk_tr_ok_fda)"
+    fi
+    cf_auto_note
+    act_result "$rc" K_act_run "$text"
+}
+
+# ---------------------------------------------------------------- installers
+# jk_att_read — JK_ATT: the disk images attached now, from the image-path and
+# image-alias lines of hdiutil info. 1 when that could not be read.
+jk_att_read() {
+    local out
+    JK_ATT=""
+    command -v hdiutil > /dev/null 2>&1 || return 1
+    out=$(hdiutil info 2>/dev/null) || return 1
+    JK_ATT=$(printf '%s\n' "$out" | sed -n \
+        -e 's/^image-path[[:space:]]*:[[:space:]]*//p' \
+        -e 's/^image-alias[[:space:]]*:[[:space:]]*//p')
+    return 0
+}
+
+jk_attached() { # jk_attached <path>
+    [[ -n "$JK_ATT" ]] || return 1
+    printf '%s\n' "$JK_ATT" | grep -Fxq -e "$1" -e "/private$1"
+}
+
+jk_is_dmg() { [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" == *.dmg ]]; }
+
+jk_inst_add() { # jk_inst_add <path> <1 when attached images are known>
+    local kb det
+    [[ "$1" == *$'\n'* ]] && return 0
+    kb=$(cl_kb "$1")
+    det="$(cl_size "$kb") $G_SEP $(cf_age "$(cf_days "$(stat -f %m "$1" 2>/dev/null)")")"
+    if jk_open "$1"; then
+        JK_BT[${#JK_BT[@]}]="$(cf_show "$1")"; JK_BD[${#JK_BD[@]}]="$det $G_SEP $(t K_jk_busy_open)"
+    elif (( $2 == 1 )) && jk_attached "$1"; then
+        JK_BT[${#JK_BT[@]}]="$(cf_show "$1")"; JK_BD[${#JK_BD[@]}]="$det $G_SEP $(t K_jk_busy)"
+    elif (( $2 == 0 )) && jk_is_dmg "$1"; then
+        JK_BT[${#JK_BT[@]}]="$(cf_show "$1")"; JK_BD[${#JK_BD[@]}]="$det $G_SEP $(t K_jk_busy_unk)"
+    else
+        cf_add "$1" "$(cf_show "$1")" "$kb" "$det"
+    fi
+}
+
+jk_inst_scan() {
+    local d f att=1
+    cf_list_reset
+    JK_BT=(); JK_BD=(); JK_DENIED=()
+    CF_NOW=$(date +%s)
+    jk_att_read || att=0
+    JK_RUNOK=1
+    cl_run_read || JK_RUNOK=0
+    for d in "$HOME/Downloads" "$HOME/Desktop"; do
+        [[ -d "$d" && ! -L "$d" ]] || continue
+        if ! ls "$d" > /dev/null 2>&1; then
+            JK_DENIED[${#JK_DENIED[@]}]="$d"
+            continue
+        fi
+        while IFS= read -r -d '' f; do
+            jk_inst_add "$f" "$att"
+        # Packages can be folders (bundle packages); those are not entered.
+        done < <(find -P "$d" -maxdepth 2 \( -type d \( -iname '*.pkg' -o -iname '*.mpkg' \) -prune -print0 \) \
+            -o \( -type f \( -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.mpkg' -o -iname '*.iso' -o -iname '*.xip' \) -print0 \) 2>/dev/null)
+    done
+    for f in "$CF_APPS_DIR"/Install\ macOS*.app "$HOME/Applications"/Install\ macOS*.app; do
+        [[ -d "$f" && ! -L "$f" ]] && jk_inst_add "$f" "$att"
+    done
+    cf_sort
+}
+
+jk_inst_head() {
+    local d
+    note "$(t K_jk_in_body)"
+    for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do
+        printf '\n'
+        finding "$C_YELLOW" "$(printf "$(t K_jk_denied)" "$(cf_show "$d")")"
+    done
+    (( ${#CF_P[@]} > 0 )) || return 0
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_in_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_inst_tail() { # attached images: shown, not numbered
+    local i
+    (( ${#JK_BT[@]} > 0 )) || return 0
+    printf '\n'
+    for i in "${!JK_BT[@]}"; do
+        printf '  %s%3s%s  %s\n' "$C_MUTED" "-" "$C_RESET" "$(cf_tail "$(( W - 8 ))" "${JK_BT[i]}")"
+        printf '       %s%s%s\n' "$C_YELLOW" "$(trunc_text "$(( W - 9 ))" "${JK_BD[i]}")" "$C_RESET"
+    done
+    printf '\n'
+    note "$(t K_jk_busy_note)"
+}
+
+# jk_open <path> — a package while Installer runs, or an "Install macOS" app
+# that runs; when running apps cannot be read, both count as open
+jk_open() {
+    local lc id
+    lc=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    case "$lc" in
+        *.pkg|*.mpkg)
+            (( ${JK_RUNOK:-0} == 1 )) || return 0
+            cl_running com.apple.installer ;;
+        *.app)
+            (( ${JK_RUNOK:-0} == 1 )) || return 0
+            id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null) || return 0
+            [[ -n "$id" ]] || return 0
+            cl_running "$id" ;;
+        *) return 1 ;;
+    esac
+}
+
+jk_inst_recheck() { # an image attached or an installer opened since the scan stops everything
+    local k ok=1
+    jk_att_read || ok=0
+    JK_RUNOK=1
+    cl_run_read || JK_RUNOK=0
+    for k in "${CL_PICK[@]}"; do
+        if jk_open "${CF_P[k]}" || { (( ok == 1 )) && jk_attached "${CF_P[k]}"; } || { (( ok == 0 )) && jk_is_dmg "${CF_P[k]}"; }; then
+            act_cancel "$(printf "$(t K_jk_now_busy)" "$(cf_show "${CF_P[k]}")")"
+            return 1
+        fi
+    done
+    return 0
+}
+
+jk_inst() {
+    cf_wait
+    jk_inst_scan
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        jk_inst_head
+        jk_inst_tail
+        act_cancel "$(t K_jk_in_none)"
+        return 0
+    fi
+    cf_choose jk_inst_head jk_inst_tail || return 0
+    cf_confirm "" || return 0
+    cf_trash_run jk_inst_recheck
+}
+
+# ---------------------------------------------------------------- build folders
+# jk_bd_roots — JK_ROOTS: the usual project folders that exist, by their real
+# path (a case-insensitive disk would otherwise list ~/Projects twice)
+jk_bd_roots() {
+    local d real seen=" "
+    JK_ROOTS=()
+    for d in dev Developer Projects projects code Code src GitHub git workspace; do
+        d="$HOME/$d"
+        [[ -d "$d" && ! -L "$d" ]] || continue
+        real=$(cd -P "$d" 2>/dev/null && pwd -P) || continue
+        [[ "$seen" == *" $real "* ]] && continue
+        seen+="$real "
+        JK_ROOTS[${#JK_ROOTS[@]}]="$real"
+    done
+}
+
+# jk_bd_custom_ok <typed> — JK_CUSTOM: the real folder when it is an existing
+# folder inside the home folder, not a link and not the home folder itself
+jk_bd_custom_ok() {
+    local p="$1" home real
+    JK_CUSTOM=""
+    case "$p" in
+        "~")   p="$HOME" ;;
+        "~/"*) p="$HOME/${p#"~/"}" ;;
+    esac
+    while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
+    [[ "$p" == /* && "$p" != *$'\n'* ]] || return 1
+    case "$p/" in */../*|*/./*) return 1 ;; esac
+    [[ -d "$p" && ! -L "$p" ]] || return 1
+    home=$(cd -P "$HOME" 2>/dev/null && pwd -P) || return 1
+    real=$(cd -P "$p" 2>/dev/null && pwd -P) || return 1
+    [[ "$real" == "$home"/?* ]] || return 1
+    JK_CUSTOM="$real"
+}
+
+jk_bd_mark() { # jk_bd_mark <days>
+    case "$1" in
+        0) t K_jk_bd_inuse0 ;;
+        1) t K_jk_bd_inuse1 ;;
+        *) printf "$(t K_jk_bd_inuse)" "$1" ;;
+    esac
+}
+
+# jk_bd_scan <folder>... — node_modules next to a package.json, target next to
+# a Cargo.toml, .build next to a Package.swift; never inside node_modules,
+# .git or Library, never through a link
+jk_bd_scan() {
+    local f par man kb m mm days det
+    cf_list_reset
+    CF_NOW=$(date +%s)
+    while IFS= read -r -d '' f; do
+        [[ "$f" == *$'\n'* || -L "$f" ]] && continue
+        par="${f%/*}"
+        case "${f##*/}" in
+            node_modules) man="$par/package.json" ;;
+            target)       man="$par/Cargo.toml" ;;
+            .build)       man="$par/Package.swift" ;;
+            *)            continue ;;
+        esac
+        [[ -f "$man" ]] || continue
+        kb=$(cl_kb "$f")
+        m=$(stat -f %m "$f" 2>/dev/null); [[ "$m" =~ ^[0-9]+$ ]] || m=$CF_NOW
+        mm=$(stat -f %m "$man" 2>/dev/null)
+        [[ "$mm" =~ ^[0-9]+$ ]] && (( mm > m )) && m=$mm
+        days=$(cf_days "$m")
+        det="${f##*/} $G_SEP $(cl_size "$kb")"
+        if (( days < 7 )); then
+            cf_add "$f" "$(cf_show "$par")" "$kb" "$det" "$(jk_bd_mark "$days")"
+        else
+            cf_add "$f" "$(cf_show "$par")" "$kb" "$det $G_SEP $(cf_age "$days")"
+        fi
+    done < <(find -P "$@" -maxdepth 6 -type d \( \
+        \( \( -name node_modules -o -name .git -o -name Library \) -prune -name node_modules -print0 \) \
+        -o \( -name target -exec test -f '{}/../Cargo.toml' \; -prune -print0 \) \
+        -o \( -name .build -exec test -f '{}/../Package.swift' \; -prune -print0 \) \) 2>/dev/null)
+    cf_sort
+}
+
+jk_bd_head() {
+    note "$(t K_jk_bd_body)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_bd_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_bd_run() { # jk_bd_run <folder>...
+    local warn=""
+    cf_wait
+    jk_bd_scan "$@"
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        act_cancel "$(t K_jk_bd_none)"
+        return 0
+    fi
+    cf_choose jk_bd_head || return 0
+    cf_picked_marked && warn="$(t K_jk_bd_warn)"
+    cf_confirm "$warn" || return 0
+    cf_trash_run ""
+}
+
+jk_bd_other() {
+    local bad=0
+    while :; do
+        act_open "$(t K_jk_bd_ask)"
+        (( bad == 1 )) && note "$(t K_jk_bd_bad)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if jk_bd_custom_ok "$REPLY"; then
+            jk_bd_run "$JK_CUSTOM"
+            return 0
+        fi
+        bad=1
+    done
+}
+
+jk_build() {
+    local r list
+    while :; do
+        jk_bd_roots
+        act_open "$(t K_jk_bd_body)"
+        list=""
+        for r in ${JK_ROOTS[@]+"${JK_ROOTS[@]}"}; do list+="${list:+, }$(cf_show "$r")"; done
+        kv "$(t K_jk_bd_where)" "${list:-$(t K_jk_bd_noroot)}"
+        printf '\n'
+        if (( ${#JK_ROOTS[@]} > 0 )); then
+            ui_item 1 "$(t K_jk_bd_o_scan)"
+        else
+            ui_item_off 1 "$(t K_jk_bd_o_scan)" "$(t K_jk_bd_noroot)"
+        fi
+        ui_item 2 "$(t K_jk_bd_o_other)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) (( ${#JK_ROOTS[@]} > 0 )) && jk_bd_run "${JK_ROOTS[@]}" ;;
+            2) jk_bd_other ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+screen_junk() {
+    while :; do
+        act_open "$(t K_jk_body)"
+        ui_item 1 "$(t K_jk_o_trash)" "$(t K_jk_o_trash_d)"
+        ui_item 2 "$(t K_jk_o_inst)" "$(t K_jk_o_inst_d)"
+        ui_item 3 "$(t K_jk_o_build)" "$(t K_jk_o_build_d)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) jk_trash ;;
+            2) jk_inst ;;
+            3) jk_build ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------- uninstall
+# A bundle ID and an app name become parts of paths: only plain ones pass.
+un_id_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$1" != *..* ]]; }
+
+un_name_ok() { [[ -n "$1" && "$1" != .* && "$1" != */* && "$1" != *[[:cntrl:]]* ]]; }
+
+# un_apps_read — UN_P/UN_N/UN_ID: the apps in the top level of /Applications
+# and ~/Applications that have a readable bundle ID and are not Apple's,
+# by name. UN_SKIP: how many had no readable ID.
+un_apps_read() {
+    local a n id i P=() N=() I=()
+    UN_P=(); UN_N=(); UN_ID=(); UN_SKIP=0
+    while IFS= read -r -d '' a; do
+        [[ "$a" == *$'\n'* || -L "$a" ]] && continue
+        n="${a##*/}"; n="${n%.app}"
+        id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$a/Contents/Info.plist" 2>/dev/null)
+        if ! un_id_ok "$id" || ! un_name_ok "$n"; then
+            UN_SKIP=$(( UN_SKIP + 1 ))
+            continue
+        fi
+        [[ "$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')" == com.apple.* ]] && continue
+        P[${#P[@]}]="$a"; N[${#N[@]}]="$n"; I[${#I[@]}]="$id"
+    done < <(find -P "$CF_APPS_DIR" "$HOME/Applications" -mindepth 1 -maxdepth 1 -type d -name '*.app' -print0 2>/dev/null)
+    (( ${#P[@]} > 0 )) || return 0
+    while IFS=$'\t' read -r _ i; do
+        UN_P[${#UN_P[@]}]="${P[i]}"; UN_N[${#UN_N[@]}]="${N[i]}"; UN_ID[${#UN_ID[@]}]="${I[i]}"
+    done < <(for i in "${!P[@]}"; do printf '%s\t%s\n' "${N[i]}" "$i"; done | sort -f -t $'\t' -k1,1)
+}
+
+# un_try <path> [nosize] — a leftover when it exists and is not a link. Other
+# apps' containers are only tested with -d: reading inside them makes macOS
+# 14+ ask for "data from other apps".
+un_try() {
+    local p="$1" kb id
+    [[ -L "$p" ]] && return 0
+    if [[ "${2:-}" == nosize ]]; then
+        [[ -d "$p" ]] || return 0
+        cf_parent_ok "$p" || return 0
+        cf_add "$p" "$(cf_show "$p")" "" "?"
+        return 0
+    fi
+    [[ -e "$p" ]] || return 0
+    cf_parent_ok "$p" || return 0
+    # The same folder under two names on a case-insensitive disk counts once.
+    id=$(stat -f '%d:%i' "$p" 2>/dev/null)
+    [[ -n "$id" && "$UN_SEEN" == *" $id "* ]] && return 0
+    UN_SEEN+="$id "
+    kb=$(cl_kb "$p")
+    cf_add "$p" "$(cf_show "$p")" "$kb" "$(cl_size "$kb")"
+}
+
+un_collect() { # un_collect <app path> <name> <id>
+    local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s
+    cf_list_reset
+    UN_SEEN=" "
+    UN_SYS=()
+    kb=$(cl_kb "$a")
+    cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
+    un_try "$L/Application Support/$id"
+    un_try "$L/Application Support/$n"
+    un_try "$L/Caches/$id"
+    un_try "$L/Caches/$n"
+    un_try "$L/Preferences/$id.plist"
+    # ByHost: <id>.<hardware UUID>.plist only, so com.x.App.helper.… stays.
+    # Group containers by suffix only for a dotted id ("app" would match X.app).
+    if [[ "$id" == *.* ]]; then
+        for f in "$L/Preferences/ByHost/$id".*.plist; do
+            s="${f##*/}"; s="${s#"$id".}"; s="${s%.plist}"
+            [[ "$s" =~ ^[0-9A-Fa-f-]+$ ]] && un_try "$f"
+        done
+    fi
+    un_try "$L/Containers/$id" nosize
+    if [[ "$id" == *.* ]]; then
+        for f in "$L/Group Containers/"*".$id"; do un_try "$f" nosize; done
+    fi
+    un_try "$L/Saved Application State/$id.savedState"
+    un_try "$L/HTTPStorages/$id"
+    un_try "$L/WebKit/$id"
+    un_try "$L/Cookies/$id.binarycookies"
+    un_try "$L/Logs/$n"
+    un_try "$L/LaunchAgents/$id.plist"
+    for s in "$CF_LIB_DIR/LaunchDaemons/$id.plist" "$CF_LIB_DIR/LaunchAgents/$id.plist" \
+        "$CF_LIB_DIR/PrivilegedHelperTools/$id" "$CF_LIB_DIR/Application Support/$n"; do
+        [[ -e "$s" || -L "$s" ]] && UN_SYS[${#UN_SYS[@]}]="$s"
+    done
+}
+
+un_head() {
+    note "$(t K_un_pick_body)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_un_found)" "$UN_CUR_NAME" "$CF_SUM")"
+    printf '\n'
+}
+
+un_tail() {
+    local s i unk=0
+    for i in "${!CF_KB[@]}"; do [[ -n "${CF_KB[i]}" ]] || unk=1; done
+    (( ${#CF_P[@]} == 1 )) && { printf '\n'; note "$(t K_un_noleft)"; }
+    (( unk == 1 )) && { printf '\n'; note "$(t K_un_q_note)"; }
+    (( ${#UN_SYS[@]} > 0 )) || return 0
+    cf_section "$(t K_un_sys)"
+    printf '\n'
+    for s in "${UN_SYS[@]}"; do
+        printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" "$(cf_tail "$(( W - 5 ))" "$(cf_show "$s")")"
+    done
+    printf '\n'
+    note "$(t K_un_sys_note)"
+}
+
+un_recheck() { # right before the Trash: still not running
+    if ! cl_run_read; then
+        act_cancel "$(t K_un_run_unk)"
+        return 1
+    fi
+    if cl_running "$UN_CUR_ID"; then
+        act_cancel "$(printf "$(t K_un_runs)" "$UN_CUR_NAME")"
+        return 1
+    fi
+    return 0
+}
+
+un_app() { # un_app <index in UN_P>
+    local k
+    UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"
+    act_open ""
+    if ! cl_run_read; then
+        act_cancel "$(t K_un_run_unk)"
+        return 0
+    fi
+    if cl_running "$UN_CUR_ID"; then
+        act_cancel "$(printf "$(t K_un_runs)" "$UN_CUR_NAME")"
+        return 0
+    fi
+    cf_wait
+    un_collect "${UN_P[$1]}" "$UN_CUR_NAME" "$UN_CUR_ID"
+    cf_choose un_head un_tail || return 0
+    cf_confirm "" || return 0
+    CF_APP=""
+    for k in "${CL_PICK[@]}"; do (( k == 0 )) && CF_APP="${UN_P[$1]}"; done
+    cf_trash_run un_recheck
+    CF_APP=""
+}
+
+screen_uninstall() {
+    local bad=0 i n
+    if [[ ! -x /usr/libexec/PlistBuddy ]]; then
+        act_open ""
+        act_cancel "$(printf "$(t K_why_cmd)" PlistBuddy)"
+        return 0
+    fi
+    cf_wait
+    un_apps_read
+    while :; do
+        act_open "$(t K_un_body)"
+        if (( ${#UN_P[@]} == 0 )); then
+            act_cancel "$(t K_un_none)"
+            return 0
+        fi
+        cf_section "$(printf "$(t K_un_title)" "${#UN_P[@]}")"
+        printf '\n'
+        for i in "${!UN_P[@]}"; do
+            n="${UN_N[i]}"
+            [[ "${UN_P[i]}" == "$HOME"/* ]] && n+="  ($(t K_un_home))"
+            printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "$n")"
+        done
+        (( UN_SKIP > 0 )) && { printf '\n'; note "$(printf "$(t K_un_skip)" "$UN_SKIP")"; }
+        printf '\n'
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        note "$(t K_un_ask)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if [[ "$REPLY" =~ ^[0-9]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#UN_P[@]} )); then
+            bad=0
+            un_app "$(( 10#$REPLY - 1 ))"
+            cf_wait
+            un_apps_read
+        else
+            bad=1
+        fi
+    done
+}

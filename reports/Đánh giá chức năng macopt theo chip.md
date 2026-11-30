@@ -365,6 +365,43 @@ Chi tiết, nguồn và mã thử: `research_notes/Xác minh trực tuyến/alde
   - Gia hạn DHCP dùng `scutil --renew <dev>`. **FACT:** lệnh này có trong mã nguồn configd từ bản cho 10.15 (`scutil.tproj/tests.c`, `do_renew` gọi `SCNetworkInterfaceForceConfigurationRefresh`), nhưng man page không ghi. Không dùng `ipconfig set <dev> DHCP`, vì man page nói đó là công cụ debug, tạo dịch vụ tạm và sẽ đè lên địa chỉ đặt tay. Xác nhận bằng `LeaseStartTime` trong `ipconfig getsummary`. **FACT:** lệnh này có từ bootp-441 (macOS 13); máy cũ hơn chỉ chờ có địa chỉ.
   - `delayed_ack` chỉ ghi bằng `sysctl -w`, nên mất khi khởi động lại. Không lưu giá trị cũ, vì hoàn tác chính là giá trị mặc định 3.
   - UNKNOWN: mã thoát của `socketfilterfw --set*` trên máy có MDM. macopt nhận ra câu "managed Mac computers" và luôn đọc lại sau khi ghi.
+- **FACT (LOCAL, M2 Pro 13.2, 30/11, chạy thật với sudo):** cả bốn mục đều ghi lịch sử mã thoát 0: Touch ID (10:08), tường lửa (10:10), DHCP (10:10), TCP (10:11). Sau đó:
+  - `/etc/pam.d/sudo` có dòng `pam_tid`;
+  - chế độ ẩn đang bật;
+  - `delayed_ack` là 0;
+  - `LeaseStartTime` đổi thành 10:10:53, tức `scutil --renew` gia hạn lease thật.
+
+**QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Giai đoạn 6 (Dọn dẹp):**
+- **Cách xóa:** cache và log thì xóa hẳn, vì chúng tự tạo lại. File của người dùng (file cài, thư mục build, app và file đi kèm) đưa vào Thùng rác qua Finder để còn "Put Back".
+- **Phạm vi:** cả 8 mục, kể cả Gỡ app.
+- **`/var/log`:** có dọn. Chỉ xóa file `*.log`, `*.gz`, `*.asl`, `*.bz2` cũ hơn 7 ngày, độ sâu tối đa 3, giữ nguyên thư mục, không theo symlink. Lệnh xem trước và lệnh xóa dùng cùng một biểu thức `find`.
+- **Chọn mục:** gõ số, khoảng hoặc `a`. Mặc định không chọn gì.
+- **Ghi chú triển khai (INFERENCE):**
+  - Xóa hẳn chỉ được phép bên trong `~/Library/Caches`, `~/Library/Logs` và `~/Library/Developer/Xcode/DerivedData`. Không xóa chính các thư mục gốc đó, không đi qua symlink (`src/core/clean.sh`, `cl_safe`).
+  - Bỏ qua app đang chạy. Không xác định được thì coi như đang chạy.
+  - Không chạy shim corepack. FACT (30/11): gọi `yarn --version` qua corepack đã tự tải yarn 1.22.22.
+  - Có hỏi công cụ đường dẫn kho của nó: `pnpm store path`, `go env GOMODCACHE` (với `GOTOOLCHAIN=local`), `brew --cache` (với `HOMEBREW_NO_AUTO_UPDATE=1`).
+  - Chỉ gọi `xcrun` khi `xcode-select -p` trỏ tới một thư mục có thật.
+  - Cache không rõ chủ (pip, go-build, bun…): theo quyết định 30/11 vẫn chọn được. Có kiểm tra tiến trình theo một bảng tên lệnh nhỏ (`pgrep -x`), và màn xác nhận ghi rõ mục nào không kiểm tra được.
+- **FACT (LOCAL 13.2, chỉ đọc):**
+  - `mdutil -s -a` báo "Indexing disabled." cho `/` và `/System/Volumes/Data`.
+  - `~/.Trash` và `MobileSync/Backup` trả "Operation not permitted" khi terminal chưa có Full Disk Access.
+
+**QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Tối ưu nhanh (làm sau Giai đoạn 7):**
+- **Mục đích:** phần lớn người dùng muốn một nút tối ưu theo khuyến nghị cho nhanh. Người kỹ tính vẫn vào từng mục để bật/tắt.
+- **Vị trí:** phím **O** ở màn hình chính, cạnh A/H/L/Q. Mục "Kiểm tra nhanh" trong Tổng quan giữ nguyên, chỉ xem.
+- **Luồng:** quét máy, rồi hiện kế hoạch. Mỗi bước chỉ hiện khi máy thật sự cần, kèm dung lượng dự kiến.
+  - Mọi bước đều được chọn sẵn. Gõ số để bỏ chọn một bước, gõ `y` để chạy hết.
+  - Đây là ngoại lệ có chủ đích so với quy tắc "không chọn sẵn" của từng mục Dọn dẹp.
+- **Các bước, cả sáu đều có trong kế hoạch mặc định:**
+  1. Đưa các tinh chỉnh có hại về mặc định: Spotlight bị tắt, `delayed_ack` khác 3, bảo vệ HDD bị tắt…, có hoàn tác;
+  2. Dọn cache của app không chạy;
+  3. Dọn log cũ hơn 7 ngày; log hệ thống cần mật khẩu;
+  4. Bật tường lửa (preset Cơ bản) nếu đang tắt;
+  5. Dọn cache công cụ lập trình;
+  6. Chuyển file cài cũ hơn 30 ngày vào Thùng rác.
+- **Sau Giai đoạn 7:** thêm các bước giao diện (Dock, hiệu ứng) vào kế hoạch.
+- **Ghi chú triển khai (INFERENCE):** dùng lại các hàm ghi, đọc lại và hoàn tác của từng mục; không viết lại logic riêng.
 
 ## Những điều phải thử trên phần cứng thật trước khi viết code
 
