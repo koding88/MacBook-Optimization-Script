@@ -65,6 +65,11 @@ PY
 }
 pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$f" 2>/dev/null; }
 
+# A display without IDs (0:0, the runners' virtual one) gets an extra warning
+# before the confirmation; one with real IDs does not.
+noid="reports no maker or model ID"
+noid_step="expect Experimental: on some Macs"
+(( v == 0 && p == 0 )) && noid_step="expect $noid"
 check "write" drive en 78 <<EOF
 timeout 45
 key 9
@@ -72,6 +77,7 @@ key 3
 key $num
 expect Type the numbers of the sizes
 key a
+$noid_step
 key y
 expect Last check
 key y
@@ -81,6 +87,10 @@ expect file made by macopt
 home
 key q
 EOF
+if (( v != 0 || p != 0 )); then
+    check "no ID warning for a display with IDs" eq \
+        "$(sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$CASE_OUT/drive$DRIVE_N.en.78.log" | grep -ac "$noid")" 0
+fi
 check "file written" test -f "$f"
 check "plutil -lint" plutil -lint -s "$f"
 check "root:wheel 644" eq "$(stat -f '%Su:%Sg %Lp' "$f" 2>/dev/null)" "root:wheel 644"
