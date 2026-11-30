@@ -1,0 +1,136 @@
+"""drive.py — run macopt in a pseudo-terminal and type into it like a person.
+
+usage: python3 tests/drive.py <log> <cols> <lang> < steps
+
+Steps, one per line:
+  key <text>     wait until the screen is still, then type <text> and Enter
+                 ("key" alone presses Enter)
+  expect <re>    wait until the output since the last key matches <re>
+                 (colours stripped); fails after the timeout
+  sleep <sec>    wait that long
+  timeout <sec>  timeout for the next waits (default 120)
+  home           press 0 until the main menu shows (at most 6 times)
+
+The raw session goes to <log>. Exit status: 0 when every step passed and
+macopt exited 0; 2 on a timeout; 3 when macopt exited with another status.
+"""
+import os
+import pty
+import re
+import select
+import struct
+import sys
+import time
+import fcntl
+import termios
+
+SGR = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]')
+QUIET = 0.6          # seconds without output that count as "waiting for input"
+# The main menu: its last group line, "9  ● <name>" (item lines have no dot).
+MAIN = re.compile(' 9  ● '.encode())
+
+log_path, cols, lang = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+steps = [l.rstrip('\n') for l in sys.stdin if l.strip() and not l.startswith('#')]
+
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['TERM'] = 'xterm-256color'
+    os.environ.pop('COLUMNS', None)
+    os.environ.pop('LINES', None)
+    os.execv('./bin/macopt', ['./bin/macopt', '--lang', lang])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 100, cols, 0, 0))
+
+log = open(log_path, 'wb')
+since = b''          # output since the last key
+last = time.time()   # when output last arrived
+alive = True
+limit = 120.0
+
+
+def pump(t):
+    """Read for up to t seconds."""
+    global since, last, alive
+    end = time.time() + t
+    while alive and time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if not r:
+            continue
+        try:
+            b = os.read(fd, 65536)
+        except OSError:
+            alive = False
+            return
+        if not b:
+            alive = False
+            return
+        log.write(b)
+        since += b
+        last = time.time()
+
+
+def fail(code, why):
+    log.write(('\n<<drive: %s>>\n' % why).encode())
+    log.close()
+    sys.stderr.write('drive: %s\n' % why)
+    try:
+        os.kill(pid, 9)
+    except OSError:
+        pass
+    sys.exit(code)
+
+
+def quiet():
+    end = time.time() + limit
+    while time.time() < end:
+        pump(0.1)
+        if not alive:
+            return
+        if since and time.time() - last >= QUIET:
+            return
+    fail(2, 'screen never settled')
+
+
+for step in steps:
+    cmd, _, arg = step.partition(' ')
+    if cmd == 'key':
+        quiet()
+        if not alive:
+            fail(3, 'macopt ended before "%s"' % step)
+        since = b''
+        log.write(b'<<key %s>>' % arg.encode())
+        os.write(fd, arg.encode() + b'\r')
+    elif cmd == 'expect':
+        rx = re.compile(arg.encode())
+        end = time.time() + limit
+        while not rx.search(SGR.sub(b'', since)):
+            if time.time() > end or not alive:
+                fail(2, 'no match for /%s/' % arg)
+            pump(0.1)
+    elif cmd == 'home':
+        for _ in range(6):
+            quiet()
+            if not alive:
+                fail(3, 'macopt ended before "home"')
+            if MAIN.search(SGR.sub(b'', since)):
+                break
+            since = b''
+            log.write(b'<<key 0>>')
+            os.write(fd, b'0\r')
+        else:
+            fail(2, 'never got back to the main menu')
+    elif cmd == 'sleep':
+        pump(float(arg))
+    elif cmd == 'timeout':
+        limit = float(arg)
+    else:
+        fail(2, 'unknown step "%s"' % step)
+
+end = time.time() + 30
+while alive and time.time() < end:
+    pump(0.2)
+_, status = os.waitpid(pid, 0)
+log.close()
+code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128
+if code != 0:
+    sys.stderr.write('drive: macopt exited %d\n' % code)
+    sys.exit(3)

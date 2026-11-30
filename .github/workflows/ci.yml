@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Case names to run (space separated); empty runs all
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -31,57 +36,33 @@ jobs:
       - name: Translations
         run: bash tools/check-i18n.sh
 
-  probe:
+  tests:
+    # The cases drive macopt in a pseudo-terminal. "write" cases change the
+    # runner for real (it is thrown away afterwards) and put everything back.
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      LANG: en_US.UTF-8
+      TEST_OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - name: Runner facts
-        continue-on-error: true
+      - name: Runner
         run: |
-          set -x
-          sw_vers; uname -m; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
-          csrutil status; sudo -n true && echo SUDO_OK
-          id; echo "HOME=$HOME TERM=${TERM:-} LANG=${LANG:-}"
-          pmset -g cap; pmset -g batt; pmset -g custom | head -40
-          /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getstealthmode --getallowsigned --getblockall
-          mdutil -s -a
-          launchctl limit maxfiles; sysctl kern.maxfiles kern.maxfilesperproc
-          ls -l /Library/LaunchDaemons | head -30
-          defaults read com.apple.dock 2>&1 | head -20
-          defaults read com.apple.universalaccess reduceMotion 2>&1 | tail -1
-          osascript -l JavaScript src/jxa/displays.js | head -20
-          osascript -l JavaScript src/jxa/setmode.js list
-          system_profiler SPDisplaysDataType SPNVMeDataType SPSerialATADataType 2>/dev/null | head -60
-          networksetup -listallnetworkservices; route -n get default | head -8
-          ipconfig getsummary en0 2>&1 | head -20
-          sysctl net.inet.tcp.delayed_ack
-          ls /etc/pam.d; cat /etc/pam.d/sudo; ls /etc/pam.d/sudo_local* 2>&1
-          profiles status -type enrollment 2>&1
-          diskutil info / | head -40
-          command -v periodic trimforce purge tccutil networkQuality wdutil xcrun brew npm pnpm go pip3
-          ls ~/Library/Caches | head; du -sh ~/Library/Caches ~/Library/Logs 2>/dev/null
-          lsappinfo list 2>&1 | head -20
-          pgrep -lx Dock Finder SystemUIServer ControlCenter NotificationCenter coreaudiod bluetoothd
-      - name: Walk the menu (read-only screens)
+          sw_vers -productVersion; uname -m; sysctl -n hw.model
+          csrutil status || true
+      - name: Cases
         env:
-          TERM: xterm-256color
-          LANG: en_US.UTF-8
-        run: |
-          ./bin/macopt --version
-          mkdir -p out
-          printf '1\n1\n\n0\n7\n1\n0\n0\n4\n1\n\n0\n0\n9\n1\n\n0\n0\nq\n' \
-            | script -q out/walk.txt bash -c 'stty cols 78 rows 100; ./bin/macopt --lang en; echo EXIT=$?' >/dev/null 2>&1 || true
-          sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' out/walk.txt | tr '\r' '\n' | grep -v '^\s*$' | tail -150
-          python3 tools/width.py 78 out/walk.txt
-          grep -a 'EXIT=0' out/walk.txt
+          CASES: ${{ inputs.cases }}
+        run: tests/run.sh ${CASES:-}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
-          name: probe-${{ matrix.os }}
+          name: tests-${{ matrix.os }}
           path: out/
+          retention-days: 14
