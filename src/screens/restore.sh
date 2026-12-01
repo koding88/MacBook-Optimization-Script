@@ -59,6 +59,8 @@ ra_plan() {
     pm_saved hibernatemode standby autopoweroff \
         && ra_add K_it_sleep 1 pm_undo_run hibernatemode standby autopoweroff
     { [[ -f "$CHG_PLIST" ]] || saved_get chg.BCLM > /dev/null; } && ra_add K_it_chglim 1 ra_chg
+    saved_get sms.value > /dev/null && ra_add K_it_sms 1 sms_undo
+    saved_get tcp.delayed_ack > /dev/null && ra_add K_it_tcp 1 tcp_undo
     fw_saved && ra_add K_it_fw 1 fw_undo
     if saved_get tid.created > /dev/null; then
         tid_read
@@ -72,6 +74,7 @@ ra_plan() {
         fi
     fi
     saved_get "$DS_SAVED" > /dev/null && ra_add K_it_ds 0 ds_undo
+    saved_get spl.root > /dev/null && ra_add K_it_spot 1 spl_undo
     ids=$(tw_saved_ids anim);               [[ -n "$ids" ]] && ra_add K_it_anim 0 tw_run restore $ids
     ids=$(tw_saved_ids dock);               [[ -n "$ids" ]] && ra_add K_it_dock 0 tw_run restore $ids
     ids=$(tw_saved_ids glass);              [[ -n "$ids" ]] && ra_add K_it_glass 0 tw_run restore $ids
