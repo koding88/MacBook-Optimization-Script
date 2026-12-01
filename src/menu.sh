@@ -96,6 +96,7 @@ APP_KEYS=(
     "A|K_menu_about|screen_about"
     "H|K_menu_history|screen_history"
     "L|K_menu_language|i18n_change"
+    "R|K_menu_restore|screen_restore_all"
     "Q|K_menu_quit|ui_quit"
 )
 

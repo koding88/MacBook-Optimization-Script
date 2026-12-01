@@ -30,6 +30,7 @@ K_menu_about="Giới thiệu"
 K_menu_history="Lịch sử"
 K_menu_language="Ngôn ngữ"
 K_menu_quit="Thoát"
+K_menu_restore="Trả lại"
 K_menu_back="Quay lại"
 
 # ---------------------------------------------------------------- mục
@@ -1309,3 +1310,12 @@ K_hd_e_verify="File đã ghi không giống hệt file macopt tạo, nên đã �
 K_hd_noid="Màn hình này không báo mã hãng hay mã sản phẩm, nên file này cũng áp dụng cho mọi màn hình khác không có mã."
 K_hp_s_save="Đang lưu quyền hiện tại"
 K_mf_keep="để nguyên"
+
+# Put everything back
+K_ra_title="Trả lại mọi thứ"
+K_ra_body="Từng mục dưới đây được trả về như trước khi macopt đổi, lần lượt, bằng chính chức năng Hoàn tác trên màn hình của mục đó:"
+K_ra_none="Không còn gì để trả lại: mọi thay đổi macopt theo dõi đều đã được hoàn tác."
+K_ra_res="%s không làm ở đây: trả lại độ phân giải cũ là một lần thử cần nhìn tận mắt. Mở mục đó rồi gõ y để giữ độ phân giải cũ."
+K_ra_untracked="macopt không lưu lại %s, cũng như %s trên macOS 13 trở về trước: hãy kiểm tra ở màn hình của từng mục."
+K_ra_ok="Mọi mục trong danh sách đã về như cũ."
+K_ra_fail="%s trên %s mục chưa trả lại được. Mở từng mục để xem lý do:"

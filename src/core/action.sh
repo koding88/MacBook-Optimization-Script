@@ -5,6 +5,11 @@
 SUDO_KEEPALIVE=""
 SUDO_ASKED=0
 TASK_PID=""
+# Put everything back runs several actions in a row: they share one screen
+# and do not wait for Enter. ACT_RC is the last one's result (cancel: stopped
+# before anything ran).
+ACT_BATCH=0
+ACT_RC=""
 
 # auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
 # it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
@@ -47,8 +52,10 @@ auth_end() {
 # act_open <description> — the screen every action starts from. The caller's
 # group and item come from menu_dispatch (CUR_G, CUR_ITEM).
 act_open() {
-    screen_clear
-    ui_header
+    if (( ACT_BATCH == 0 )); then
+        screen_clear
+        ui_header
+    fi
     printf '\n'
     breadcrumb "$(t "${MENU_GROUPS[CUR_G]}")" "$(t "$CUR_ITEM")" "${C_HUE[CUR_G]}"
     [[ -n "${1:-}" ]] && { printf '\n'; note "$1"; }
@@ -121,12 +128,14 @@ act_result() {
     box_bottom
 
     history_add "$CUR_ITEM" "$action" "$rc" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
-    pause "$(t K_press_enter)"
+    ACT_RC="$rc"
+    (( ACT_BATCH == 1 )) || pause "$(t K_press_enter)"
 }
 
 # act_cancel <text> — stop before anything ran (e.g. no admin rights).
 act_cancel() {
     printf '\n'
     note "$1"
-    pause "$(t K_press_enter)"
+    ACT_RC=cancel
+    (( ACT_BATCH == 1 )) || pause "$(t K_press_enter)"
 }

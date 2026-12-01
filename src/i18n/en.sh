@@ -30,6 +30,7 @@ K_menu_about="About"
 K_menu_history="History"
 K_menu_language="Language"
 K_menu_quit="Quit"
+K_menu_restore="Put back"
 K_menu_back="Back"
 
 # ---------------------------------------------------------------- items
@@ -1309,3 +1310,12 @@ K_hd_e_verify="The written file is not exactly what macopt made, so it was remov
 K_hd_noid="This display reports no maker or model ID, so the file also applies to any other display without IDs."
 K_hp_s_save="Saving the current permissions"
 K_mf_keep="left as it is"
+
+# Put everything back
+K_ra_title="Put everything back"
+K_ra_body="Each of these goes back to how it was before macopt changed it, one after the other, through the Undo of its own screen:"
+K_ra_none="Nothing to put back: every change macopt keeps track of is already undone."
+K_ra_res="%s is not done here: putting a size back is a trial to look at. Open it and keep the old size with y."
+K_ra_untracked="macopt keeps no record of %s, nor of %s on macOS 13 and older: check them on their screens."
+K_ra_ok="Everything listed is back the way it was."
+K_ra_fail="%s of %s did not go back. Open them to see why:"
