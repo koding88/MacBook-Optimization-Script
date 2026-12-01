@@ -81,6 +81,23 @@ if [[ -n "$dev" ]]; then
     check "attached image: in use" has en 78 'in use \(disk image attached\)'
 fi
 
+# Steps 2 and 3 go through Finder. On macos-26-intel, Finder relaunched by an
+# earlier case can stop answering Apple Events ("Application isn't running",
+# -600) for minutes while IconServices stalls on the virtual GPU (runs
+# 46398744207, 46401712735); then they are skipped there, not failed.
+finder_ready() {
+    local n
+    for (( n = 0; n < 12; n++ )); do
+        osascript -e 'with timeout of 10 seconds' -e 'tell application "Finder" to get name' \
+            -e 'end timeout' > /dev/null 2>&1 && return 0
+        sleep 5
+    done
+    return 1
+}
+if ! finder_ready; then
+    skip "to the Trash and empty it: Finder does not answer Apple Events after 2 minutes"
+fi
+
 # 2. Two installers, then two build folders, to the Trash, in Vietnamese.
 if [[ -n "$na" && -n "$nb" ]]; then
     check "to the Trash" drive vi 50 <<EOF
