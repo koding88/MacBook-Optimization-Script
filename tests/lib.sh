@@ -5,6 +5,8 @@
 # empty.
 
 export MACOPT_STATE_DIR="$CASE_OUT/state"
+# macopt never asks GitHub for a new version on its own during tests.
+export MACOPT_NO_UPDATE_CHECK=1
 export LANG="${LANG:-en_US.UTF-8}"
 FAILS=0
 DRIVE_N=0
