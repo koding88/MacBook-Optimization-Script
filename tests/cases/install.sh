@@ -1,0 +1,64 @@
+# kind: write
+# Release files: tools/build-release.sh builds them, install.sh puts
+# macopt.app in /Applications and the command in /usr/local/bin, the app
+# opens macopt in Terminal, a second install updates in place, and
+# uninstall.sh removes both (with --purge, the data too).
+
+V=0.0.0-beta.1
+DIST="$CASE_OUT/dist"
+APP=/Applications/macopt.app
+CMD=/usr/local/bin/macopt
+DATA="$HOME/Library/Application Support/macopt"
+
+if [[ -e "$APP" || -e "$CMD" ]]; then
+    skip "macopt is already installed on this runner"
+fi
+running() { pgrep -f "macopt.app/Contents/Resources/macopt/bin/macopt" > /dev/null; }
+wait_for() { # wait_for <seconds> <command...>
+    local n=$(( $1 * 2 ))
+    shift
+    while (( n-- > 0 )); do "$@" && return 0; sleep 0.5; done
+    return 1
+}
+not() { ! "$@"; }
+
+check "build" tools/build-release.sh "$V" "$DIST"
+check "checksum file" eval '(cd "$DIST" && shasum -a 256 -c -s macopt.tar.gz.sha256)'
+check "install.sh is pinned to the version" grep -q "^MACOPT_INSTALL_VERSION=\"$V\"" "$DIST/install.sh"
+
+check "install" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
+check "app id" eq "$(defaults read "$APP/Contents/Info" CFBundleIdentifier 2>&1)" com.github.koding88.macopt
+check "app version" eq "$(defaults read "$APP/Contents/Info" CFBundleVersion 2>&1)" "$V"
+check "app icon" test -s "$APP/Contents/Resources/macopt.icns"
+check "command" eq "$("$CMD" --version 2>&1)" "macopt $V"
+check "command is a script, not a link" eval '[[ -f "$CMD" && ! -L "$CMD" ]]'
+
+# Opening the app runs macopt in a Terminal window.
+check "open the app" open "$APP"
+check "macopt runs in Terminal" wait_for 30 running
+pkill -f "macopt.app/Contents/Resources/macopt/bin/macopt"
+osascript -e 'tell application "Terminal" to quit' > /dev/null 2>&1
+check "macopt stopped" wait_for 10 not running
+
+# A second install replaces the app in one step.
+touch "$APP/Contents/Resources/macopt/stale-file"
+check "install again" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
+check "the old copy is gone" test ! -e "$APP/Contents/Resources/macopt/stale-file"
+check "no temporary copies left" eval '[[ -z "$(ls -A /Applications | grep "^\.macopt\.app")" ]]'
+
+# Refuses to replace what is not macopt's.
+mkdir -p "$CASE_OUT/other/macopt.app/Contents"
+plist_other="$CASE_OUT/other/macopt.app/Contents/Info.plist"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.other</string></dict></plist>\n' > "$plist_other"
+check "another app is not replaced" eval '! "$DIST/install.sh" --from "$DIST/macopt.tar.gz" --app-dir "$CASE_OUT/other" --bin-dir "$CASE_OUT/bin"'
+check "another app is still there" grep -q com.example.other "$plist_other"
+
+# Uninstall: app and command go; the data stays without --purge.
+mkdir -p "$DATA" && printf 'kept\n' > "$DATA/macopttest-marker"
+check "uninstall" "$DIST/uninstall.sh" --yes
+check "app removed" test ! -e "$APP"
+check "command removed" test ! -e "$CMD"
+check "data kept" test -f "$DATA/macopttest-marker"
+check "install for purge" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
+check "uninstall --purge" "$DIST/uninstall.sh" --yes --purge
+check "data removed" test ! -e "$DATA"
