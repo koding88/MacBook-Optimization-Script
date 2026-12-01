@@ -5,7 +5,8 @@
 //   <tag> TAB <prerelease 1/0>     one per release that is not a draft and
 //                                  has macopt.tar.gz and its .sha256
 // The caller checks every tag against its own pattern: this is untrusted
-// data, so anything but the characters of a version is dropped here too.
+// data, so a tag with anything but the characters of a version is left out
+// (cutting characters out could turn it into another version).
 
 ObjC.import('Foundation');
 
@@ -19,7 +20,8 @@ function run(argv) {
         if (!r || r.draft || typeof r.tag_name !== 'string' || !Array.isArray(r.assets)) continue;
         var names = r.assets.map(function (x) { return x && x.name; });
         if (names.indexOf('macopt.tar.gz') < 0 || names.indexOf('macopt.tar.gz.sha256') < 0) continue;
-        out.push(r.tag_name.replace(/[^A-Za-z0-9.-]/g, '').slice(0, 40) + '\t' + (r.prerelease ? 1 : 0));
+        if (!/^[A-Za-z0-9.-]{1,40}$/.test(r.tag_name)) continue;
+        out.push(r.tag_name + '\t' + (r.prerelease ? 1 : 0));
     }
     return out.join('\n');
 }
