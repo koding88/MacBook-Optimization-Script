@@ -25,11 +25,22 @@ rs_pid() { # rs_pid <index> — the PID running now, or nothing
     fi
 }
 
-rs_kill() { # rs_kill <index> [signal]
+rs_kill() {
     if (( $1 >= 5 )); then
-        sudo -n /usr/bin/pkill -"${2:-TERM}" -x "${RS_PROC[$1]}"
+        sudo -n /usr/bin/pkill -x "${RS_PROC[$1]}"
     else
-        pkill -"${2:-TERM}" -U "$(id -u)" -x "${RS_PROC[$1]}"
+        pkill -U "$(id -u)" -x "${RS_PROC[$1]}"
+    fi
+}
+
+# rs_force <index> <old PID> — SIGKILL the old process, and only while that
+# PID is still the service (a new one started by launchd is left alone).
+rs_force() {
+    pgrep -x "${RS_PROC[$1]}" 2>/dev/null | grep -qx "$2" || return 0
+    if (( $1 >= 5 )); then
+        sudo -n kill -KILL "$2" 2>/dev/null || ! rs_alive "$2"
+    else
+        kill -KILL "$2" 2>/dev/null || ! rs_alive "$2"
     fi
 }
 
@@ -105,7 +116,7 @@ rs_run() {
     task_run "$(printf "$(t K_rs_s_stop)" "${RS_PROC[i]}")" rs_stop "$i" "$old"
     rc=$?
     if (( rc == 0 )) && rs_alive "$old"; then
-        task_run "$(printf "$(t K_rs_s_kill)" "${RS_PROC[i]}")" rs_kill "$i" KILL
+        task_run "$(printf "$(t K_rs_s_kill)" "${RS_PROC[i]}")" rs_force "$i" "$old"
         rc=$?
     fi
     if (( rc == 0 )); then
