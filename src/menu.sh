@@ -97,6 +97,7 @@ APP_KEYS=(
     "H|K_menu_history|screen_history"
     "L|K_menu_language|i18n_change"
     "R|K_menu_restore|screen_restore_all"
+    "U|K_menu_update|screen_update"
     "Q|K_menu_quit|ui_quit"
 )
 
@@ -257,6 +258,9 @@ ui_main_menu() {
     ui_header
     if (( MENU_AT == 0 )); then
         printf '\n%s\n' "$MAIN_BODY"
+        # Written by the check that runs in the background at start.
+        upd_known && printf '\n  %s%s%s\n' "$C_MUTED" \
+            "$(trunc_text "$(( W - 4 ))" "$(printf "$(t K_upd_hint)" "$UPD_NEW")")" "$C_RESET"
     else
         printf '%s\n' "${GROUP_BODY[MENU_AT-1]}"
     fi

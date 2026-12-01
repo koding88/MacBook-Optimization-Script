@@ -1,0 +1,24 @@
+// releases.js — the releases macopt can update to, from the GitHub API's
+// JSON (GET /repos/<repo>/releases) saved in a file. Changes nothing.
+//
+//   osascript -l JavaScript releases.js <file>
+//   <tag> TAB <prerelease 1/0>     one per release that is not a draft and
+//                                  has a macopt.tar.gz asset
+// The caller checks every tag against its own pattern: this is untrusted
+// data, so anything but the characters of a version is dropped here too.
+
+ObjC.import('Foundation');
+
+function run(argv) {
+    var s = $.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null);
+    if (s.isNil()) throw new Error('cannot read ' + argv[0]);
+    var list = JSON.parse(ObjC.unwrap(s)), out = [];
+    if (!Array.isArray(list)) throw new Error('not a list of releases');
+    for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        if (!r || r.draft || typeof r.tag_name !== 'string' || !Array.isArray(r.assets)) continue;
+        if (!r.assets.some(function (x) { return x && x.name === 'macopt.tar.gz'; })) continue;
+        out.push(r.tag_name.replace(/[^A-Za-z0-9.-]/g, '').slice(0, 40) + '\t' + (r.prerelease ? 1 : 0));
+    }
+    return out.join('\n');
+}

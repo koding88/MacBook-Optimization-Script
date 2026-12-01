@@ -103,7 +103,7 @@ task_run() {
     return "$rc"
 }
 
-# act_result <exit code> <action key> <text when it worked>
+# act_result <exit code> <action key> <text when it worked> [pause text]
 # Prints the result card, records the run, waits for Enter.
 act_result() {
     local rc="$1" action="$2" ok_text="$3" line n=0
@@ -129,7 +129,7 @@ act_result() {
 
     history_add "$CUR_ITEM" "$action" "$rc" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
     ACT_RC="$rc"
-    (( ACT_BATCH == 1 )) || pause "$(t K_press_enter)"
+    (( ACT_BATCH == 1 )) || pause "${4:-$(t K_press_enter)}"
 }
 
 # act_cancel <text> — stop before anything ran (e.g. no admin rights).
