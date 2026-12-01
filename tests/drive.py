@@ -11,6 +11,7 @@ Steps, one per line:
   timeout <sec>  timeout for the next waits (default 120)
   home           press 0 until the main menu shows (at most 6 times)
 
+DRIVE_BIN runs another macopt than ./bin/macopt (an installed copy).
 The raw session goes to <log>. Exit status: 0 when every step passed and
 macopt exited 0; 2 on a timeout; 3 when macopt exited with another status.
 """
@@ -40,8 +41,10 @@ if pid == 0:
     os.environ['TERM'] = 'xterm-256color'
     os.environ.pop('COLUMNS', None)
     os.environ.pop('LINES', None)
-    # DRIVE_ARGS: more options for macopt (e.g. --restore-all).
-    os.execv('./bin/macopt', ['./bin/macopt', '--lang', lang] + os.environ.get('DRIVE_ARGS', '').split())
+    # DRIVE_BIN: another macopt (an installed app); DRIVE_ARGS: more options
+    # for it (e.g. --restore-all).
+    exe = os.environ.get('DRIVE_BIN', './bin/macopt')
+    os.execv(exe, [exe, '--lang', lang] + os.environ.get('DRIVE_ARGS', '').split())
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 100, cols, 0, 0))
 
 log = open(log_path, 'wb')
