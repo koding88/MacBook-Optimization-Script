@@ -288,7 +288,7 @@ screen_tcp() {
 }
 
 # tcp_ack_set <0|3> — lasts until restart; "back" is macOS's own value, so
-# there is nothing to keep for undo.
+# this screen keeps nothing for undo (Quick optimize keeps what it replaces).
 tcp_ack_set() {
     local rc ok
     act_open ""
@@ -300,11 +300,37 @@ tcp_ack_set() {
         ok="$(t K_tcp_ok_def)"
     fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    tcp_write "$1"
+    rc=$?
+    # Set by hand to what it was before Quick optimize: nothing to put back.
+    (( rc == 0 )) && [[ "$(saved_get tcp.delayed_ack)" == "$1" ]] && { saved_del tcp.delayed_ack || true; }
+    act_result "$rc" K_act_apply "$ok"
+}
+
+tcp_write() { # tcp_write <0-3> — write, read back
+    local rc
     task_run "$(t K_ds_s_write)" sudo -n sysctl -w "net.inet.tcp.delayed_ack=$1"
     rc=$?
     if (( rc == 0 )); then
         task_run "$(t K_ds_s_verify)" tcp_ack_is "$1"
         rc=$?
     fi
-    act_result "$rc" K_act_apply "$ok"
+    return "$rc"
+}
+
+# tcp_undo — delayed_ack as it was before Quick optimize set 3 (kept as
+# tcp.delayed_ack), for Put everything back
+tcp_undo() {
+    local v rc=0
+    act_open ""
+    v=$(saved_get tcp.delayed_ack) || v=""
+    if ! [[ "$v" =~ ^[0-3]$ ]]; then
+        printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"
+        act_result 1 K_act_undo ""
+        return 0
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    [[ "$(sysctl -n net.inet.tcp.delayed_ack 2>/dev/null)" == "$v" ]] || tcp_write "$v" || rc=$?
+    (( rc == 0 )) && { saved_del tcp.delayed_ack || rc=1; }
+    act_result "$rc" K_act_undo ""
 }

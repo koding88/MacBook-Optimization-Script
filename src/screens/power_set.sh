@@ -351,13 +351,37 @@ sms_on() {
     local rc
     act_open ""
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
-    task_run "$(t K_ds_s_write)" sudo -n pmset -a sms 1
+    sms_write 1
+    rc=$?
+    act_result "$rc" K_act_apply ""
+}
+
+sms_write() { # sms_write <0|1> — every power source, read back
+    local rc
+    task_run "$(t K_ds_s_write)" sudo -n pmset -a sms "$1"
     rc=$?
     if (( rc == 0 )); then
-        task_run "$(t K_ds_s_verify)" pm_are sms 1
+        task_run "$(t K_ds_s_verify)" pm_are sms "$1"
         rc=$?
     fi
-    act_result "$rc" K_act_apply ""
+    return "$rc"
+}
+
+# sms_undo — the protection off again, as it was before Quick optimize
+# turned it on (kept as sms.value), for Put everything back
+sms_undo() {
+    local v rc=0
+    act_open ""
+    v=$(saved_get sms.value) || v=""
+    if [[ "$v" != 0 && "$v" != 1 ]]; then
+        printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"
+        act_result 1 K_act_undo ""
+        return 0
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    pm_are sms "$v" || sms_write "$v" || rc=$?
+    (( rc == 0 )) && { saved_del sms.value || rc=1; }
+    act_result "$rc" K_act_undo ""
 }
 
 # ---------------------------------------------------------------- keep awake
