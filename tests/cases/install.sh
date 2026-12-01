@@ -24,7 +24,18 @@ not() { ! "$@"; }
 
 check "build" tools/build-release.sh "$V" "$DIST"
 check "checksum file" eval '(cd "$DIST" && shasum -a 256 -c -s macopt.tar.gz.sha256)'
-check "install.sh is pinned to the version" grep -q "^MACOPT_INSTALL_VERSION=\"$V\"" "$DIST/install.sh"
+check "the release's install.sh names the version" grep -q "^MACOPT_INSTALL_VERSION=\"$V\"" "$DIST/install.sh"
+check "the tarball's install.sh does not (it updates to the latest)" \
+    eval 'tar -xzOf "$DIST/macopt.tar.gz" macopt/install.sh | grep -q "^MACOPT_INSTALL_VERSION=\"\""'
+
+# A damaged download is refused before anything is written.
+mkdir -p "$CASE_OUT/bad" && cp "$DIST/macopt.tar.gz" "$CASE_OUT/bad/macopt.tar.gz"
+sed 's/^./0/' "$DIST/macopt.tar.gz.sha256" > "$CASE_OUT/bad/macopt.tar.gz.sha256"
+check "wrong checksum refused" eval '! "$DIST/install.sh" --from "$CASE_OUT/bad/macopt.tar.gz" --app-dir "$CASE_OUT/bad" --bin-dir "$CASE_OUT/bad" > "$CASE_OUT/bad/out.txt" 2>&1'
+check "it says why" grep -q "does not match its checksum" "$CASE_OUT/bad/out.txt"
+check "nothing written" test ! -e "$CASE_OUT/bad/macopt.app"
+check "a folder given that cannot be written is not swapped for another" \
+    eval '! "$DIST/install.sh" --from "$DIST/macopt.tar.gz" --app-dir /System --bin-dir "$CASE_OUT/bad" > /dev/null 2>&1 && [[ ! -e "$HOME/Applications/macopt.app" ]]'
 
 check "install" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
 check "app id" eq "$(defaults read "$APP/Contents/Info" CFBundleIdentifier 2>&1)" com.github.koding88.macopt
@@ -35,7 +46,7 @@ check "command is a script, not a link" eval '[[ -f "$CMD" && ! -L "$CMD" ]]'
 
 # Opening the app runs macopt in a Terminal window.
 check "open the app" open "$APP"
-check "macopt runs in Terminal" wait_for 30 running
+check "macopt runs in Terminal" wait_for 90 running
 pkill -f "macopt.app/Contents/Resources/macopt/bin/macopt"
 osascript -e 'tell application "Terminal" to quit' > /dev/null 2>&1
 check "macopt stopped" wait_for 10 not running

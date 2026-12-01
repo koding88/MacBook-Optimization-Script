@@ -4,7 +4,9 @@
 #                              bin/macopt, the universal SMART helper, and
 #                              macos/ (Info.plist, icon, launcher) that
 #                              install.sh turns into macopt.app
-#   install.sh, uninstall.sh   copies that install this version
+#   install.sh, uninstall.sh   the release's copies; this install.sh names
+#                              the version (the one inside the tarball and
+#                              the app does not, so it installs the latest)
 #   nvme_smart (+ .sha256)     the helper on its own
 # Needs the Xcode command line tools (clang, iconutil). git archive leaves
 # out what .gitattributes marks export-ignore (tests, tools, docs…).
@@ -26,8 +28,6 @@ m="$work/macopt"
 sed -i '' "s/^MACOPT_VERSION=\"dev\"\$/MACOPT_VERSION=\"$ver\"/" "$m/bin/macopt"
 grep -qx "MACOPT_VERSION=\"$ver\"" "$m/bin/macopt"
 [[ "$("$m/bin/macopt" --version)" == "macopt $ver" ]]
-sed -i '' "s/^MACOPT_INSTALL_VERSION=\"\"/MACOPT_INSTALL_VERSION=\"$ver\"/" "$m/install.sh"
-grep -q "^MACOPT_INSTALL_VERSION=\"$ver\"" "$m/install.sh"
 
 # The SMART helper for both architectures (macOS 10.15+).
 mkdir -p "$m/helpers/bin"
@@ -76,6 +76,8 @@ mkdir -p "$out"
 tar -czf "$out/macopt.tar.gz" -C "$work" macopt
 (cd "$out" && shasum -a 256 macopt.tar.gz > macopt.tar.gz.sha256)
 cp "$m/install.sh" "$m/uninstall.sh" "$out/"
+sed -i '' "s/^MACOPT_INSTALL_VERSION=\"\"/MACOPT_INSTALL_VERSION=\"$ver\"/" "$out/install.sh"
+grep -q "^MACOPT_INSTALL_VERSION=\"$ver\"" "$out/install.sh"
 cp "$m/helpers/bin/nvme_smart" "$m/helpers/bin/nvme_smart.sha256" "$out/"
 tar -tzf "$out/macopt.tar.gz" | grep -qx 'macopt/bin/macopt'
 tar -tzf "$out/macopt.tar.gz" | grep -qx 'macopt/macos/macopt.icns'
