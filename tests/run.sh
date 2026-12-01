@@ -54,6 +54,7 @@ for f in tests/cases/*.sh; do
 done
 
 printf '\n%d passed, %d failed, %d skipped\n' "$pass" "${#failed[@]}" "$skip"
+cat "$OUT"/*/warnings 2>/dev/null   # GitHub annotations (::warning::)
 (( ${#skipped[@]} > 0 )) && printf 'skipped here: %s\n' "${skipped[*]}"
 (( ${#partial[@]} > 0 )) && printf 'passed with a part skipped: %s\n' "${partial[*]}"
 (( ${#failed[@]} == 0 )) && exit 0
