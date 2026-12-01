@@ -133,7 +133,9 @@ check "app still there" test -d "$APP"
 pkill -x "$NAME" 2>/dev/null
 check "fake app quit" app_listed "$ID" no
 
-# 3. Uninstall: everything listed goes to the Trash, in English.
+# 3. Uninstall: everything listed goes to the Trash, in English, through
+# Finder (see finder_trash_ok in tests/lib.sh).
+finder_trash_ok || skip "uninstall: Finder would not move a file to the Trash for 2 minutes"
 if [[ -n "$n" ]]; then
     check "uninstall" drive en 78 <<EOF
 timeout 150

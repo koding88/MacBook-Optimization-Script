@@ -44,6 +44,26 @@ skip() {
     exit $(( FAILS > 0 ? 1 : 77 ))
 }
 
+# finder_trash_ok — Finder moves a probe file to the Trash, trying for up to
+# 2 minutes. On macos-26-intel, Finder relaunched by an earlier case can
+# answer "get name" yet refuse "delete" with "Application isn't running"
+# (-600) for many minutes (runs 46398744207, 46552180233).
+finder_trash_ok() {
+    local f="$HOME/macopt-trash-probe-$$" n
+    : > "$f" || return 1
+    for (( n = 0; n < 12; n++ )); do
+        if osascript -e 'with timeout of 10 seconds' \
+            -e "tell application \"Finder\" to delete (POSIX file \"$f\" as alias)" \
+            -e 'end timeout' > /dev/null 2>&1 && [[ ! -e "$f" ]]; then
+            rm -f "$HOME/.Trash/${f##*/}"*
+            return 0
+        fi
+        sleep 5
+    done
+    rm -f "$f"
+    return 1
+}
+
 # check <what> <command...> — run it; print ok or FAIL and count failures
 check() {
     local what="$1"
