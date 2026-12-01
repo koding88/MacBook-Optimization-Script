@@ -8,7 +8,7 @@
 <p align="center">
   <b>Tidy up macOS, one key at a time.</b><br>
   A terminal app to check, tune and clean up a Mac: honest results, a preview
-  before anything changes, and an undo for every setting it touches.
+  before anything changes, and an undo for the settings it changes.
 </p>
 
 <p align="center">
@@ -52,9 +52,10 @@ and can put things back. The reasons for each item are in
 curl -fsSL https://github.com/koding88/MacBook-Optimization-Script/releases/latest/download/install.sh | bash
 ```
 
-This puts **macopt.app** in `/Applications` (open it like any app; it runs
-macopt in Terminal) and the **`macopt`** command in `/usr/local/bin` (your
-password is asked once if that folder needs it). The download is checked
+This puts **macopt.app** in `/Applications` (or `~/Applications` when you
+cannot write there; open it like any app, it runs macopt in Terminal) and the
+**`macopt`** command in `/usr/local/bin` (your password is asked once if that
+folder needs it). The download is checked
 against its `.sha256` before anything is written.
 
 - **Betas:** until the first stable release, use the install line in the notes
@@ -65,15 +66,22 @@ against its `.sha256` before anything is written.
   `brew install koding88/tap/macopt`.
 - **From source:** `git clone` the repository and run `./bin/macopt`.
 
-**Update:** run the install line again. **Remove:**
+**Update:** run the line above again for the newest stable release, or add
+`-s -- --beta` for the newest beta. The install line in a release's notes
+installs that release again. With Homebrew: `brew upgrade macopt`.
+
+**Remove:** run the uninstaller inside the app (the installer prints the exact
+command, with any folders you chose):
 
 ```sh
 bash /Applications/macopt.app/Contents/Resources/macopt/uninstall.sh
 ```
 
-It first lists the settings macopt changed and has not put back (they stay
-after macopt is gone), then asks. `--purge` also deletes macopt's history and
-saved values; it is asked on its own, because Undo needs them.
+Use `~/Applications/…` if the app went there. It first lists the changes
+macopt keeps track of and has not put back (they stay after macopt is gone),
+names the ones it cannot track, then asks. `--purge` also deletes macopt's
+history and saved values; it is asked on its own, because Undo needs them.
+With Homebrew: `brew uninstall macopt`.
 
 ## What it does
 
@@ -104,8 +112,11 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
   works.
 - **Real results.** Every step shows its own exit status (`✓`, or `✗` with
   the error). Nothing reports a success it did not see.
-- **Undo.** A setting's original value is saved before it is changed, and the
-  same screen puts it back. Every run is listed under `H`.
+- **Undo.** Most settings keep their original value before they change, and
+  the same screen puts it back. Where that is not possible the screen says so
+  first: a privacy reset, caches deleted for good, an emptied Trash. *Start up
+  on lid open* saves no original value, and TCP changes last until a restart.
+  Every run is listed under `H`.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
 
@@ -116,8 +127,8 @@ and Apple silicon. Nothing to install first: macopt runs on the `bash` 3.2
 that comes with macOS.
 
 Items that do not fit your Mac stay in the menu, greyed out, with the reason:
-for example *Charge limit* hands over to System Settings on macOS 26.4 and
-later, *Laggy Electron apps* only applies to macOS 26, and *TRIM* is for Intel
+for example *Charge limit* hands over to System Settings on Apple silicon
+with macOS 26.4 and later, *Laggy Electron apps* only applies to macOS 26, and *TRIM* is for Intel
 Macs with a third-party SATA SSD.
 
 Every change is tested on GitHub's macOS 15 and 26 machines (Apple silicon
@@ -145,8 +156,10 @@ gh attestation verify macopt.tar.gz --repo koding88/MacBook-Optimization-Script
 ```
 
 **Can I put everything back?**
-Each screen that changes a setting has an Undo. `uninstall.sh` lists anything
-not yet put back before it removes macopt.
+Most of it: screens that change a setting have an Undo, and the few things
+that cannot be undone say so before they run. `uninstall.sh` lists the
+changes macopt tracks that are not yet put back, and names the ones it does
+not track.
 
 **Where does it keep its files?**
 History and saved values in `~/Library/Application Support/macopt`, the
@@ -173,12 +186,15 @@ gh attestation verify nvme_smart --repo koding88/MacBook-Optimization-Script \
   --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/release.yml
 ```
 
-**Charge limit service.** Apple silicon Macs before macOS 26.4 have no built-in
-charge limit, so *Charge limit* installs one small root job,
+**Charge limit service.** Apple silicon Macs before macOS 26.4 have no
+built-in charge limit, and an SMC reset can clear an Intel Mac's, so on those
+Macs *Charge limit* installs one small root job,
 `/Library/LaunchDaemons/com.github.koding88.macopt.charge.plist`, that runs
 once a minute and only writes the charging keys. Removing the limit removes
-the job and turns normal charging back on. On macOS 26.4 and later macopt
-opens System Settings › Battery instead.
+the job and turns normal charging back on. On Apple silicon with macOS 26.4
+and later macopt opens System Settings › Battery instead; Intel Macs keep
+using the service. Where the firmware locks the charging keys, the screen
+says so.
 
 ## Contributing
 
