@@ -596,6 +596,7 @@ K_um_disclaimer="These are signals from hardware counters, not proof: each flag 
 K_about_title="About"
 K_about_ver_label="Version"
 K_about_ver_tag="in development"
+K_about_ver_beta="beta"
 K_about_author_label="Author"
 K_about_author_value="Duong Ngoc Anh · @koding88"
 K_about_lic_label="License"
