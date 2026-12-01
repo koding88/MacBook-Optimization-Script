@@ -1,1 +1,9 @@
-docs/research/ export-ignore
+# Left out of release archives (git archive, tools/build-release.sh).
+docs/ export-ignore
+tests/ export-ignore
+tools/ export-ignore
+assets/ export-ignore
+.github/ export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+CONTRIBUTING.md export-ignore

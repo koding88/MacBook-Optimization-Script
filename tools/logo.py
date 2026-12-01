@@ -1,15 +1,20 @@
 """logo.py — draws the macopt wordmark and app icon into assets/logo.
 
-usage: python3 tools/logo.py          write the SVG files
-       python3 tools/logo.py grid     print the rows src/screens/about.sh uses
+usage: python3 tools/logo.py               write the SVG files
+       python3 tools/logo.py grid          print the rows src/screens/about.sh uses
+       python3 tools/logo.py iconset DIR   write the app icon as PNGs for
+                                           iconutil -c icns DIR (release build)
 
 The wordmark follows the style of the OpenCode logo: lower-case letters on a
 6 px grid, one empty cell between letters, each counter dark below its first
 row, and two tones ("mac" muted, "opt" in macopt's green).
   '#' letter   '.' inset (dark)   ' ' empty
 """
+import math
 import os
+import struct
 import sys
+import zlib
 
 U = 6
 GLYPHS = {
@@ -83,7 +88,88 @@ def grid():
     return [''.join(r) for r in rows]
 
 
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def icon_pixels():
+    """The icon at 1024 px as premultiplied RGBA floats, the same drawing as
+    icon(): the rounded square's edge is anti-aliased (4 sub-rows per row);
+    the cells fall on whole pixels."""
+    S, x0, x1, r = 1024, 100, 924, 185
+    bg = rgb(ICON_BG)
+    px = [[(0.0, 0.0, 0.0, 0.0)] * S for _ in range(S)]
+    for y in range(S):
+        cov = [0.0] * S
+        for sub in range(4):
+            yy = y + (sub + 0.5) / 4
+            if yy < x0 or yy >= x1:
+                continue
+            dy = max(x0 + r - yy, yy - (x1 - r), 0)
+            dx = r - math.sqrt(max(r * r - dy * dy, 0)) if dy else 0
+            a, b = x0 + dx, x1 - dx
+            ia, ib = int(a), int(b)
+            if ia == ib:
+                cov[ia] += (b - a) / 4
+                continue
+            cov[ia] += (ia + 1 - a) / 4
+            for i in range(ia + 1, ib):
+                cov[i] += 0.25
+            if ib < S:
+                cov[ib] += (b - ib) / 4
+        px[y] = [(bg[0] * c, bg[1] * c, bg[2] * c, 255 * c) for c in cov]
+    cl, w = cells('mo', 1)
+    cell = U * 9
+    ox, oy = (S - w * cell) // 2, (S - 7 * cell) // 2
+    for x, y, k in cl:
+        c = rgb(THEMES['dark'][k]) + (255,)
+        for yy in range(oy + y * cell, oy + (y + 1) * cell):
+            row = px[yy]
+            row[ox + x * cell:ox + (x + 1) * cell] = [c] * cell
+    return px
+
+
+def half(px):
+    n = len(px) // 2
+    return [[tuple((px[2 * y][2 * x][i] + px[2 * y][2 * x + 1][i] + px[2 * y + 1][2 * x][i]
+                    + px[2 * y + 1][2 * x + 1][i]) / 4 for i in range(4))
+             for x in range(n)] for y in range(n)]
+
+
+def png(px, path):
+    raw = bytearray()
+    for row in px:
+        raw.append(0)
+        for r, g, b, a in row:
+            k = 255 / a if a else 0
+            raw += bytes((min(255, round(r * k)), min(255, round(g * k)),
+                          min(255, round(b * k)), round(a)))
+
+    def chunk(tag, data):
+        return (struct.pack('>I', len(data)) + tag + data
+                + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff))
+    n = len(px)
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 6, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
+
+
+def iconset(out):
+    """The PNG sizes iconutil wants (icon_16x16.png … icon_512x512@2x.png)."""
+    os.makedirs(out, exist_ok=True)
+    by_size, px = {}, icon_pixels()
+    while len(px) >= 16:
+        by_size[len(px)] = px
+        px = half(px)
+    for pt in (16, 32, 128, 256, 512):
+        png(by_size[pt], os.path.join(out, 'icon_%dx%d.png' % (pt, pt)))
+        png(by_size[pt * 2], os.path.join(out, 'icon_%dx%d@2x.png' % (pt, pt)))
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'iconset':
+        iconset(sys.argv[2])
+        sys.exit(0)
     if sys.argv[1:] == ['grid']:
         for r in grid():
             print('    "%s"' % r)
