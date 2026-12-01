@@ -653,7 +653,7 @@ screen_spot() {
 # spl_set <on|off> — the startup disk. mdutil exits 0 even when it refuses,
 # so only the read-back decides.
 spl_set() {
-    local want="$1" rc paths=() p ok wout
+    local want="$1" rc paths=() p ok
     act_open ""
     spl_read
     while IFS= read -r p; do paths[${#paths[@]}]="$p"; done < <(spl_startup)
@@ -671,15 +671,52 @@ spl_set() {
     fi
     printf '\n'
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
-    task_run "$(t K_ds_s_write)" sudo -n mdutil -i "$want" "${paths[@]}"
+    spl_write "$want" "${paths[@]}"
+    rc=$?
+    # Set by hand to what it was before Quick optimize: nothing to put back.
+    if (( rc == 0 )) && [[ "$(saved_get spl.root)" == "$want" ]] \
+        && [[ -z "$SPL_DST" || "$(saved_get spl.data)" == "$want" ]]; then
+        saved_del spl.root && saved_del spl.data || true
+    fi
+    act_result "$rc" K_act_apply "$ok"
+}
+
+# spl_write <on|off> <path>... — mdutil exits 0 even when it refuses, so
+# only the read-back decides
+spl_write() {
+    local want="$1" rc wout
+    shift
+    task_run "$(t K_ds_s_write)" sudo -n mdutil -i "$want" "$@"
     rc=$?
     if (( rc == 0 )); then
         wout=$(cat "$TASK_LOG" 2>/dev/null)
-        task_run "$(t K_ds_s_verify)" spl_are "$want" "${paths[@]}"
+        task_run "$(t K_ds_s_verify)" spl_are "$want" "$@"
         rc=$?
-        (( rc == 0 )) || spl_why "$wout" "${paths[@]}"
+        (( rc == 0 )) || spl_why "$wout" "$@"
     fi
-    act_result "$rc" K_act_apply "$ok"
+    return "$rc"
+}
+
+# spl_undo — the startup disk's indexing as it was before Quick optimize
+# turned it on (spl.root, spl.data), for Put everything back
+spl_undo() {
+    local rc=0 r d
+    act_open ""
+    r=$(saved_get spl.root) || r=""
+    d=$(saved_get spl.data) || d=""
+    if [[ "$r" != on && "$r" != off ]] || [[ -n "$d" && "$d" != on && "$d" != off ]]; then
+        printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"
+        act_result 1 K_act_undo ""
+        return 0
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    spl_read
+    spl_is "$r" / || spl_write "$r" / || rc=$?
+    if (( rc == 0 )) && [[ -n "$d" && -n "$SPL_DST" ]]; then
+        spl_is "$d" "$SPL_DATA" || spl_write "$d" "$SPL_DATA" || rc=$?
+    fi
+    (( rc == 0 )) && { { saved_del spl.root && saved_del spl.data; } || rc=1; }
+    act_result "$rc" K_act_undo ""
 }
 
 spl_rebuild() {
@@ -708,17 +745,11 @@ spl_erase() {
 }
 
 spl_vol() { # spl_vol <on|off> <path>
-    local want="$1" vol="$2" rc wout
+    local want="$1" vol="$2" rc
     act_open ""
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
-    task_run "$(t K_ds_s_write)" sudo -n mdutil -i "$want" "$vol"
+    spl_write "$want" "$vol"
     rc=$?
-    if (( rc == 0 )); then
-        wout=$(cat "$TASK_LOG" 2>/dev/null)
-        task_run "$(t K_ds_s_verify)" spl_are "$want" "$vol"
-        rc=$?
-        (( rc == 0 )) || spl_why "$wout" "$vol"
-    fi
     if [[ "$want" == on ]]; then
         act_result "$rc" K_act_apply "$(printf "$(t K_spl_ok_von)" "${vol#/Volumes/}")"
     else

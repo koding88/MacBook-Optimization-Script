@@ -65,6 +65,9 @@ inventory() {
                 tid.*)                          add "Security › Touch ID for sudo" ;;
                 chg.*)                          add "Power & battery › Charge limit" ;;
                 ds.*)                           add "Cleanup › .DS_Store on network drives" ;;
+                spl.*)                          add "Cleanup › Spotlight" ;;
+                tcp.*)                          add "Network › TCP settings" ;;
+                sms.*)                          add "Power & battery › Hard drive protection" ;;
                 mf.*)                           add "Troubleshooting › Open file limit" ;;
                 res.*)                          add "Displays › Change resolution" ;;
                 hidpi.*)                        add "Displays › HiDPI on external displays" ;;
