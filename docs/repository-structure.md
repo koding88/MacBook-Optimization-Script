@@ -36,6 +36,7 @@ MacBook-Optimization-Script/
 │   └── screens/
 │       ├── about.sh
 │       ├── history.sh
+│       ├── restore.sh          Put everything back (key R, --restore-all): each screen's Undo in a row
 │       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── clean_cache.sh      App caches, developer caches, old logs
@@ -57,7 +58,7 @@ MacBook-Optimization-Script/
 ├── helpers/
 │   └── nvme_smart.c            read-only SSD SMART reader (public IOKit API); built on demand
 ├── install.sh                  installs macopt.app (it holds macopt) and /usr/local/bin/macopt
-├── uninstall.sh                removes them; lists changes not put back yet
+├── uninstall.sh                removes them; lists changes not put back yet and offers Put everything back
 ├── .github/workflows/
 │   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests)
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
