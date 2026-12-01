@@ -74,7 +74,9 @@ g tag v3.0.0-beta.1
 g checkout -q main
 c "fix: hotfix"
 check "hotfix by hand is accepted" eq "$(ver stable 2.0.1)" 2.0.1
-check "stable by hand not newer than 2.0.0 refused" eval 'nv stable 2.0.0 | grep -q "already exists"'
+check "stable by hand: existing tag refused" eval 'nv stable 2.0.0 | grep -q "already exists"'
+check "stable by hand: older than the last stable refused" eval 'nv stable 1.9.0 | grep -q "not newer"'
+check "auto stable warns when a beta sets it" eval 'nv stable | grep -q "comes from the newest beta"'
 
 # Release notes on develop since v2.0.0-beta.2: breaking, fixes; no chores.
 g checkout -q develop

@@ -105,6 +105,8 @@ else
         if [[ "$(key "$b_ma" "$b_mi" "$b_pa")" > "$(key "$t_ma" "$t_mi" "$t_pa")" \
               && "$(key "$b_ma" "$b_mi" "$b_pa")" > "$s_key" ]]; then
             t_ma=$b_ma t_mi=$b_mi t_pa=$b_pa
+            [[ "$chan" == stable ]] && printf 'next-version: the version comes from the newest beta (%s); for a hotfix give it by hand\n' \
+                "$b_ma.$b_mi.$b_pa" >&2
         fi
     fi
     version="$t_ma.$t_mi.$t_pa"
