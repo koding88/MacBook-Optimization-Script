@@ -8,7 +8,11 @@ V=0.0.0-beta.1
 DIST="$CASE_OUT/dist"
 APP=/Applications/macopt.app
 CMD=/usr/local/bin/macopt
-DATA="$HOME/Library/Application Support/macopt"
+# uninstall.sh --purge removes macopt's state (MACOPT_STATE_DIR, which
+# tests/lib.sh sets per case) and its config folder.
+DATA="$MACOPT_STATE_DIR"
+export XDG_CONFIG_HOME="$CASE_OUT/config"
+CONF="$XDG_CONFIG_HOME/macopt"
 
 if [[ -e "$APP" || -e "$CMD" ]]; then
     skip "macopt is already installed on this runner"
@@ -65,7 +69,7 @@ check "another app is not replaced" eval '! "$DIST/install.sh" --from "$DIST/mac
 check "another app is still there" grep -q com.example.other "$plist_other"
 
 # Uninstall: app and command go; the data stays without --purge.
-mkdir -p "$DATA" && printf 'kept\n' > "$DATA/macopttest-marker"
+mkdir -p "$DATA" "$CONF" && printf 'kept\n' > "$DATA/macopttest-marker" && printf 'lang=en\n' > "$CONF/config"
 check "uninstall" "$DIST/uninstall.sh" --yes
 check "app removed" test ! -e "$APP"
 check "command removed" test ! -e "$CMD"
@@ -73,3 +77,4 @@ check "data kept" test -f "$DATA/macopttest-marker"
 check "install for purge" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
 check "uninstall --purge" "$DIST/uninstall.sh" --yes --purge
 check "data removed" test ! -e "$DATA"
+check "config removed" test ! -e "$CONF"
