@@ -1,0 +1,175 @@
+# shellcheck shell=bash
+# restore.sh — Put everything back (key R, `macopt --restore-all`): every
+# change macopt keeps track of goes back through the Undo of its own screen,
+# one after the other, after one confirmation. A step that does not work is
+# reported at the end and does not stop the others. A new resolution is
+# left to its screen: putting it back is a trial the user has to see.
+
+RA_RC=0   # 0 done or nothing to do, 1 something was not put back, 2 cancelled
+
+# ra_group <item key> — its group, counted from 0
+ra_group() {
+    local e
+    for e in "${ITEMS[@]}"; do
+        [[ "$e" == *"|$1|"* ]] || continue
+        printf '%s' "$(( ${e%%|*} - 1 ))"
+        return 0
+    done
+    return 1
+}
+
+# ra_add <item key> <needs admin 0|1> <command...> — one step of the plan
+ra_add() {
+    local g
+    g=$(ra_group "$1") || return 0
+    RA_G[${#RA_G[@]}]="$g"
+    RA_IT[${#RA_IT[@]}]="$1"
+    RA_SUDO[${#RA_SUDO[@]}]="$2"
+    shift 2
+    RA_CMD[${#RA_CMD[@]}]="$*"
+}
+
+# ra_hd_keys — the HiDPI files macopt wrote, as "vendor product" (decimal)
+ra_hd_keys() {
+    local k v p
+    [[ -f "$STATE_SAVED" ]] || return 0
+    while IFS=$'\t' read -r k _; do
+        [[ "$k" =~ ^hidpi\.([0-9a-f]{1,8})\.([0-9a-f]{1,8})$ ]] || continue
+        v=$(( 16#${BASH_REMATCH[1]} )); p=$(( 16#${BASH_REMATCH[2]} ))
+        printf '%s %s\n' "$v" "$p"
+    done < "$STATE_SAVED"
+}
+
+ra_has_res() {
+    [[ -f "$STATE_SAVED" ]] && grep -Eq $'^res\\.[^\t]+\t' "$STATE_SAVED"
+}
+
+# ra_plan — RA_G, RA_IT, RA_SUDO, RA_CMD: what macopt changed and still keeps
+# the original of, in menu order
+ra_plan() {
+    local ids
+    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=()
+    pm_saved mode && ra_add K_it_pmode 1 pm_undo_run mode
+    pm_saved hibernatemode standby autopoweroff \
+        && ra_add K_it_sleep 1 pm_undo_run hibernatemode standby autopoweroff
+    { [[ -f "$CHG_PLIST" ]] || saved_get chg.BCLM > /dev/null; } && ra_add K_it_chglim 1 ra_chg
+    pm_saved sms && ra_add K_it_sms 1 pm_undo_run sms
+    fw_saved && ra_add K_it_fw 1 fw_undo
+    saved_get tid.created > /dev/null && ra_tid_on && ra_add K_it_touchid 1 tid_disable
+    saved_get "$DS_SAVED" > /dev/null && ra_add K_it_ds 0 ds_undo
+    ids=$(tw_saved_ids anim);               [[ -n "$ids" ]] && ra_add K_it_anim 0 tw_run restore $ids
+    ids=$(tw_saved_ids dock);               [[ -n "$ids" ]] && ra_add K_it_dock 0 tw_run restore $ids
+    ids=$(tw_saved_ids glass);              [[ -n "$ids" ]] && ra_add K_it_glass 0 tw_run restore $ids
+    ids=$(tw_saved_ids finder shot kb);     [[ -n "$ids" ]] && ra_add K_it_finder 0 tw_run restore $ids
+    { [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]] || saved_get mf.f.name > /dev/null \
+        || saved_get mf.rt.soft > /dev/null; } && ra_add K_it_maxfiles 1 mf_undo
+    [[ -n "$(ra_hd_keys)" ]] && ra_add K_it_hidpi 1 ra_hidpi
+    return 0
+}
+
+ra_tid_on() { tid_read; (( TID_ON == 1 && TID_ODD == 0 )); }
+
+ra_chg() {
+    chg_read; chg_route; chg_svc_read
+    chg_remove
+}
+
+# ra_hidpi — remove every HiDPI file macopt wrote, connected display or not
+ra_hidpi() {
+    local v p rc=0 r
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    while read -r v p; do
+        [[ -n "$v" ]] || continue
+        task_run "$(t K_hd_s_rm) $G_SEP $(hd_file "$v" "$p" | sed "s|^$HD_DIR/||")" hd_rm "$v" "$p"
+        r=$?
+        [[ -e "$(hd_file "$v" "$p")" ]] || saved_del "$(hd_key "$v" "$p")"
+        (( r == 0 || rc != 0 )) || rc=$r
+    done < <(ra_hd_keys)
+    act_result "$rc" K_act_undo "$(t K_hd_rm_ok)"
+}
+
+# ra_name <index> — "Group › Item" of one step
+ra_name() {
+    printf '%s %s %s' "$(t "${MENU_GROUPS[RA_G[$1]]}")" "$G_CHEV" "$(t "${RA_IT[$1]}")"
+}
+
+# ra_left — what this screen does not do, and what macopt has no record of
+ra_left() {
+    local g
+    if ra_has_res; then
+        g=$(ra_group K_it_res)
+        printf '\n'
+        finding "$C_YELLOW" "$(printf "$(t K_ra_res)" "$(t "${MENU_GROUPS[g]}") $G_CHEV $(t K_it_res)")"
+    fi
+    printf '\n'
+    note "$(printf "$(t K_ra_untracked)" \
+        "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+}
+
+screen_restore_all() {
+    local i n need=0 failed="" nf=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
+    RA_RC=0
+    ra_plan
+    n=${#RA_IT[@]}
+
+    screen_clear
+    ui_header
+    section "$(t K_ra_title)"
+    printf '\n'
+    if (( n == 0 )); then
+        note "$(t K_ra_none)"
+        ra_left
+        pause "$(t K_press_enter)"
+        return 0
+    fi
+    note "$(t K_ra_body)"
+    printf '\n'
+    for (( i = 0; i < n; i++ )); do
+        printf '  %s%s%s %s\n' "${C_HUE[RA_G[i]]}" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 6 ))" "$(ra_name "$i")")"
+        (( RA_SUDO[i] == 1 )) && need=1
+    done
+    ra_left
+    if ! ui_confirm; then
+        RA_RC=2
+        return 0
+    fi
+    if (( need == 1 )); then
+        printf '\n'
+        if ! auth_sudo; then
+            act_cancel "$(t K_auth_fail)"
+            RA_RC=2
+            return 0
+        fi
+    fi
+
+    ACT_BATCH=1
+    for (( i = 0; i < n; i++ )); do
+        CUR_G="${RA_G[i]}"
+        CUR_ITEM="${RA_IT[i]}"
+        ACT_RC=""
+        # shellcheck disable=SC2086
+        ${RA_CMD[i]}
+        if [[ "$ACT_RC" != 0 ]]; then
+            failed+="$i "
+            nf=$(( nf + 1 ))
+        fi
+    done
+    ACT_BATCH=0
+    CUR_G="$save_g"; CUR_ITEM="$save_it"
+
+    printf '\n'
+    if (( nf == 0 )); then
+        box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
+        box_row "$(t K_ra_ok)"
+    else
+        RA_RC=1
+        box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
+        box_row "$(trunc_text "$(( W - 8 ))" "$(printf "$(t K_ra_fail)" "$nf" "$n")")"
+        for i in $failed; do
+            box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
+        done
+    fi
+    box_bottom
+    pause "$(t K_press_enter)"
+}
