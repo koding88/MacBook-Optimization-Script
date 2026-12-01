@@ -1,7 +1,8 @@
 # ai-review — every pull request gets a second opinion from a model on Ollama
 # Cloud (tools/ai-review.py), posted as one review with comments on the
 # lines they are about. It is advice: not a required check, never blocks a
-# merge. Needs the OLLAMA_API_KEY secret; the model is the AI_REVIEW_MODEL
+# merge. Needs the OLLAMA_API_KEY secret (and TAVILY_API_KEY for its web
+# lookups; without it they go through Ollama's web search); the model is the AI_REVIEW_MODEL
 # variable (python3 tools/ai-review.py --models lists the ones the key can
 # use). Pull requests from forks get no secrets, so they are skipped.
 # Again by hand: gh workflow run ai-review.yml -f pr=<number>
@@ -32,14 +33,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # The script that holds the keys comes from the target branch, never
+      # from the pull request: a change to it takes effect once merged.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha || github.ref }}
 
       - name: Review
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
           AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL || 'deepseek-v4.1-flash:1017-cloud' }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
         run: |
@@ -48,4 +53,8 @@ jobs:
             exit 0
           fi
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::not a pull request number: $PR"; exit 1; }
+          if [[ ! -f tools/ai-review.py ]]; then
+            echo "::notice::the target branch has no tools/ai-review.py yet: no AI review"
+            exit 0
+          fi
           python3 tools/ai-review.py "$GITHUB_REPOSITORY" "$PR"

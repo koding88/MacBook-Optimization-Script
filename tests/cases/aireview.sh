@@ -2,7 +2,8 @@
 # tools/ai-review.py without GitHub or Ollama: the numbered diff, which lines
 # a comment may point at, files left out, and how the model's answer becomes
 # a review (valid line kept, the rest in the body, @mentions defused,
-# replies that are not a JSON object), and the prompt it sends.
+# replies that are not a JSON object), the prompt it sends and the web
+# lookups (limit, http(s) only).
 
 check "python3" command -v python3
 out=$(python3 - <<'PY' 2>&1
@@ -37,6 +38,11 @@ eq('the others in the body', ('a.sh:99' in body, 'nope:1' in body), (True, True)
 eq('unknown severity is low', '**low** · unknown file' in body, True)
 eq('mentions defused', '@someone' in body, False)
 eq('left-out files named', '`big.txt`' in body, True)
+many = json.dumps({'summary': 's', 'comments': [
+    {'path': 'a.sh', 'line': 12, 'severity': 'low', 'body': 'n%d' % i} for i in range(30)]})
+body, comments = r.build(many, ok, 'm', 'abcdef0123')
+eq('at most 25 line comments', len(comments), r.MAX_COMMENTS)
+eq('the rest in the body', body.count('a.sh:12'), 30 - r.MAX_COMMENTS)
 for bad in ('not json at all', '[1, 2]', '{"summary": "s", "comments": {"x": 1}}', 'x {"a": } y'):
     body, comments = r.build(bad, ok, 'm', 'abcdef0123')
     eq('reply %r: no line comments' % bad, comments, [])
@@ -53,7 +59,44 @@ r.ask('key', 'model', 'prompt')
 eq('prompt: today', datetime.date.today().isoformat() in sent['system'], True)
 eq('prompt: bash kept', '${x,,}' in sent['system'], True)
 eq('prompt: nothing left to fill', '{today}' in sent['system'], False)
+
+# Lookups: the model asks for web searches until it stops or reaches the
+# limit; the last request asks for the review's JSON shape, without tools.
+reqs = []
+def chatty(url, token, data=None, method=None, timeout=60, accept=None):
+    reqs.append(data)
+    if 'tools' in data:
+        return {'message': {'content': '', 'tool_calls': [
+            {'function': {'name': 'web_search', 'arguments': {'query': 'q%d' % len(reqs)}}},
+            {'function': {'name': 'web_fetch', 'arguments': '{"url": "file:///etc/passwd"}'}}]}}
+    return {'message': {'content': '{"summary": "done", "comments": []}'}}
+looked = []
+r.call = chatty
+r.web = lambda key, name, args: looked.append((name, args)) or 'result'
+eq('lookups: the answer', r.ask('key', 'model', 'prompt'), '{"summary": "done", "comments": []}')
+eq('lookups: at most the limit', len(looked), r.MAX_LOOKUPS)
+eq('lookups: arguments given as text are read', looked[1], ('web_fetch', {'url': 'file:///etc/passwd'}))
+eq('lookups: the last request', ('format' in reqs[-1], 'tools' in reqs[-1]), (True, False))
+eq('lookups: results go back to the model', any(m.get('role') == 'tool' for m in reqs[-1]['messages']), True)
+
+# web_fetch only reads http(s) pages.
+import importlib
+r2 = importlib.util.module_from_spec(s); s.loader.exec_module(r2)
+r2.call = lambda *a, **k: fails.append('web_fetch called for a file URL')
+eq('web_fetch: not a file URL', r2.web('key', 'web_fetch', {'url': 'file:///etc/passwd'}), 'only http(s) addresses')
+eq('unknown tool', r2.web('key', 'rm', {}), 'no such tool')
+
+# Which service answers: Tavily when its key is set, else Ollama.
+import os
+hit = []
+r2.call = lambda url, token, data=None, **k: hit.append((url, token)) or {'results': [{'title': 't', 'url': 'u', 'content': 'c', 'raw_content': 'page'}]}
+os.environ['TAVILY_API_KEY'] = 'tv'
+r2.web('ok', 'web_search', {'query': 'x'}); eq('tavily page', r2.web('ok', 'web_fetch', {'url': 'https://a'}), 'page')
+del os.environ['TAVILY_API_KEY']
+r2.web('ok', 'web_search', {'query': 'x'})
+eq('services', [u.split('/')[2] + ' ' + t for u, t in hit],
+   ['api.tavily.com tv', 'api.tavily.com tv', 'ollama.com ok'])
 print('\n'.join(fails) or 'all good')
 PY
 )
-check "ai-review.py: diff and review" eq "$out" "all good"
+check "ai-review.py: diff and review" eq "$(tail -n 1 <<< "$out")" "all good"
