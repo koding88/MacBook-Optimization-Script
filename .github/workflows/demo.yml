@@ -1,0 +1,43 @@
+# demo — records the README's GIF (tools/demo.tape) on a GitHub macOS runner,
+# where Quick optimize may really change things. Run it by hand:
+#   gh workflow run demo.yml --ref develop
+# then take assets/demo.gif from the run's artifact and commit it.
+# A pull request that changes the tape or this file records it too.
+name: demo
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [develop]
+    paths:
+      - tools/demo.tape
+      - .github/workflows/demo.yml
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install vhs
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install vhs
+
+      - name: Record
+        run: |
+          vhs tools/demo.tape
+          ls -l assets/demo.gif
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: demo
+          path: assets/demo.gif
+          retention-days: 14
