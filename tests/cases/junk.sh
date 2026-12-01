@@ -32,6 +32,14 @@ if ! ls "$D" > /dev/null 2>&1 || ! ls "$DT" > /dev/null 2>&1; then
     skip "Downloads or Desktop cannot be read here: $(ls "$D" "$DT" 2>&1 | head -n 2)"
 fi
 
+# Whatever happens below, the seeds and the attached image go at the end.
+dev=""
+junk_cleanup() {
+    [[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
+    rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$BD"
+}
+trap junk_cleanup EXIT
+
 # Installers: a and b go, keep stays; notes and deep are not installers here.
 blob "$D/macopttest-a.dmg" 3
 blob "$D/macopttest-sub/macopttest-b.pkg" 2
@@ -39,7 +47,6 @@ blob "$DT/macopttest-keep.iso" 1
 blob "$D/macopttest-notes.txt" 1
 blob "$D/macopttest-deep/x/y/macopttest-deep.dmg" 1
 # An image that is attached: shown, not numbered.
-dev=""
 if hdiutil create -quiet -size 2m -fs HFS+ -volname macopttest -layout NONE "$D/macopttest-attached.dmg"; then
     dev=$(hdiutil attach -nobrowse -noautoopen -noverify "$D/macopttest-attached.dmg" 2>/dev/null | awk 'NR == 1 { print $1 }')
 fi
@@ -82,7 +89,7 @@ if [[ -n "$dev" ]]; then
 fi
 
 # Steps 2 and 3 go through Finder (see finder_trash_ok in tests/lib.sh).
-finder_trash_ok || skip "to the Trash and empty it: Finder would not move a file to the Trash for 2 minutes"
+need_finder_trash "to the Trash and empty it"
 
 # 2. Two installers, then two build folders, to the Trash, in Vietnamese.
 if [[ -n "$na" && -n "$nb" ]]; then
@@ -142,5 +149,3 @@ EOF
 check "Trash empty" trash_clean
 check "history: empty rc 0" eq "$(last_rc K_it_junk)" 0
 
-[[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
-rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$BD"
