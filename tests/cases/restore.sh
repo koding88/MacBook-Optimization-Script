@@ -1,7 +1,8 @@
 # kind: write
 # Put everything back (key R, macopt --restore-all): change .DS_Store on
 # network drives, the Dock (recommended set) and the firewall (Public Wi-Fi
-# preset), put all three back in one go, and read each one back. Then
+# preset), and turn sleep off for the whole system as a cut-short Keep awake
+# would leave it; put all four back in one go, and read each one back. Then
 # nothing is left to put back; then the same through --restore-all.
 
 FW=/usr/libexec/ApplicationFirewall/socketfilterfw
@@ -27,7 +28,11 @@ undo_rc() {
 }
 rc_of() { "$@" > /dev/null 2>&1; printf '%s' "$?"; }
 
+sleep_off() { pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit }'; }
+
 ds0=$(ds_val); dock0=$(dock_all); fw0=$(fw_all)
+check "sleep allowed at start" eq "$(sleep_off)" 0
+check "sleep turned off" sudo -n pmset -a disablesleep 1
 
 check "change three things" drive en 78 <<'KEYS'
 key 5
@@ -65,10 +70,12 @@ KEYS
 check ".DS_Store back" eq "$(ds_val)" "$ds0"
 check "Dock back" eq "$(dock_all)" "$dock0"
 check "firewall back" eq "$(fw_all)" "$fw0"
+check "sleep allowed again" eq "$(sleep_off)" 0
 check "nothing kept" eq "$(kept)" ""
 check "history: .DS_Store undo rc 0" eq "$(undo_rc K_it_ds)" 0
 check "history: Dock undo rc 0" eq "$(undo_rc K_it_dock)" 0
 check "history: firewall undo rc 0" eq "$(undo_rc K_it_fw)" 0
+check "history: keep awake rc 0" eq "$(last_rc K_it_caff)" 0
 
 check "nothing left" drive zh 50 <<'KEYS'
 key r
@@ -97,3 +104,6 @@ key
 KEYS
 unset DRIVE_ARGS
 check ".DS_Store back again" eq "$(ds_val)" "$ds0"
+
+# Never leave the runner unable to sleep, whatever failed above.
+sudo -n pmset -a disablesleep 0 > /dev/null 2>&1 || true

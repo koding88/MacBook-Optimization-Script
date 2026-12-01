@@ -48,7 +48,13 @@ ra_has_res() {
 # the original of, in menu order
 ra_plan() {
     local ids
-    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0
+    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0; RA_SLEEP=0
+    # Sleep turned off for the whole system outlives a macopt that was cut
+    # short (Keep awake with the lid closed); another tool may have done it.
+    if [[ "$(sleep_disabled)" == 1 ]]; then
+        RA_SLEEP=1
+        ra_add K_it_caff 1 caff_allow
+    fi
     pm_saved mode && ra_add K_it_pmode 1 pm_undo_run mode
     pm_saved hibernatemode standby autopoweroff \
         && ra_add K_it_sleep 1 pm_undo_run hibernatemode standby autopoweroff
@@ -113,6 +119,10 @@ ra_left() {
         g=$(ra_group K_it_res)
         printf '\n'
         finding "$C_YELLOW" "$(printf "$(t K_ra_res)" "$(t "${MENU_GROUPS[g]}") $G_CHEV $(t K_it_res)")"
+    fi
+    if (( RA_SLEEP == 1 )); then
+        printf '\n'
+        finding "$C_YELLOW" "$(t K_ra_sleep)"
     fi
     if (( RA_TID_ODD == 1 )); then
         printf '\n'
