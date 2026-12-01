@@ -53,9 +53,19 @@ add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && retu
 # fixable: how many of them macopt's Put everything back can do (not a
 # resolution: that one is a trial to look at, on its own screen).
 inventory() {
+    local boot tcp_now=1
     left=(); fixable=0
     if [[ -r "$STATE_DIR/saved.tsv" ]]; then
+        # delayed_ack goes back to macOS's value at every restart: a record
+        # from another boot (or without one) is not a change any more.
+        boot=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p')
+        [[ -z "$boot" ]] || awk -F '\t' -v b="$boot" '$1 == "tcp.boot" && $2 == b { f = 1 } END { exit !f }' \
+            "$STATE_DIR/saved.tsv" || tcp_now=0
         while IFS=$'\t' read -r k _; do
+            case "$k" in
+                tcp.boot) continue ;;
+                tcp.*)    (( tcp_now == 1 )) || continue ;;
+            esac
             [[ -n "$k" && "$k" != res.* ]] && fixable=$(( fixable + 1 ))
             case "$k" in
                 tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;

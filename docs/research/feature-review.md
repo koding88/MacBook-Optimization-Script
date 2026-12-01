@@ -475,6 +475,7 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - Cache lập trình: chỉ npm (từ 1 MB), DerivedData (Xcode không chạy), Homebrew khi `brew cleanup --prune=30 --dry-run` có liệt kê (ghi "khoảng X" theo chính brew), simulator khi `xcrun simctl list devices unavailable` có ít nhất một. pnpm và Go để lại cho màn hình riêng.
   - Log hệ thống: đo không sudo phần đọc được (cùng biểu thức `find`, chế độ `peek`), chỉ đưa vào khi có file cũ, ghi "ít nhất X"; xóa vẫn hỏi mật khẩu một lần và đo lại với quyền quản trị.
   - Tổng kết ghi riêng các mục bị để nguyên lúc chạy (`ACT_LEFT`: app vừa mở, Xcode đang chạy); dấu ✓/✗ không màu đặt trước tên bước; `a` chọn hết; ghi chú nói rõ không có quyền quản trị thì không bước nào chạy.
+  - Sau review lần hai (02/12): bản ghi `tcp.delayed_ack` gắn với lần khởi động (`tcp.boot` = giây của `kern.boottime`); bản ghi của lần khởi động khác bị bỏ lặng lẽ ở Tối ưu nhanh, Trả lại mọi thứ và `uninstall.sh`, vì khởi động lại đã trả `delayed_ack` về giá trị của macOS. Không đọc được `kern.boottime` thì giữ như cũ. `/etc/sysctl.conf` có đặt `delayed_ack` thì không đưa bước TCP vào kế hoạch (lựa chọn lâu dài của người dùng). Giá trị đã lưu mà sai định dạng thì báo rồi xóa. Bật/tắt lập chỉ mục cho ổ ngoài ghi lịch sử bằng hành động riêng (`K_act_vol`), nên không bị tính là lựa chọn cho ổ khởi động.
 
 ## Những điều phải thử trên phần cứng thật trước khi viết code
 
