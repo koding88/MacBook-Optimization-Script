@@ -130,7 +130,6 @@ NVMe SMART API. macopt tries, in order:
    ```bash
    gh attestation verify helpers/bin/nvme_smart \
      --repo koding88/MacBook-Optimization-Script \
-     --source-ref refs/tags/vX.Y.Z \
      --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/release.yml
    ```
 
