@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/koding88/MacBook-Optimization-Script/discussions/categories/q-a
+    about: Ask in Discussions, Q&A.
