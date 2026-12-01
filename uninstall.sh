@@ -13,7 +13,7 @@ set -u
 
 APP_ID=com.github.koding88.macopt
 MARK="# macopt command, written by install.sh"
-STATE_DIR="$HOME/Library/Application Support/macopt"
+STATE_DIR="${MACOPT_STATE_DIR:-$HOME/Library/Application Support/macopt}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/macopt"
 
 say() { printf '%s\n' "$*"; }
@@ -98,7 +98,8 @@ fi
 if (( ! yes )); then
     [[ -r /dev/tty ]] || die "cannot ask (no terminal); run again with --yes"
     printf '\nContinue? [y/N] '
-    read -r answer < /dev/tty
+    answer=""
+    { read -r answer < /dev/tty; } 2>/dev/null || die "cannot ask (no terminal); run again with --yes"
     [[ "$answer" == [yY] ]] || { say "Nothing removed."; exit 0; }
 fi
 
