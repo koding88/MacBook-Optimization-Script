@@ -91,6 +91,9 @@ check "app removed" test ! -e "$APP"
 check "command removed" test ! -e "$CMD"
 check "data kept" test -f "$DATA/macopttest-marker"
 check "install for purge" "$DIST/install.sh" --from "$DIST/macopt.tar.gz"
-check "uninstall --purge" "$DIST/uninstall.sh" --yes --purge
+check "--yes does not cover --purge" eval '! "$DIST/uninstall.sh" --yes --purge < /dev/null > "$CASE_OUT/purge.txt" 2>&1'
+check "it says how" grep -q "run again with --yes-purge" "$CASE_OUT/purge.txt"
+check "nothing removed yet" eval '[[ -e "$APP" && -e "$DATA" ]]'
+check "uninstall --yes-purge" "$DIST/uninstall.sh" --yes --yes-purge
 check "data removed" test ! -e "$DATA"
 check "config removed" test ! -e "$CONF"
