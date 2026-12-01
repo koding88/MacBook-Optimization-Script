@@ -10,6 +10,10 @@ TASK_PID=""
 # before anything ran).
 ACT_BATCH=0
 ACT_RC=""
+# Quick optimize asks once for its whole plan: while it runs the plan, the
+# confirmation each step would ask for is already answered (ui_confirm).
+# Put everything back never sets it.
+ACT_AUTO=0
 
 # auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
 # it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
