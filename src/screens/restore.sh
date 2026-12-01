@@ -48,14 +48,23 @@ ra_has_res() {
 # the original of, in menu order
 ra_plan() {
     local ids
-    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=()
+    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0
     pm_saved mode && ra_add K_it_pmode 1 pm_undo_run mode
     pm_saved hibernatemode standby autopoweroff \
         && ra_add K_it_sleep 1 pm_undo_run hibernatemode standby autopoweroff
     { [[ -f "$CHG_PLIST" ]] || saved_get chg.BCLM > /dev/null; } && ra_add K_it_chglim 1 ra_chg
-    pm_saved sms && ra_add K_it_sms 1 pm_undo_run sms
     fw_saved && ra_add K_it_fw 1 fw_undo
-    saved_get tid.created > /dev/null && ra_tid_on && ra_add K_it_touchid 1 tid_disable
+    if saved_get tid.created > /dev/null; then
+        tid_read
+        if (( TID_ODD == 1 )); then
+            RA_TID_ODD=1
+        elif (( TID_ON == 1 )); then
+            ra_add K_it_touchid 1 tid_disable
+        else
+            # Already off (by hand, or an enable that failed): nothing to put back.
+            saved_del tid.created || true
+        fi
+    fi
     saved_get "$DS_SAVED" > /dev/null && ra_add K_it_ds 0 ds_undo
     ids=$(tw_saved_ids anim);               [[ -n "$ids" ]] && ra_add K_it_anim 0 tw_run restore $ids
     ids=$(tw_saved_ids dock);               [[ -n "$ids" ]] && ra_add K_it_dock 0 tw_run restore $ids
@@ -66,8 +75,6 @@ ra_plan() {
     [[ -n "$(ra_hd_keys)" ]] && ra_add K_it_hidpi 1 ra_hidpi
     return 0
 }
-
-ra_tid_on() { tid_read; (( TID_ON == 1 && TID_ODD == 0 )); }
 
 ra_chg() {
     chg_read; chg_route; chg_svc_read
@@ -81,6 +88,11 @@ ra_hidpi() {
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     while read -r v p; do
         [[ -n "$v" ]] || continue
+        # Gone already (removed by hand): only the record is left.
+        if [[ ! -e "$(hd_file "$v" "$p")" && ! -L "$(hd_file "$v" "$p")" ]]; then
+            saved_del "$(hd_key "$v" "$p")" || rc=1
+            continue
+        fi
         task_run "$(t K_hd_s_rm) $G_SEP $(hd_file "$v" "$p" | sed "s|^$HD_DIR/||")" hd_rm "$v" "$p"
         r=$?
         [[ -e "$(hd_file "$v" "$p")" ]] || saved_del "$(hd_key "$v" "$p")"
@@ -102,9 +114,39 @@ ra_left() {
         printf '\n'
         finding "$C_YELLOW" "$(printf "$(t K_ra_res)" "$(t "${MENU_GROUPS[g]}") $G_CHEV $(t K_it_res)")"
     fi
+    if (( RA_TID_ODD == 1 )); then
+        printf '\n'
+        finding "$C_YELLOW" "$(printf "$(t K_ra_tid_odd)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+    fi
     printf '\n'
     note "$(printf "$(t K_ra_untracked)" \
         "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+}
+
+ra_box_text() { # ra_box_text <text> — wrapped inside a result box
+    local line
+    wrap_text "$(( W - 8 ))" "$1"
+    for line in "${WRAPPED[@]}"; do box_row "$line"; done
+}
+
+# ra_left_after <failed indexes> — RA_LATER (box rows) and RA_NLATER: steps
+# that reported success yet are still in the plan
+ra_left_after() {
+    local -a old_g old_it
+    local i j
+    old_g=(${RA_G[@]+"${RA_G[@]}"}); old_it=(${RA_IT[@]+"${RA_IT[@]}"})
+    RA_LATER=""; RA_NLATER=0
+    ra_plan
+    for (( j = 0; j < ${#RA_IT[@]}; j++ )); do
+        for (( i = 0; i < ${#old_it[@]}; i++ )); do
+            [[ "${old_it[i]}" == "${RA_IT[j]}" ]] || continue
+            [[ " $1 " == *" $i "* ]] && continue
+            RA_LATER+="$(box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$j")")")"$'\n'
+            RA_NLATER=$(( RA_NLATER + 1 ))
+        done
+    done
+    RA_G=(${old_g[@]+"${old_g[@]}"})
+    RA_IT=(${old_it[@]+"${old_it[@]}"})
 }
 
 screen_restore_all() {
@@ -158,17 +200,27 @@ screen_restore_all() {
     ACT_BATCH=0
     CUR_G="$save_g"; CUR_ITEM="$save_it"
 
+    # A step can work and still keep its record, e.g. limits macOS gives back
+    # only after a restart: it shows up in a new plan, so say it is not done.
+    ra_left_after "$failed"
+
     printf '\n'
-    if (( nf == 0 )); then
+    if (( nf == 0 && RA_NLATER == 0 )); then
         box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
-        box_row "$(t K_ra_ok)"
+        ra_box_text "$(t K_ra_ok)"
     else
         RA_RC=1
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        box_row "$(trunc_text "$(( W - 8 ))" "$(printf "$(t K_ra_fail)" "$nf" "$n")")"
-        for i in $failed; do
-            box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
-        done
+        if (( nf > 0 )); then
+            ra_box_text "$(printf "$(t K_ra_fail)" "$nf" "$n")"
+            for i in $failed; do
+                box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
+            done
+        fi
+        if (( RA_NLATER > 0 )); then
+            ra_box_text "$(t K_ra_later)"
+            printf '%s' "$RA_LATER"
+        fi
     fi
     box_bottom
     pause "$(t K_press_enter)"
