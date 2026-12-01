@@ -323,7 +323,7 @@ ab_apply() {
 
 # ---------------------------------------------------------------- hard drive protection
 screen_sms() {
-    local v rc
+    local v
     while :; do
         pm_read
         act_open "$(t K_sms_body)"
@@ -339,20 +339,25 @@ screen_sms() {
         ui_prompt
 
         case "$REPLY" in
-            1)  [[ "$v" == 0 ]] || continue
-                act_open ""
-                auth_sudo || { act_cancel "$(t K_auth_fail)"; continue; }
-                task_run "$(t K_ds_s_write)" sudo -n pmset -a sms 1
-                rc=$?
-                if (( rc == 0 )); then
-                    task_run "$(t K_ds_s_verify)" pm_are sms 1
-                    rc=$?
-                fi
-                act_result "$rc" K_act_apply "" ;;
+            1)  [[ "$v" == 0 ]] && sms_on ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
     done
+}
+
+# sms_on — the protection back on (macOS's default), read back
+sms_on() {
+    local rc
+    act_open ""
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_ds_s_write)" sudo -n pmset -a sms 1
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" pm_are sms 1
+        rc=$?
+    fi
+    act_result "$rc" K_act_apply ""
 }
 
 # ---------------------------------------------------------------- keep awake
