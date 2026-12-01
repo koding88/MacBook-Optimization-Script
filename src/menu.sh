@@ -258,9 +258,7 @@ ui_main_menu() {
     ui_header
     if (( MENU_AT == 0 )); then
         printf '\n%s\n' "$MAIN_BODY"
-        # Written by the check that runs in the background at start.
-        upd_known && printf '\n  %s%s%s\n' "$C_MUTED" \
-            "$(trunc_text "$(( W - 4 ))" "$(printf "$(t K_upd_hint)" "$UPD_NEW")")" "$C_RESET"
+        upd_notice
     else
         printf '%s\n' "${GROUP_BODY[MENU_AT-1]}"
     fi

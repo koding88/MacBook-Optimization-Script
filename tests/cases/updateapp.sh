@@ -3,7 +3,9 @@
 # without the network: two releases built with tools/build-release.sh are
 # served from a fake GitHub by a stand-in for curl; the first is installed
 # with --app-dir and then updated to the second by its own copy (the
-# functions key U runs). On CI, key U also does it in the real screen.
+# functions key U runs). The old copy's install.sh is replaced by one that
+# fails: the update must run the new release's own install.sh. On CI, key U
+# also does it in the real screen.
 # Nothing goes to /Applications or /usr/local/bin. Releases are built from
 # HEAD: commit first.
 
@@ -27,8 +29,8 @@ check "build $V2" eval 'tools/build-release.sh "$V2" "$GH/download/v$V2" > "$CAS
 # must not take, the release to update to, the installed one.
 cat > "$GH/api.json" <<EOF
 [
- {"tag_name": "v0.0.4", "draft": true, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}]},
- {"tag_name": "v0.0.3-beta.1", "draft": false, "prerelease": true, "assets": [{"name": "macopt.tar.gz"}]},
+ {"tag_name": "v0.0.4", "draft": true, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
+ {"tag_name": "v0.0.3-beta.1", "draft": false, "prerelease": true, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
  {"tag_name": "v$V2", "draft": false, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
  {"tag_name": "v$V1", "draft": false, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]}
 ]
@@ -57,9 +59,16 @@ upd() {
     env MACOPT_ROOT="$R" MACOPT_VERSION="$1" /bin/bash -c \
         'set -u; . "$MACOPT_ROOT/src/core/state.sh"; . "$MACOPT_ROOT/src/core/update.sh"; '"$2"
 }
+# install_v1 — the old release, whose install.sh must not be used to update
 install_v1() {
     "$CASE_OUT/r1/install.sh" --from "$CASE_OUT/r1/macopt.tar.gz" --app-dir "$APPS" --bin-dir "$BIN" \
-        > "$CASE_OUT/install1.txt" 2>&1
+        > "$CASE_OUT/install1.txt" 2>&1 \
+        && printf '#!/bin/bash\ntouch %q\nexit 99\n' "$CASE_OUT/old-installer-ran" > "$R/install.sh"
+}
+# update <version> — the steps key U runs, in the installed copy
+update() {
+    rm -rf "$CASE_OUT/dl" && mkdir "$CASE_OUT/dl" \
+        && upd "$V1" "upd_kind; upd_download $1 '$CASE_OUT/dl' && upd_sum '$CASE_OUT/dl' && upd_install '$CASE_OUT/dl'"
 }
 
 check "install $V1 in the case's folder" install_v1
@@ -76,11 +85,16 @@ chmod 555 "$APPS"
 check "a folder it cannot write is noticed" upd "$V1" 'upd_kind; ! upd_writable'
 chmod 755 "$APPS"
 
-check "a release that is not there fails" eval 'upd "$V1" "upd_kind; upd_install 0.0.9" > "$CASE_OUT/missing.txt" 2>&1; (( $? != 0 ))'
-check "and leaves the app as it was" eq "$("$R/bin/macopt" --version 2>&1)" "macopt $V1"
+check "a release that is not there fails" eval '! update 0.0.9 > "$CASE_OUT/missing.txt" 2>&1'
+mkdir -p "$GH/download/v0.0.3"
+cp "$GH/download/v$V2/macopt.tar.gz" "$GH/download/v0.0.3/"
+printf '%064d  macopt.tar.gz\n' 0 > "$GH/download/v0.0.3/macopt.tar.gz.sha256"
+check "a download that does not match its checksum is refused" eval '! update 0.0.3 > "$CASE_OUT/badsum.txt" 2>&1'
+check "the app is still $V1" eq "$("$R/bin/macopt" --version 2>&1)" "macopt $V1"
 
 touch "$R/stale-file"
-check "update to $V2" eval 'upd "$V1" "upd_kind; upd_install $V2 && upd_verify $V2" > "$CASE_OUT/update.txt" 2>&1'
+check "update to $V2" eval 'update "$V2" > "$CASE_OUT/update.txt" 2>&1 && upd "$V1" "upd_verify $V2"'
+check "with the new release's install.sh, not the old one" test ! -e "$CASE_OUT/old-installer-ran"
 check "the app is $V2" eq "$("$R/bin/macopt" --version 2>&1)" "macopt $V2"
 check "its Info.plist too" eq "$(defaults read "$APP/Contents/Info" CFBundleVersion 2>&1)" "$V2"
 check "the old copy's files are gone" test ! -e "$R/stale-file"
@@ -98,6 +112,7 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
         'timeout 120' 'key u' 'expect Newest release' 'key y' 'expect Press Enter to close macopt' 'key')
     unset DRIVE_BIN
     check "the app is $V2 again" eq "$("$R/bin/macopt" --version 2>&1)" "macopt $V2"
+    check "the old install.sh was not used" test ! -e "$CASE_OUT/old-installer-ran"
     check "history records the update" eq "$(last_rc K_menu_update)" 0
 else
     printf 'skip key U in the real screen: drive.py runs on CI only\n'

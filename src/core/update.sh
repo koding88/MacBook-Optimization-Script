@@ -11,8 +11,8 @@
 
 UPD_REPO=koding88/MacBook-Optimization-Script
 # Tests point this at a file:// fixture.
-UPD_API="${MACOPT_UPDATE_API:-https://api.github.com/repos/$UPD_REPO/releases?per_page=30}"
-UPD_INSTALL_URL="https://github.com/$UPD_REPO/releases/latest/download/install.sh"
+UPD_API="https://api.github.com/repos/$UPD_REPO/releases?per_page=30"
+UPD_DL="https://github.com/$UPD_REPO/releases/download"
 UPD_CACHE="$STATE_DIR/update.tsv"
 UPD_DAY=86400
 # Six digits a part keeps every number far from bash's integer limit.
@@ -20,6 +20,8 @@ UPD_VER_RE='^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(-beta\.([0-9]{1,6}))?$'
 UPD_KIND=""
 UPD_APP_DIR=""
 UPD_NEW=""
+UPD_PID=""    # the background check upd_auto started, if any
+UPD_TMP=""    # key U's temporary folder; bin/macopt removes it on exit
 
 # upd_kind — how this copy was installed, from where it runs:
 #   git    a git checkout: updated with git, never checked
@@ -88,9 +90,10 @@ upd_pick() {
     printf '%s' "$best"
 }
 
-# upd_check <seconds> — ask GitHub now and write the cache. 1 when GitHub
-# could not be reached or answered something unreadable (the cache stays).
-upd_check() {
+# upd_fetch <seconds> — ask GitHub now; prints the newest version this copy
+# may update to, or "-". 1 when GitHub could not be reached or answered
+# something unreadable.
+upd_fetch() {
     local tmp out newest
     tmp=$(mktemp -t macopt-releases) || return 1
     if ! curl -fsSL --max-time "$1" --max-filesize 5000000 \
@@ -101,14 +104,39 @@ upd_check() {
     out=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/releases.js" "$tmp" 2>/dev/null) || { rm -f "$tmp"; return 1; }
     rm -f "$tmp"
     newest=$(upd_pick "$MACOPT_VERSION" <<< "$out")
-    printf '%s\t%s\t%s\n' "$(date +%s)" "$MACOPT_VERSION" "${newest:--}" | file_write "$UPD_CACHE"
+    printf '%s\n' "${newest:--}"
+}
+
+# upd_fetch_to <seconds> <file> — upd_fetch into a file (for task_run)
+upd_fetch_to() { upd_fetch "$1" > "$2"; }
+
+# upd_save <newest version, or -> — write the cache; 1 when it cannot be
+# written (e.g. the folder belongs to root after an old `sudo macopt`)
+upd_save() {
+    printf '%s\t%s\t%s\n' "$(date +%s)" "$MACOPT_VERSION" "$1" 2>/dev/null | file_write "$UPD_CACHE"
+}
+
+# upd_can_save — the cache could be written (what file_write checks)
+upd_can_save() {
+    local dir="${UPD_CACHE%/*}"
+    [[ -e "$dir" ]] || return 0
+    [[ -O "$dir" && -w "$dir" && ( ! -e "$UPD_CACHE" || -O "$UPD_CACHE" ) ]]
+}
+
+# upd_check <seconds> — ask GitHub and write the cache. 1 when GitHub gave
+# no usable answer (the cache stays), 2 when the cache could not be written.
+upd_check() {
+    local new
+    new=$(upd_fetch "$1") || return 1
+    upd_save "$new" || return 2
 }
 
 # upd_cache — reads the cache into UPD_C_TIME, UPD_C_FOR, UPD_C_NEW ("-" for
 # none). 1 when it is missing, malformed, or written by another version.
 upd_cache() {
     local line="" re v='[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-beta\.[0-9]{1,6})?'
-    re="^[0-9]{1,12}"$'\t'"$v"$'\t'"($v|-)\$"
+    # No leading zero: bash would read the time as octal.
+    re="^[1-9][0-9]{0,11}"$'\t'"$v"$'\t'"($v|-)\$"
     [[ -f "$UPD_CACHE" ]] || return 1
     # More than any valid line holds: a longer line cannot match once cut.
     IFS= read -r -n 128 line < "$UPD_CACHE" 2>/dev/null
@@ -127,18 +155,22 @@ upd_known() {
 }
 
 # upd_auto — at start: check in the background when the last check is a day
-# old, so the menu is not kept waiting. Offline, nothing happens.
+# old, so the menu is not kept waiting. Offline, nothing happens. Without a
+# cache it can write, nothing would ever show the answer: no check.
 # MACOPT_NO_UPDATE_CHECK=1 turns it off.
 upd_auto() {
     local now
+    UPD_PID=""
     [[ -n "${MACOPT_NO_UPDATE_CHECK:-}" && "$MACOPT_NO_UPDATE_CHECK" != 0 ]] && return 0
     upd_kind
     [[ "$UPD_KIND" == git || "$UPD_KIND" == dev ]] && return 0
+    upd_can_save || return 0
     now=$(date +%s)
     # A time in the future (the clock was changed) counts as old.
     upd_cache && (( now >= UPD_C_TIME && now - UPD_C_TIME < UPD_DAY )) && return 0
     upd_check 5 > /dev/null 2>&1 < /dev/null &
-    disown $! 2>/dev/null
+    UPD_PID=$!
+    disown "$UPD_PID" 2>/dev/null
     return 0
 }
 
@@ -147,12 +179,33 @@ upd_writable() {
     [[ -w "$UPD_APP_DIR" && -w "$UPD_APP_DIR/macopt.app" && -w "$MACOPT_ROOT" ]]
 }
 
-# upd_install <version> — the installed copy's own install.sh (not pinned to
-# a version) downloads that release, checks its sha256 and swaps the app.
-# The command in /usr/local/bin only holds the app's path, so it is left as
-# it is: writing it could need sudo.
+# The update of macopt.app, one step per function so each shows its own exit
+# status. <dir> is an empty temporary folder. The new release installs
+# itself: its own install.sh, not this copy's, which may be older.
+# upd_download <version> <dir> — the release's tarball and its checksum
+upd_download() {
+    curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 \
+            -o "$2/macopt.tar.gz" "$UPD_DL/v$1/macopt.tar.gz" \
+        && curl -fsSL --retry 2 --connect-timeout 15 --max-time 60 \
+            -o "$2/macopt.tar.gz.sha256" "$UPD_DL/v$1/macopt.tar.gz.sha256"
+}
+
+# upd_sum <dir> — the tarball matches its checksum; the checksum file names
+# only macopt.tar.gz, so shasum cannot be pointed at another file
+upd_sum() {
+    [[ "$(wc -l < "$1/macopt.tar.gz.sha256")" -eq 1 ]] \
+        && grep -qxE '[0-9a-f]{64}  macopt\.tar\.gz' "$1/macopt.tar.gz.sha256" \
+        && (cd "$1" && shasum -a 256 -c -s macopt.tar.gz.sha256)
+}
+
+# upd_install <dir> — unpack, then the new install.sh puts the app in place
+# (it checks the tarball against the .sha256 next to it again). The command
+# in /usr/local/bin only holds the app's path, so it is left as it is:
+# writing it could need sudo.
 upd_install() {
-    /bin/bash "$MACOPT_ROOT/install.sh" --version "$1" --app-dir "$UPD_APP_DIR" --no-command
+    tar -xzf "$1/macopt.tar.gz" -C "$1" \
+        && [[ -f "$1/macopt/install.sh" ]] \
+        && /bin/bash "$1/macopt/install.sh" --from "$1/macopt.tar.gz" --app-dir "$UPD_APP_DIR" --no-command
 }
 
 # upd_verify <version> — the copy now in place says it is that version
@@ -160,11 +213,18 @@ upd_verify() {
     [[ "$("$MACOPT_ROOT/bin/macopt" --version 2>/dev/null)" == "macopt $1" ]]
 }
 
-# upd_line — the line that installs the newest release on this copy's channel
+# upd_line [version] [app folder] — the line that installs that release (its
+# own install.sh names it), into that folder; with no version, the newest
+# release on this copy's channel
 upd_line() {
-    if upd_is_beta "$MACOPT_VERSION"; then
-        printf 'curl -fsSL %s | bash -s -- --beta' "$UPD_INSTALL_URL"
+    local v="${1:-}" dir="${2:-}"
+    if [[ -n "$v" ]]; then
+        printf 'curl -fsSL %s/v%s/install.sh | bash' "$UPD_DL" "$v"
+        [[ -n "$dir" ]] && printf ' -s -- --app-dir %q' "$dir"
+    elif upd_is_beta "$MACOPT_VERSION"; then
+        printf 'curl -fsSL https://github.com/%s/releases/latest/download/install.sh | bash -s -- --beta' "$UPD_REPO"
     else
-        printf 'curl -fsSL %s | bash' "$UPD_INSTALL_URL"
+        printf 'curl -fsSL https://github.com/%s/releases/latest/download/install.sh | bash' "$UPD_REPO"
     fi
+    return 0
 }
