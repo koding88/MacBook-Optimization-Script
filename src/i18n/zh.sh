@@ -596,6 +596,7 @@ K_um_disclaimer="这些是来自硬件计数器的信号，不是证据：每个
 K_about_title="关于"
 K_about_ver_label="版本"
 K_about_ver_tag="开发中"
+K_about_ver_beta="测试版"
 K_about_author_label="作者"
 K_about_author_value="Duong Ngoc Anh · @koding88"
 K_about_lic_label="许可证"
