@@ -1,0 +1,51 @@
+# ai-review — every pull request gets a second opinion from a model on Ollama
+# Cloud (tools/ai-review.py), posted as one review with comments on the
+# lines they are about. It is advice: not a required check, never blocks a
+# merge. Needs the OLLAMA_API_KEY secret; the model is the AI_REVIEW_MODEL
+# variable (python3 tools/ai-review.py --models lists the ones the key can
+# use). Pull requests from forks get no secrets, so they are skipped.
+# Again by hand: gh workflow run ai-review.yml -f pr=<number>
+name: ai-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# A new push replaces the review still running for the old one.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL || 'deepseek-v4.1-flash:1017-cloud' }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          if [[ -z "$OLLAMA_API_KEY" ]]; then
+            echo "::warning::OLLAMA_API_KEY is not set: no AI review"
+            exit 0
+          fi
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::not a pull request number: $PR"; exit 1; }
+          python3 tools/ai-review.py "$GITHUB_REPOSITORY" "$PR"

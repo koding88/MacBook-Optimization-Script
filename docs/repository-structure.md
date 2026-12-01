@@ -64,6 +64,7 @@ MacBook-Optimization-Script/
 ├── uninstall.sh                removes them; lists changes not put back yet and offers Put everything back
 ├── .github/workflows/
 │   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests)
+│   ├── ai-review.yml           a second opinion on every pull request from Ollama Cloud (advice only)
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
 ├── tools/
 │   ├── check-i18n.sh           key parity + missing-key check
@@ -71,6 +72,7 @@ MacBook-Optimization-Script/
 │   ├── next-version.sh         the next release version from tags and commits
 │   ├── release-notes.sh        release notes from commits
 │   ├── build-release.sh        the release files (tarball with the version and helper, app parts)
+│   ├── ai-review.py            the AI review: numbered diff to the model, line comments back
 │   └── logo.py                 logo SVGs, the About rows, the app icon
 ├── docs/
 │   ├── repository-structure.md
