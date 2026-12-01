@@ -72,6 +72,10 @@ inventory() {
             esac
         done < "$STATE_DIR/saved.tsv"
     fi
+    if pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" && $2 == 1 { f = 1 } END { exit !f }'; then
+        add "Power & battery › Keep awake (sleep is turned off for the whole system)"
+        fixable=$(( fixable + 1 ))
+    fi
     for f in /Library/LaunchDaemons/com.github.koding88.macopt.*.plist; do
         [[ -e "$f" ]] || continue
         fixable=$(( fixable + 1 ))
