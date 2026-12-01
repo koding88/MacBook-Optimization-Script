@@ -39,6 +39,7 @@ MacBook-Optimization-Script/
 │       ├── about.sh
 │       ├── history.sh
 │       ├── restore.sh          Put everything back (key R, --restore-all): each screen's Undo in a row
+│       ├── quickopt.sh         Quick optimize (key O): a plan of what this Mac needs, run through each screen's own functions
 │       ├── update.sh           key U: newest version, updates macopt.app or names the command
 │       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
@@ -122,7 +123,7 @@ MacBook-Optimization-Script/
   set first, so `act_open` can draw the breadcrumb.
 
 The group screen uses letter keys from `APP_KEYS` (About, History, Language,
-Update, Quit). Inside a group, `0` goes back and `Q` quits.
+Put back, Quick optimize, Update, Quit). Inside a group, `0` goes back and `Q` quits.
 
 ## Rendering
 

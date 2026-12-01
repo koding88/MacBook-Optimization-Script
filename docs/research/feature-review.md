@@ -467,6 +467,7 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   6. Chuyển file cài cũ hơn 30 ngày vào Thùng rác.
 - **Sau Giai đoạn 7:** thêm các bước giao diện (Dock, hiệu ứng) vào kế hoạch.
 - **Ghi chú triển khai (INFERENCE):** dùng lại các hàm ghi, đọc lại và hoàn tác của từng mục; không viết lại logic riêng.
+- **Đã làm (01/12, `src/screens/quickopt.sh`):** phím **O**. Quét bằng chính các hàm đọc của từng mục (`spl_read`, `tcp_read`, `pm_read`, `cc_scan`, `lg_scan`, `fw_read`, `dc_read`, `jk_inst_scan`, `tw_needed` trên `TW_REC`), rồi chạy bằng chính các hàm ghi (`spl_set on`, `tcp_ack_set 3`, `sms_on`, `cc_delete`, `lg_clean`, `fw_preset_run basic`, `dc_clean`, `cf_trash_run`, `tw_run set`) ở chế độ chạy liền (`ACT_BATCH`), mỗi bước một dòng lịch sử của đúng mục đó. Một lần `y` thay cho câu hỏi riêng của từng bước nhờ cờ `ACT_AUTO`, chỉ bật trong lúc chạy kế hoạch (Trả lại mọi thứ không bật). Mật khẩu quản trị hỏi một lần trước bước đầu. Những gì mỗi bước tự từ chối lúc chạy (app vừa mở, Xcode đang chạy, ổ đĩa ảo vừa gắn) vẫn bị từ chối và được liệt kê cuối. Chọn của em (INFERENCE): cache không rõ chủ không vào kế hoạch vì không kiểm được có đang dùng không; chỉ lấy cache và kho lập trình từ 1 MB; log hệ thống chưa có quyền quản trị thì vẫn nằm trong kế hoạch, dung lượng biết sau khi nhập mật khẩu. CI: `tests/cases/quickopt.sh`.
 
 ## Những điều phải thử trên phần cứng thật trước khi viết code
 
