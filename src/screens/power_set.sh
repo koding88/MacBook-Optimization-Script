@@ -374,6 +374,7 @@ sms_undo() {
     act_open ""
     v=$(saved_get sms.value) || v=""
     if [[ "$v" != 0 && "$v" != 1 ]]; then
+        saved_del sms.value
         printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"
         act_result 1 K_act_undo ""
         return 0

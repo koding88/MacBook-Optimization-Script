@@ -39,21 +39,22 @@ qo_where() { # qo_where <item key> — "Group › Item"
 qo_name_size() { printf '%s %s %s' "$(trunc_text "$(( W - 22 ))" "$1")" "$G_SEP" "$2"; }
 
 # ---------------------------------------------------------------- scan
-# qo_chosen <item key> <saved key> — the user set this through macopt: the
-# last change that worked was an Apply or Undo on its screen, and Quick
-# optimize keeps no value of its own for it
+# qo_chosen <item key> <saved key> [since] — the user set this through
+# macopt: an Apply or Undo on its screen worked (other actions, such as
+# another disk's Spotlight, do not count), after <since> (epoch) when given,
+# and Quick optimize keeps no value of its own for it
 qo_chosen() {
     saved_get "$2" > /dev/null && return 1
     [[ -f "$STATE_HISTORY" ]] || return 1
-    awk -F '\t' -v k="$1" '$2 == k && $4 == 0 { a = $3 }
-        END { exit !(a == "K_act_apply" || a == "K_act_undo") }' "$STATE_HISTORY"
+    awk -F '\t' -v k="$1" -v s="${3:-0}" '$2 == k && $4 == 0 && $1 >= s \
+        && ($3 == "K_act_apply" || $3 == "K_act_undo") { f = 1 } END { exit !f }' "$STATE_HISTORY"
 }
 
 # 1-3. Settings whose change only hurts, each back to macOS's default:
 # Spotlight indexing on the startup disk, TCP delayed_ack 3, hard drive
 # protection on.
 qo_scan_tweak() {
-    QO_ACK=""
+    QO_ACK=""; QO_CONF=0
     if command -v mdutil > /dev/null 2>&1; then
         spl_read
         if [[ "$SPL_ROOT" == off || "$SPL_DST" == off ]]; then
@@ -65,8 +66,12 @@ qo_scan_tweak() {
         fi
     fi
     tcp_read
+    tcp_kept || true
     if [[ "${TCP_VAL[0]}" =~ ^[0-2]$ ]]; then
-        if qo_chosen K_it_tcp tcp.delayed_ack; then
+        # delayed_ack resets at every restart: only this boot's choices count.
+        if tcp_conf_ack; then
+            QO_CONF=1
+        elif qo_chosen K_it_tcp tcp.delayed_ack "$(tcp_boot)"; then
             QO_CHOSEN[${#QO_CHOSEN[@]}]=K_it_tcp
         else
             QO_ACK="${TCP_VAL[0]}"
@@ -355,14 +360,16 @@ qo_fw() {
 }
 
 qo_run() { # qo_run <step>
-    local i j keep=()
+    local i j keep=() boot
     case "$1" in
         spl)
             [[ "$SPL_ROOT" == on || "$SPL_ROOT" == off ]] && keep=(spl.root "$SPL_ROOT")
             [[ "$SPL_DST" == on || "$SPL_DST" == off ]] && keep=(${keep[@]+"${keep[@]}"} spl.data "$SPL_DST")
             qo_do K_it_spot qo_keep "spl_set on" ${keep[@]+"${keep[@]}"} ;;
         tcp)
-            qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$QO_ACK" ;;
+            # The boot it belongs to: a restart puts macOS's value back.
+            boot=$(tcp_boot)
+            qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$QO_ACK" ${boot:+tcp.boot "$boot"} ;;
         sms)
             qo_do K_it_sms qo_keep sms_on sms.value 0 ;;
         cache)
@@ -410,6 +417,7 @@ qo_row() {
 
 qo_chosen_note() {
     local k list=""
+    (( QO_CONF == 1 )) && { printf '\n'; note "$(t K_qo_tcp_conf)"; }
     (( ${#QO_CHOSEN[@]} > 0 )) || return 0
     for k in "${QO_CHOSEN[@]}"; do list+="${list:+$(t K_tw_list_sep)}$(qo_where "$k")"; done
     printf '\n'

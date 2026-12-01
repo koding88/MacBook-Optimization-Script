@@ -392,6 +392,28 @@ tcp_read() {
     done
 }
 
+# tcp_boot — this boot's start in epoch seconds (kern.boottime); empty when
+# it cannot be read
+tcp_boot() { sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p'; }
+
+# tcp_kept — 0 when Quick optimize keeps a delayed_ack from before its change
+# in this boot. delayed_ack goes back to macOS's value at every restart, so a
+# record from another boot (or without tcp.boot) is dropped. When the boot
+# time cannot be read, the record counts.
+tcp_kept() {
+    local now
+    saved_get tcp.delayed_ack > /dev/null || return 1
+    now=$(tcp_boot)
+    [[ -z "$now" || "$(saved_get tcp.boot)" == "$now" ]] && return 0
+    saved_del tcp.delayed_ack; saved_del tcp.boot
+    return 1
+}
+
+# tcp_conf_ack — /etc/sysctl.conf sets delayed_ack, at every start
+tcp_conf_ack() {
+    [[ -r /etc/sysctl.conf ]] && grep -Eq '^[[:space:]]*net\.inet\.tcp\.delayed_ack[[:space:]]*=' /etc/sysctl.conf
+}
+
 tcp_ack_is() {
     [[ "$(sysctl -n net.inet.tcp.delayed_ack 2>/dev/null)" == "$1" ]] && return 0
     printf '%s\n' "$(t K_e_old_value)"

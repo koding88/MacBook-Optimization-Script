@@ -674,9 +674,10 @@ spl_set() {
     spl_write "$want" "${paths[@]}"
     rc=$?
     # Set by hand to what it was before Quick optimize: nothing to put back.
-    if (( rc == 0 )) && [[ "$(saved_get spl.root)" == "$want" ]] \
-        && [[ -z "$SPL_DST" || "$(saved_get spl.data)" == "$want" ]]; then
-        saved_del spl.root && saved_del spl.data || true
+    if (( rc == 0 )) && spl_kept \
+        && [[ "$(saved_get spl.root)" == "" || "$(saved_get spl.root)" == "$want" ]] \
+        && [[ "$(saved_get spl.data)" == "" || "$(saved_get spl.data)" == "$want" ]]; then
+        saved_del spl.root; saved_del spl.data
     fi
     act_result "$rc" K_act_apply "$ok"
 }
@@ -697,22 +698,29 @@ spl_write() {
     return "$rc"
 }
 
+# spl_kept — Quick optimize keeps the startup disk's indexing from before
+# its change (spl.root, spl.data: either may be alone)
+spl_kept() { saved_get spl.root > /dev/null || saved_get spl.data > /dev/null; }
+
 # spl_undo — the startup disk's indexing as it was before Quick optimize
-# turned it on (spl.root, spl.data), for Put everything back
+# turned it on, for Put everything back
 spl_undo() {
     local rc=0 r d
     act_open ""
     r=$(saved_get spl.root) || r=""
     d=$(saved_get spl.data) || d=""
-    if [[ "$r" != on && "$r" != off ]] || [[ -n "$d" && "$d" != on && "$d" != off ]]; then
+    if [[ -n "$r" && "$r" != on && "$r" != off ]] || [[ -n "$d" && "$d" != on && "$d" != off ]] \
+        || [[ -z "$r$d" ]]; then
+        # Never usable: dropped, so Put everything back does not fail on it again.
+        saved_del spl.root; saved_del spl.data
         printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"
         act_result 1 K_act_undo ""
         return 0
     fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     spl_read
-    spl_is "$r" / || spl_write "$r" / || rc=$?
-    if (( rc == 0 )) && [[ -n "$d" && -n "$SPL_DST" ]]; then
+    [[ -z "$r" ]] || spl_is "$r" / || spl_write "$r" / || rc=$?
+    if (( rc == 0 )) && [[ -n "$d" && -d "$SPL_DATA" ]]; then
         spl_is "$d" "$SPL_DATA" || spl_write "$d" "$SPL_DATA" || rc=$?
     fi
     (( rc == 0 )) && { { saved_del spl.root && saved_del spl.data; } || rc=1; }
@@ -750,10 +758,11 @@ spl_vol() { # spl_vol <on|off> <path>
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     spl_write "$want" "$vol"
     rc=$?
+    # Its own action in the history: Quick optimize reads the startup disk's.
     if [[ "$want" == on ]]; then
-        act_result "$rc" K_act_apply "$(printf "$(t K_spl_ok_von)" "${vol#/Volumes/}")"
+        act_result "$rc" K_act_vol "$(printf "$(t K_spl_ok_von)" "${vol#/Volumes/}")"
     else
-        act_result "$rc" K_act_apply "$(printf "$(t K_spl_ok_voff)" "${vol#/Volumes/}")"
+        act_result "$rc" K_act_vol "$(printf "$(t K_spl_ok_voff)" "${vol#/Volumes/}")"
     fi
 }
 
