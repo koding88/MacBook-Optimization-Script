@@ -1,0 +1,201 @@
+# Publishes macopt. Started by hand: Actions › release › Run workflow.
+#   channel  beta   from develop: vX.Y.Z-beta.N, a pre-release
+#            stable from main: vX.Y.Z, the latest release (and the Homebrew
+#                   formula, when the HOMEBREW_TAP_TOKEN secret is set)
+#   version  empty: worked out from the commits (tools/next-version.sh)
+#   dry_run  on (the default): build and test only, no tag and no release;
+#            the files are kept as an artifact of the run
+# A pull request that touches the release files runs it as a dry run too.
+# The version lives only in the tag and in the built files: no commit is made.
+name: release
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('release: {0} {1}{2}', inputs.channel, inputs.version || '(next)', inputs.dry_run && ', dry run' || '') || ' ' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: beta (from develop) or stable (from main)
+        type: choice
+        options: [beta, stable]
+        default: beta
+      version:
+        description: Version by hand (e.g. 2.0.0-beta.1); empty works it out from the commits
+        required: false
+        default: ''
+      dry_run:
+        description: Dry run (build and test only, publish nothing)
+        type: boolean
+        default: true
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - .github/workflows/release.yml
+      - tools/build-release.sh
+      - tools/next-version.sh
+      - tools/release-notes.sh
+      - tools/logo.py
+      - install.sh
+      - uninstall.sh
+      - bin/macopt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write       # the tag and the release (not on a dry run)
+      id-token: write       # sign the attestations
+      attestations: write
+    env:
+      CHANNEL: ${{ inputs.channel || 'beta' }}
+      WANT: ${{ inputs.version }}
+      DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run }}
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0     # every tag and commit: the version comes from them
+
+      - name: Branch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          want=develop; [[ "$CHANNEL" == stable ]] && want=main
+          if [[ "$BRANCH" != "$want" ]]; then
+            echo "::error::a $CHANNEL release runs from $want, not $BRANCH"
+            exit 1
+          fi
+
+      - name: Version
+        id: v
+        run: |
+          if ! out=$(tools/next-version.sh "$CHANNEL" "$WANT"); then
+            # A pull request has nothing to release yet: build a test version.
+            [[ "$DRY" == true && "${{ github.event_name }}" == pull_request ]] || exit 1
+            out=$'version=0.0.0-beta.1\nprevious='
+          fi
+          printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Checks
+        run: |
+          for f in bin/macopt src/*.sh src/core/*.sh src/screens/*.sh src/i18n/*.sh tools/*.sh tests/*.sh tests/cases/*.sh install.sh uninstall.sh; do
+            /bin/bash -n "$f" || { echo "::error file=$f::syntax"; exit 1; }
+          done
+          bash tools/check-i18n.sh
+          tests/run.sh version
+
+      - name: Build
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: tools/build-release.sh "$V" dist
+
+      - name: Install, run, uninstall
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          dist/install.sh --from dist/macopt.tar.gz
+          [[ "$(macopt --version)" == "macopt $V" ]]
+          [[ "$(defaults read /Applications/macopt.app/Contents/Info CFBundleVersion)" == "$V" ]]
+          dist/uninstall.sh --yes
+          [[ ! -e /Applications/macopt.app && ! -e /usr/local/bin/macopt ]]
+
+      - name: Notes
+        env:
+          V: ${{ steps.v.outputs.version }}
+          PREV: ${{ steps.v.outputs.previous }}
+        run: |
+          tools/release-notes.sh "$PREV" "$V" > dist/notes.md
+          { echo "# macopt $V"; echo; cat dist/notes.md; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: env.DRY == 'true'
+        with:
+          name: release-${{ steps.v.outputs.version }}
+          path: dist/
+          retention-days: 7
+
+      - name: Attest the tarball
+        if: env.DRY != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6       # v4.2.2
+        with:
+          subject-path: dist/macopt.tar.gz
+
+      - name: Attest the helper
+        if: env.DRY != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6       # v4.2.2
+        with:
+          subject-path: dist/nvme_smart
+
+      - name: Publish
+        if: env.DRY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          kind=--prerelease; [[ "$CHANNEL" == stable ]] && kind=--latest
+          # The release makes the tag on the commit that was built and tested.
+          gh release create "v$V" --target "$GITHUB_SHA" "$kind" \
+            --title "macopt $V" --notes-file dist/notes.md \
+            dist/macopt.tar.gz dist/macopt.tar.gz.sha256 dist/install.sh dist/uninstall.sh \
+            dist/nvme_smart dist/nvme_smart.sha256
+
+  homebrew:
+    # The formula in koding88/homebrew-tap, for stable releases. Needs the
+    # HOMEBREW_TAP_TOKEN secret: a fine-grained token for that repository
+    # only, with Contents read and write.
+    needs: release
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      V: ${{ needs.release.outputs.version }}
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - name: Update the formula
+        run: |
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set: the Homebrew formula was not updated"
+            exit 0
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/macopt.tar.gz"
+          sha=$(curl -fsSL --retry 3 "$url.sha256" | awk '{ print $1 }')
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          git clone -q --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/koding88/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cat > tap/Formula/macopt.rb <<EOF
+          class Macopt < Formula
+            desc "Terminal UI to check, tune and clean up a Mac"
+            homepage "https://github.com/$GITHUB_REPOSITORY"
+            url "$url"
+            sha256 "$sha"
+            version "$V"
+            license "MIT"
+
+            depends_on :macos
+
+            def install
+              libexec.install Dir["*"]
+              bin.write_exec_script libexec/"bin/macopt"
+            end
+
+            test do
+              assert_match "macopt #{version}", shell_output("#{bin}/macopt --version")
+            end
+          end
+          EOF
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/macopt.rb
+          git commit -q -m "macopt $V"
+          git push -q origin HEAD
