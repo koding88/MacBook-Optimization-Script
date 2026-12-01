@@ -25,7 +25,7 @@ import urllib.request
 
 GITHUB = 'https://api.github.com'
 OLLAMA = 'https://ollama.com'
-MAX_DIFF = 150_000        # characters of numbered diff sent to the model
+MAX_DIFF = 100_000        # characters of numbered diff sent to the model
 MAX_COMMENTS = 25
 MAX_BODY = 1500
 SKIP = re.compile(r'\.(png|jpe?g|gif|icns|ico|pdf|zip|gz)$|(^|/)assets/')
@@ -97,8 +97,9 @@ def pr_files(repo, n, token):
 
 def numbered(files):
     """The diff with each new-file line numbered; {path: set(lines)} that a
-    comment may point at (added or unchanged lines on the right side)."""
-    out, ok, size = [], {}, 0
+    comment may point at (added or unchanged lines on the right side); the
+    files left out because the diff got too long."""
+    out, ok, size, cut = [], {}, 0, []
     for f in files:
         path, patch = f['filename'], f.get('patch')
         if not patch or SKIP.search(path):
@@ -123,10 +124,11 @@ def numbered(files):
         if size + len(text) > MAX_DIFF:
             out.append('### %s (left out: the diff is too long)\n' % path)
             ok.pop(path, None)
+            cut.append(path)
             continue
         size += len(text)
         out.append(text)
-    return '\n'.join(out), ok
+    return '\n'.join(out), ok, cut
 
 
 def model_name(key, want):
@@ -154,14 +156,26 @@ def safe(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
-def build(answer, ok, model, head):
-    try:
-        data = json.loads(answer)
-    except json.JSONDecodeError:
-        m = re.search(r'\{.*\}', answer, re.S)
-        data = json.loads(m.group(0)) if m else {'summary': answer, 'comments': []}
+def parse(answer):
+    """The model's JSON object; a reply that is not one becomes its summary."""
+    for text in (answer, (re.search(r'\{.*\}', answer, re.S) or [None])[0]):
+        if not text:
+            continue
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            if not isinstance(data.get('comments'), list):
+                data['comments'] = []
+            return data
+    return {'summary': answer, 'comments': []}
+
+
+def build(answer, ok, model, head, cut=()):
+    data = parse(answer)
     comments, stray = [], []
-    for c in (data.get('comments') or [])[:MAX_COMMENTS]:
+    for c in data['comments'][:MAX_COMMENTS]:
         if not isinstance(c, dict):
             continue
         sev = c.get('severity') if c.get('severity') in ('high', 'medium', 'low') else 'low'
@@ -177,6 +191,8 @@ def build(answer, ok, model, head):
         text += ['', 'Not on a line of this diff:'] + stray
     if not comments and not stray:
         text += ['', 'No line comments.']
+    if cut:
+        text += ['', 'Not reviewed (the diff was too long): ' + ', '.join('`%s`' % safe(p, 200) for p in cut)]
     return '\n'.join(text), comments
 
 
@@ -193,7 +209,7 @@ def main(argv):
     gh = os.environ['GITHUB_TOKEN']
     pr = call('%s/repos/%s/pulls/%s' % (GITHUB, repo, n), gh)
     head = pr['head']['sha']
-    diff, ok = numbered(pr_files(repo, n, gh))
+    diff, ok, cut = numbered(pr_files(repo, n, gh))
     prompt = 'Pull request #%s: %s\n\n%s\n\nThe diff, new-file line numbers on the left:\n\n%s' % (
         n, pr['title'], (pr.get('body') or '')[:4000], diff)
     want = os.environ.get('AI_REVIEW_MODEL') or 'deepseek-v4.1-flash:1017-cloud'
@@ -203,21 +219,23 @@ def main(argv):
     else:
         model, _ = model_name(key, want)
         answer = ask(key, model, prompt)
-    body, comments = build(answer, ok, model, head)
+    body, comments = build(answer, ok, model, head, cut)
     review = {'commit_id': head, 'event': 'COMMENT', 'body': body, 'comments': comments}
     if dry:
         print(json.dumps(review, indent=2, ensure_ascii=False))
         return 0
     try:
         call('%s/repos/%s/pulls/%s/reviews' % (GITHUB, repo, n), gh, review, 'POST')
+        print('posted: %d line comments' % len(comments))
     except urllib.error.HTTPError as e:
         # A line GitHub will not take after all: keep every comment, in the body.
-        print('review with line comments refused (%s); posting them in the body' % e.code)
+        print('line comments refused (%s): posting them in the body' % e.code)
         lines = ['- `%s:%s` %s' % (c['path'], c['line'], c['body']) for c in comments]
         review = {'commit_id': head, 'event': 'COMMENT', 'comments': [],
-                  'body': body + ('\n\nLine comments:\n' + '\n'.join(lines) if lines else '')}
+                  'body': body + ('\n\nGitHub refused these as line comments:\n' + '\n'.join(lines)
+                                  if lines else '')}
         call('%s/repos/%s/pulls/%s/reviews' % (GITHUB, repo, n), gh, review, 'POST')
-    print('posted: %d line comments' % len(comments))
+        print('posted in the body: %d comments' % len(comments))
     return 0
 
 
