@@ -596,6 +596,7 @@ K_um_disclaimer="Đây là tín hiệu từ bộ đếm phần cứng, không ph
 K_about_title="Giới thiệu"
 K_about_ver_label="Phiên bản"
 K_about_ver_tag="đang phát triển"
+K_about_ver_beta="bản beta"
 K_about_author_label="Tác giả"
 K_about_author_value="Dương Ngọc Anh · @koding88"
 K_about_lic_label="Giấy phép"

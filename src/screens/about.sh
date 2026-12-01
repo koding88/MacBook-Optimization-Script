@@ -62,6 +62,13 @@ about_logo() {
 }
 
 screen_about() {
+    local ver="$MACOPT_VERSION"
+    # A release is X.Y.Z or X.Y.Z-beta.N; anything else runs from a checkout.
+    if [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+        ver+=" — $(t K_about_ver_beta)"
+    elif [[ ! "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        ver+=" — $(t K_about_ver_tag)"
+    fi
     screen_clear
     ui_header
     about_logo
@@ -69,7 +76,7 @@ screen_about() {
     section "$(t K_about_title)"
     printf '\n'
 
-    kv "$(t K_about_ver_label)"    "${MACOPT_VERSION} — $(t K_about_ver_tag)"
+    kv "$(t K_about_ver_label)"    "$ver"
     kv "$(t K_about_author_label)" "$(t K_about_author_value)"
     kv "$(t K_about_lic_label)"    "$(t K_about_lic_value)"
     kv "$(t K_about_state_label)" "$(t K_about_state_value)"
