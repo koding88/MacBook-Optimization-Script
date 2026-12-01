@@ -30,6 +30,7 @@ K_menu_about="关于"
 K_menu_history="历史"
 K_menu_language="语言"
 K_menu_quit="退出"
+K_menu_restore="全部恢复"
 K_menu_back="返回"
 
 # ---------------------------------------------------------------- 项目
@@ -1309,3 +1310,12 @@ K_hd_e_verify="写入的文件与 macopt 生成的内容不完全一致，因此
 K_hd_noid="此显示器没有报告厂商或型号 ID，因此此文件也会作用于其他任何没有 ID 的显示器。"
 K_hp_s_save="正在保存当前权限"
 K_mf_keep="保持不变"
+
+# Put everything back
+K_ra_title="全部恢复"
+K_ra_body="以下各项将依次通过各自页面的撤销功能，恢复到 macopt 更改之前的状态："
+K_ra_none="没有需要恢复的内容：macopt 记录的更改都已撤销。"
+K_ra_res="%s 不在这里处理：恢复分辨率需要先预览确认。请打开该项，输入 y 保留原来的分辨率。"
+K_ra_untracked="macopt 不记录 %s，也不记录 macOS 13 及更早版本上的 %s：请在各自页面中检查。"
+K_ra_ok="列表中的所有项目都已恢复原状。"
+K_ra_fail="%s/%s 项未能恢复，请打开查看原因："
