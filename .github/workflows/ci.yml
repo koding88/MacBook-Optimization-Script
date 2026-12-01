@@ -1,22 +1,22 @@
-# Checks every push and pull request. Pull requests from forks run with a
-# read-only token and no secrets; the repository asks the owner to approve
-# runs from outside contributors first.
+# Checks every pull request into develop and main, and runs started by hand.
+# Pull requests from forks run with a read-only token and no secrets; the
+# repository asks the owner to approve runs from outside contributors first.
+# Nothing runs after a merge: the branch rules only merge a pull request that
+# is up to date with its base and green, so the merged tree is the one tested.
 name: ci
-# Two tiers. Quick (pushes to and pull requests into develop): every write
-# case on the four runners, and the walk in English at 50 columns. Full
-# (pushes to and pull requests into main, and runs started by hand unless
-# "full" is off): each runner also walks in English at 78 and 50 columns, and
-# the walk job in Vietnamese and Chinese at both widths.
-# Runs started by hand show what they run; pushes and pull requests keep
-# GitHub's default title (the commit message or the PR title).
+# Two tiers. Quick (pull requests into develop): every write case on the four
+# runners, and the walk in English at 50 columns. Full (pull requests into
+# main, and runs started by hand unless "full" is off): each runner also walks
+# in English at 78 and 50 columns, and the walk job in Vietnamese and Chinese
+# at both widths.
+# Runs started by hand show what they run; pull requests keep GitHub's
+# default title (the PR title).
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('tests: {0}', inputs.cases || (inputs.full && 'full run' || 'quick run')) || ' ' }}"
 
 on:
   # Other branches run by hand (Actions › ci › Run workflow, or
   # gh workflow run ci.yml --ref <branch> -f cases="…") or through a pull
   # request, so work-in-progress pushes do not fill the five macOS slots.
-  push:
-    branches: [develop, main]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -91,7 +91,7 @@ jobs:
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
-      FULL: ${{ github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.full) }}
+      FULL: ${{ github.base_ref == 'main' || (github.event_name == 'workflow_dispatch' && inputs.full) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
