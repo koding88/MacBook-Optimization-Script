@@ -14,6 +14,14 @@ OUT="${TEST_OUT:-$ROOT/tests/out}"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+# A name with no case file is an error: a typo must not pass as "nothing ran".
+for n in "$@"; do
+    if [[ ! -f "tests/cases/$n.sh" ]]; then
+        printf 'no such case: %s (see tests/cases)\n' "$n"
+        exit 2
+    fi
+done
+
 pass=0
 skip=0
 failed=()
