@@ -50,14 +50,16 @@ grep -qF "$MARK" "$cmd" 2>/dev/null || cmd=""
 # From the values macopt keeps to undo a change (saved.tsv), and its own
 # background services.
 add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && return 0; done; left[${#left[@]}]="$1"; }
+# fixable: how many of them macopt's Put everything back can do (not a
+# resolution: that one is a trial to look at, on its own screen).
 inventory() {
-    left=()
+    left=(); fixable=0
     if [[ -r "$STATE_DIR/saved.tsv" ]]; then
         while IFS=$'\t' read -r k _; do
+            [[ -n "$k" && "$k" != res.* ]] && fixable=$(( fixable + 1 ))
             case "$k" in
                 tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;
                 pm.*.hibernatemode|pm.*.standby|pm.*.autopoweroff) add "Power & battery › Sleep mode" ;;
-                pm.*.sms)                       add "Power & battery › Hard drive protection" ;;
                 pm.*)                           add "Power & battery › Energy mode" ;;
                 fw.*)                           add "Security › Firewall" ;;
                 tid.*)                          add "Security › Touch ID for sudo" ;;
@@ -72,6 +74,7 @@ inventory() {
     fi
     for f in /Library/LaunchDaemons/com.github.koding88.macopt.*.plist; do
         [[ -e "$f" ]] || continue
+        fixable=$(( fixable + 1 ))
         case "$f" in
             *.charge.plist)   add "Power & battery › Charge limit (background service)" ;;
             *.maxfiles.plist) add "Troubleshooting › Open file limit (background service)" ;;
@@ -88,24 +91,6 @@ ask() {
     { read -r answer < /dev/tty; } 2>/dev/null || { say ""; die "cannot ask (no terminal); run again with $2"; }
     [[ "$answer" == [yY] ]]
 }
-
-# macopt can put them back itself first (Put everything back): it lists
-# what it will do and asks again.
-mbin=""
-if [[ -n "$app" ]]; then
-    mbin="$app/Contents/Resources/macopt/bin/macopt"
-elif [[ "$0" == */uninstall.sh ]]; then
-    mbin="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/bin/macopt"
-fi
-if (( ${#left[@]} > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/null; then
-    say "macopt changed these and has not put them back:"
-    for x in "${left[@]}"; do say "  • $x"; done
-    if ask "Put them back first? (macopt lists them and asks again)" --yes; then
-        "$mbin" --restore-all < /dev/tty > /dev/tty 2>&1
-        inventory
-    fi
-    say ""
-fi
 
 if [[ -z "$app" && -z "$cmd" ]]; then
     say "macopt.app and the macopt command are not installed here."
@@ -131,6 +116,27 @@ if (( purge )); then
     if (( ${#left[@]} > 0 )); then
         say "Undo needs what is in there: put the changes listed above back first."
         say "After --purge macopt cannot undo them, even if installed again."
+    fi
+fi
+# macopt can put them back itself first (Put everything back): it lists
+# what it will do and asks again.
+mbin=""
+if [[ -n "$app" ]]; then
+    mbin="$app/Contents/Resources/macopt/bin/macopt"
+elif [[ "$0" == *uninstall.sh ]]; then
+    mbin="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/bin/macopt"
+fi
+if (( fixable > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/null; then
+    if ask "Put them back first with macopt? (it lists them and asks again)" --yes; then
+        "$mbin" --restore-all < /dev/tty > /dev/tty 2>&1
+        inventory
+        say ""
+        if (( ${#left[@]} > 0 )); then
+            say "Still not put back:"
+            for x in "${left[@]}"; do say "  • $x"; done
+        else
+            say "Everything macopt keeps track of is put back."
+        fi
     fi
 fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then

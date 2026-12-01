@@ -1319,3 +1319,5 @@ K_ra_res="%s is not done here: putting a size back is a trial to look at. Open i
 K_ra_untracked="macopt keeps no record of %s, nor of %s on macOS 13 and older: check them on their screens."
 K_ra_ok="Everything listed is back the way it was."
 K_ra_fail="%s of %s did not go back. Open them to see why:"
+K_ra_tid_odd="%s is not done here: its file has a Touch ID rule macopt did not write. Check it on its screen."
+K_ra_later="These worked but are not finished yet (their card above says why, e.g. after a restart):"

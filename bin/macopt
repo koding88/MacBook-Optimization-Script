@@ -4,7 +4,7 @@
 #  Runs as your user and asks for admin rights only for the actions that need
 #  them. Greyed-out menu items are not built yet or do not fit this Mac.
 #
-#  usage: macopt [--lang en|vi|zh] [--no-clear] [--version]
+#  usage: macopt [--lang en|vi|zh] [--no-clear] [--restore-all] [--version]
 # =============================================================================
 
 set -u
@@ -96,6 +96,13 @@ while (( $# )); do
     esac
 done
 
+# --restore-all asks before changing anything: someone has to be there, and
+# nothing (not even the language) is written without them.
+if (( CLI_RESTORE == 1 )) && [[ ! -t 0 ]]; then
+    printf 'macopt: --restore-all asks first; run it in a terminal\n' >&2
+    exit 2
+fi
+
 # Running the whole tool as root would leave root-owned files in your home
 # folder; macopt calls sudo itself for the few commands that need it.
 if (( EUID == 0 )); then
@@ -138,8 +145,6 @@ if ! i18n_load "$CODE"; then
 fi
 
 if (( CLI_RESTORE == 1 )); then
-    # It asks before changing anything, so it needs someone at the keyboard.
-    [[ -t 0 ]] || { printf 'macopt: --restore-all asks first; run it in a terminal\n' >&2; exit 2; }
     theme_width
     screen_restore_all
     exit "$RA_RC"
