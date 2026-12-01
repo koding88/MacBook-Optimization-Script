@@ -1109,6 +1109,7 @@ K_rs_not_running="%s đang không chạy nên không có gì để khởi độn
 K_rs_w_audio="Âm thanh sẽ mất vài giây, kể cả cuộc gọi và họp video. App đang phát có thể phải bấm phát lại."
 K_rs_w_bt="Mọi thiết bị Bluetooth sẽ ngắt vài giây: bàn phím, chuột, trackpad và tai nghe. Nếu chỉ có bàn phím và chuột Bluetooth thì không dùng được máy cho tới khi chúng kết nối lại."
 K_rs_s_stop="Đang dừng %s"
+K_rs_s_kill="%s không chịu dừng, đang buộc tắt"
 K_rs_s_back="Đang chờ nó chạy lại"
 K_rs_e_back="%s không chạy lại trong 10 giây. Hãy đăng xuất rồi đăng nhập lại, hoặc khởi động lại máy."
 K_rs_ok="%s đã chạy lại (PID %s, giờ là %s)."
