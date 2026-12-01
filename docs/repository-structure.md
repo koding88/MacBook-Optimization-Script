@@ -31,6 +31,7 @@ MacBook-Optimization-Script/
 │   │   ├── smc.js              read-only AppleSMC reader (osascript -l JavaScript)
 │   │   ├── charge.js           the only SMC writer: charging keys only, run as root by the charge service
 │   │   ├── displays.js         read-only list of displays and modes, hidden HiDPI included
+│   │   ├── appids.js           read-only: which bundle IDs have an app installed (LaunchServices)
 │   │   ├── setmode.js          tries a display mode for this process only, keeps it on request
 │   │   ├── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
 │   │   └── releases.js         read-only: the GitHub releases JSON as tag + pre-release lines
