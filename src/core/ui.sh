@@ -119,8 +119,10 @@ ui_item_off() { # ui_item_off <key> <label> <why> — greyed out, with the reaso
     printf '  %s %s   %s%s\n' "$C_DIM" "$1" "$(trunc_text "$(( W - 8 ))" "$2  $3")" "$C_RESET"
 }
 
-# ui_confirm — 0 only when the answer is y (or the language's own yes)
+# ui_confirm — 0 only when the answer is y (or the language's own yes); 0
+# without asking while Quick optimize runs the plan the user said y to
 ui_confirm() {
+    (( ${ACT_AUTO:-0} == 1 )) && return 0
     printf '\n'
     note "$(t K_confirm)"
     ui_prompt
