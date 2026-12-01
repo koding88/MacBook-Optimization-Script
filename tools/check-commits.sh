@@ -10,7 +10,14 @@ types='feat|fix|docs|test|ci|build|refactor|perf|style|chore|revert'
 re="^($types)(\([a-z0-9-]+\))?!?: [a-z0-9\"\`.]"
 fail=0
 
+# Read the range first: a missing or mistyped base must fail, not pass.
+if ! log=$(git log --no-merges --format=$'%H\t%s' "$base..HEAD"); then
+    printf 'cannot read the commits after %s\n' "$base"
+    exit 1
+fi
+
 while IFS=$'\t' read -r sha subject; do
+    [[ -z "$sha" ]] && continue
     why=""
     if [[ ! "$subject" =~ $re ]]; then
         why="not \"type(scope): summary\" with a lower-case summary"
@@ -23,7 +30,7 @@ while IFS=$'\t' read -r sha subject; do
         printf '%s  %s\n    %s\n' "${sha:0:7}" "$subject" "$why"
         fail=1
     fi
-done < <(git log --no-merges --format=$'%H\t%s' "$base..HEAD")
+done <<< "$log"
 
 (( fail == 0 )) && printf 'commit messages OK\n'
 exit "$fail"
