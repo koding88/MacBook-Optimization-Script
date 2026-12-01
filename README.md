@@ -37,7 +37,8 @@
    9  ● Displays         Resolution, HiDPI on external displays
 
   ────────────────────────────────────────────────────────────────────────────
-   A  About    H  History    L  Language    Q  Quit  Type a number, then Enter
+   A  About    H  History    L  Language    U  Update    Q  Quit
+  Type a number, then Enter
 ```
 
 macopt 2 is a rewrite of the old single-file script. Most of the old
@@ -66,9 +67,15 @@ against its `.sha256` before anything is written.
   `brew install koding88/tap/macopt`.
 - **From source:** `git clone` the repository and run `./bin/macopt`.
 
-**Update:** run the line above again for the newest stable release, or add
-`-s -- --beta` for the newest beta. The install line in a release's notes
-installs that release again. With Homebrew: `brew upgrade macopt`.
+**Update:** press `U` in macopt. It shows the newest release (a beta sees
+betas and stable releases, a stable release only stable ones) and, for the
+app, updates it after you type `y`, with no password; then open macopt
+again. macopt also checks once a day when it starts, in the background, and
+the menu says when a new version is out; set `MACOPT_NO_UPDATE_CHECK=1` to
+turn that off. You can also run the line above again for the newest stable
+release, or add `-s -- --beta` for the newest beta. The install line in a
+release's notes installs that release again. With Homebrew:
+`brew upgrade macopt`; from a git clone: `git pull --ff-only`.
 
 **Remove:** run the uninstaller inside the app (the installer prints the exact
 command, with any folders you chose):
@@ -101,7 +108,7 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
 `A` About · `H` History · `L` Language (English, Tiếng Việt, 中文) ·
-`R` Put everything back.
+`R` Put everything back · `U` Update.
 
 ### How it treats your Mac
 
