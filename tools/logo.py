@@ -4,6 +4,9 @@ usage: python3 tools/logo.py               write the SVG files
        python3 tools/logo.py grid          print the rows src/screens/about.sh uses
        python3 tools/logo.py iconset DIR   write the app icon as PNGs for
                                            iconutil -c icns DIR (release build)
+       python3 tools/logo.py social FILE   write GitHub's social preview, 1280x640
+                                           (needs Pillow; text in Pillow's own
+                                           free font, Aileron)
 
 The wordmark follows the style of the OpenCode logo: lower-case letters on a
 6 px grid, one empty cell between letters, each counter dark below its first
@@ -166,7 +169,37 @@ def iconset(out):
         png(by_size[pt * 2], os.path.join(out, 'icon_%dx%d@2x.png' % (pt, pt)))
 
 
+def social(path):
+    """The repository's social preview: the wordmark on the icon's dark
+    background, the tagline and what macopt runs on."""
+    from PIL import Image, ImageDraw, ImageFont
+    S, W, H = 20, 1280, 640
+    img = Image.new('RGB', (W, H), rgb(ICON_BG))
+    d = ImageDraw.Draw(img)
+    cl, w = cells('macopt', 3)
+    ox, oy = (W - w * S) // 2, 110
+    for kind in ('inset', 'muted', 'bright'):
+        for x, y, k in cl:
+            if k == kind:
+                d.rectangle([ox + x * S, oy + y * S, ox + (x + 1) * S - 1, oy + (y + 1) * S - 1],
+                            fill=rgb(THEMES['dark'][k]))
+    lines = [
+        (360, 46, '#EDEBEA', 'Tidy up macOS, one key at a time.'),
+        (430, 30, THEMES['dark']['muted'], 'Check, tune and clean up a Mac from the terminal'),
+        (472, 30, THEMES['dark']['muted'], 'Previews first, undo for the settings it changes'),
+        (560, 26, THEMES['dark']['bright'], 'Intel and Apple silicon  \u00b7  macOS 10.15 and later  \u00b7  MIT'),
+    ]
+    for y, size, colour, text in lines:
+        f = ImageFont.load_default(size=size)
+        tw = d.textlength(text, font=f)
+        d.text(((W - tw) / 2, y), text, font=f, fill=colour)
+    img.save(path, optimize=True)
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'social':
+        social(sys.argv[2])
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == 'iconset':
         iconset(sys.argv[2])
         sys.exit(0)
