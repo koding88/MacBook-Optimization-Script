@@ -11,7 +11,9 @@ data = open(sys.argv[2], encoding='utf-8', errors='replace').read()
 data = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', data)
 data = re.sub(r'<<[^<>\n]*>>', '', data)   # markers tests/drive.py adds
 for line in re.split(r'[\r\n]', data):
-    n = sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in line)
+    # Combining marks (a decomposed Vietnamese "á") take no column of their own.
+    n = sum(0 if unicodedata.combining(c) else
+            2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in line)
     if n > w:
         bad += 1
         print('OVER', n, repr(line[:90]))
