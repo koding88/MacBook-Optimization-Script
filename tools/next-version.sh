@@ -5,15 +5,21 @@
 #   previous=v2.0.0            (empty when there is no earlier release)
 #
 # Release tags are vX.Y.Z and vX.Y.Z-beta.N (older tags such as v1.6 count as
-# 1.6.0; others like v1.5-intel are ignored). The commits since the last
-# stable tag decide the step (Conventional Commits): a "!" or a
-# "BREAKING CHANGE:" footer → major, feat → minor, fix or perf → patch.
-#   stable: that step from the last stable version, or the version of the
-#           newest beta when it is already that far.
-#   beta:   the same target with -beta.N, N one more than the last beta of
-#           that version.
-# A version given by hand must have the channel's shape and be newer than
-# every release tag.
+# 1.6.0; others like v1.5-intel are ignored). Betas are tagged on develop and
+# stable releases on main; develop reaches main by rebase, so a stable tag is
+# not in develop's history. Hence:
+#   - the new commits are those since the newest release tag in HEAD's own
+#     history (on develop the last beta, on main the last stable release);
+#     with none among them a feat, fix or perf, there is nothing to release;
+#   - their Conventional Commits pick the step from the last stable version:
+#     a "!" or a "BREAKING CHANGE:" footer → major, feat → minor, fix or
+#     perf → patch; a beta already further along (2.0.0-beta.2 after 1.6)
+#     sets the target instead;
+#   - beta: that target with -beta.N, one more than the last beta of it.
+# A hotfix on main while a later beta exists (2.0.1 while 3.0.0-beta.1 is
+# out) is given by hand. A version given by hand must have the channel's
+# shape, not exist yet, and be newer than the last stable release (a beta:
+# also newer than the last beta).
 set -u
 
 die() { printf 'next-version: %s\n' "$*" >&2; exit 1; }
@@ -22,45 +28,67 @@ chan="${1:-}"
 want="${2:-}"
 [[ "$chan" == beta || "$chan" == stable ]] || die "usage: next-version.sh <beta|stable> [<version>]"
 
-TAG_RE='^v([0-9]+)\.([0-9]+)(\.([0-9]+))?(-beta\.([0-9]+))?$'
+N='(0|[1-9][0-9]*)'
+TAG_RE="^v$N\\.$N(\\.$N)?(-beta\\.([1-9][0-9]*))?\$"
 
 # key <major> <minor> <patch> <beta N, or empty for stable> — sorts like semver
 key() { printf '%06d%06d%06d%06d' "$1" "$2" "$3" "${4:-999999}"; }
 
-last_stable="" last_stable_key=""
-last_any="" last_any_key=""
-beta_base="" beta_n=0 beta_key=""
+# parse <tag> — P_MA P_MI P_PA P_N P_KEY; 1 when it is not a release tag
+parse() {
+    [[ "$1" =~ $TAG_RE ]] || return 1
+    P_MA=${BASH_REMATCH[1]} P_MI=${BASH_REMATCH[2]} P_PA=${BASH_REMATCH[4]:-0} P_N=${BASH_REMATCH[6]}
+    P_KEY=$(key "$P_MA" "$P_MI" "$P_PA" "$P_N")
+}
+
+last_stable="" s_key="" s_ma=0 s_mi=0 s_pa=0
+beta_base="" beta_key=""
 while read -r t; do
-    [[ "$t" =~ $TAG_RE ]] || continue
-    ma=${BASH_REMATCH[1]} mi=${BASH_REMATCH[2]} pa=${BASH_REMATCH[4]:-0} n=${BASH_REMATCH[6]}
-    k=$(key "$ma" "$mi" "$pa" "$n")
-    if [[ -z "$last_any_key" || "$k" > "$last_any_key" ]]; then
-        last_any=$t last_any_key=$k
-    fi
-    if [[ -z "$n" ]]; then
-        if [[ -z "$last_stable_key" || "$k" > "$last_stable_key" ]]; then
-            last_stable=$t last_stable_key=$k
-            s_ma=$ma s_mi=$mi s_pa=$pa
+    parse "$t" || continue
+    if [[ -z "$P_N" ]]; then
+        if [[ -z "$s_key" || "$P_KEY" > "$s_key" ]]; then
+            last_stable=$t s_key=$P_KEY s_ma=$P_MA s_mi=$P_MI s_pa=$P_PA
         fi
-    elif [[ -z "$beta_key" || "$k" > "$beta_key" ]]; then
-        beta_key=$k beta_base="$ma.$mi.$pa" beta_n=$n
+    elif [[ -z "$beta_key" || "$P_KEY" > "$beta_key" ]]; then
+        beta_key=$P_KEY beta_base="$P_MA.$P_MI.$P_PA"
     fi
 done < <(git tag -l 'v*')
 
+# The newest release tag in HEAD's history: where the new commits start.
+since="" since_key=""
+while read -r t; do
+    parse "$t" || continue
+    if [[ -z "$since_key" || "$P_KEY" > "$since_key" ]]; then since=$t since_key=$P_KEY; fi
+done < <(git tag -l 'v*' --merged HEAD)
+
+# betas_of <X.Y.Z> — the highest N among vX.Y.Z-beta.N (0 when none)
+betas_of() {
+    local t n=0
+    while read -r t; do
+        parse "$t" && [[ -n "$P_N" ]] && (( P_N > n )) && n=$P_N
+    done < <(git tag -l "v$1-beta.*")
+    printf '%d' "$n"
+}
+
 if [[ -n "$want" ]]; then
     if [[ "$chan" == beta ]]; then
-        [[ "$want" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || die "a beta version looks like 2.0.0-beta.1, not $want"
+        [[ "v$want" =~ $TAG_RE && -n "${BASH_REMATCH[6]}" && -n "${BASH_REMATCH[3]}" ]] \
+            || die "a beta version looks like 2.0.0-beta.1, not $want"
     else
-        [[ "$want" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "a stable version looks like 2.0.0, not $want"
+        [[ "v$want" =~ $TAG_RE && -z "${BASH_REMATCH[6]}" && -n "${BASH_REMATCH[3]}" ]] \
+            || die "a stable version looks like 2.0.0, not $want"
     fi
-    [[ "v$want" =~ $TAG_RE ]]
-    k=$(key "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[6]}")
+    parse "v$want"
     git rev-parse -q --verify "refs/tags/v$want" > /dev/null && die "tag v$want already exists"
-    [[ -z "$last_any_key" || "$k" > "$last_any_key" ]] || die "$want is not newer than $last_any"
+    [[ -z "$s_key" || "$P_KEY" > "$s_key" ]] || die "$want is not newer than $last_stable"
+    if [[ -n "$P_N" && -n "$beta_key" && ! "$P_KEY" > "$beta_key" ]]; then
+        die "$want is not newer than the last beta"
+    fi
     version=$want
 else
     [[ -n "$last_stable" ]] || die "no stable release tag yet: give the first version by hand"
-    range="$last_stable..HEAD"
+    range=HEAD
+    [[ -n "$since" ]] && range="$since..HEAD"
     subjects=$(git log --no-merges --format='%s' "$range")
     bodies=$(git log --no-merges --format='%b' "$range")
     if grep -qE '^[a-z]+(\([a-z0-9-]+\))?!:' <<< "$subjects" || grep -q '^BREAKING CHANGE:' <<< "$bodies"; then
@@ -70,24 +98,21 @@ else
     elif grep -qE '^(fix|perf)(\([a-z0-9-]+\))?:' <<< "$subjects"; then
         t_ma=$s_ma t_mi=$s_mi t_pa=$(( s_pa + 1 ))
     else
-        die "no feat, fix or perf commit since $last_stable: nothing to release"
+        die "no feat, fix or perf commit since ${since:-the start}: nothing to release"
     fi
-    # A beta already further along (say 2.0.0-beta.3 after 1.6) sets the target.
     if [[ -n "$beta_base" ]]; then
         IFS=. read -r b_ma b_mi b_pa <<< "$beta_base"
-        if [[ "$(key "$b_ma" "$b_mi" "$b_pa")" > "$(key "$t_ma" "$t_mi" "$t_pa")" ]]; then
+        if [[ "$(key "$b_ma" "$b_mi" "$b_pa")" > "$(key "$t_ma" "$t_mi" "$t_pa")" \
+              && "$(key "$b_ma" "$b_mi" "$b_pa")" > "$s_key" ]]; then
             t_ma=$b_ma t_mi=$b_mi t_pa=$b_pa
         fi
     fi
     version="$t_ma.$t_mi.$t_pa"
     if [[ "$chan" == beta ]]; then
-        n=1
-        [[ "$beta_base" == "$version" ]] && n=$(( beta_n + 1 ))
-        version="$version-beta.$n"
+        version="$version-beta.$(( $(betas_of "$version") + 1 ))"
     fi
 fi
 
-# Notes start at the newest release for a beta, at the last stable for a
-# stable release (so 2.0.0 lists everything since 1.6, betas included).
-if [[ "$chan" == beta ]]; then previous=$last_any; else previous=$last_stable; fi
-printf 'version=%s\nprevious=%s\n' "$version" "$previous"
+# Notes start where the new commits start (for a stable release on main,
+# the last stable release: it lists everything the betas brought).
+printf 'version=%s\nprevious=%s\n' "$version" "$since"
