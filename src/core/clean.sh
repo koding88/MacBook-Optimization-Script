@@ -78,6 +78,18 @@ cl_running() {
     printf '%s\n' "$CL_RUN" | awk -v id="$id" '$0 == id || index($0, id ".") == 1 { f = 1 } END { exit !f }'
 }
 
+# cl_apps_exist <bundle id>... — prints those an app is installed for. Asks
+# LaunchServices (src/jxa/appids.js), which works with Spotlight indexing
+# off; ids that are not plain are never looked up.
+cl_apps_exist() {
+    local id ids=()
+    for id in "$@"; do
+        [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ids[${#ids[@]}]="$id"
+    done
+    (( ${#ids[@]} > 0 )) || return 0
+    osascript -l JavaScript "$MACOPT_ROOT/src/jxa/appids.js" "${ids[@]}" 2>/dev/null
+}
+
 # ---------------------------------------------------------------- deleting for good
 # Only below these folders, never the folders themselves, never through a
 # symlink. Callers add nothing at run time.

@@ -1,22 +1,25 @@
 # shellcheck shell=bash
 # quickopt.sh — Quick optimize (key O): look at the Mac, then a plan of only
-# the steps it needs, each with what it would free. Every step starts picked
-# (unlike Cleanup, where nothing is); a number leaves one out, y runs them.
-# Each step is its own screen's function, with its read-back, its undo and
-# the refusals it makes at run time (an app opened since the scan, Xcode
+# the steps it needs, with what each would change or free. Every step starts
+# picked (unlike Cleanup, where nothing is); a number leaves one out, y runs
+# them. Each step is its own screen's function, with its read-back, its undo
+# and the refusals it makes at run time (an app opened since the scan, Xcode
 # running); the one y answers the confirmation each would ask for (ACT_AUTO).
 # Author decision 30/11 in docs/research/feature-review.md (Tối ưu nhanh).
 
 # The plan: QO_ID (step), QO_ON (1 picked), QO_SUDO (1 needs admin rights),
-# QO_SIZE (what it frees, may be empty), QO_SUB (what it does)
-qo_add() { # qo_add <step> <needs admin 0|1> <size> <detail>
+# QO_SUB (what it does, one line per row of text). QO_CHOSEN: settings left
+# out because the user set them through macopt.
+qo_add() { # qo_add <step> <needs admin 0|1> <lines>
     local i=${#QO_ID[@]}
-    QO_ID[i]="$1"; QO_ON[i]=1; QO_SUDO[i]="$2"; QO_SIZE[i]="$3"; QO_SUB[i]="$4"
+    QO_ID[i]="$1"; QO_ON[i]=1; QO_SUDO[i]="$2"; QO_SUB[i]="$3"
 }
 
 qo_name() {
     case "$1" in
-        tweak) t K_qo_s_tweak ;;
+        spl)   t K_qo_s_spl ;;
+        tcp)   t K_qo_s_tcp ;;
+        sms)   t K_qo_s_sms ;;
         cache) t K_qo_s_cache ;;
         logs)  t K_qo_s_logs ;;
         fw)    t K_qo_s_fw ;;
@@ -26,112 +29,232 @@ qo_name() {
     esac
 }
 
+qo_where() { # qo_where <item key> — "Group › Item"
+    local g
+    g=$(ra_group "$1") || return 0
+    printf '%s %s %s' "$(t "${MENU_GROUPS[g]}")" "$G_CHEV" "$(t "$1")"
+}
+
+# qo_name_size <name> <size> — one row of a list, the name cut to fit
+qo_name_size() { printf '%s %s %s' "$(trunc_text "$(( W - 22 ))" "$1")" "$G_SEP" "$2"; }
+
 # ---------------------------------------------------------------- scan
-# 1. Settings whose change only hurts: Spotlight indexing off on the startup
-# disk, TCP delayed_ack other than macOS's 3, hard drive protection off.
+# qo_chosen <item key> <saved key> — the user set this through macopt: the
+# last change that worked was an Apply or Undo on its screen, and Quick
+# optimize keeps no value of its own for it
+qo_chosen() {
+    saved_get "$2" > /dev/null && return 1
+    [[ -f "$STATE_HISTORY" ]] || return 1
+    awk -F '\t' -v k="$1" '$2 == k && $4 == 0 { a = $3 }
+        END { exit !(a == "K_act_apply" || a == "K_act_undo") }' "$STATE_HISTORY"
+}
+
+# 1-3. Settings whose change only hurts, each back to macOS's default:
+# Spotlight indexing on the startup disk, TCP delayed_ack 3, hard drive
+# protection on.
 qo_scan_tweak() {
-    local what="" sep=" $G_SEP "
-    QO_SPL=0; QO_TCP=0; QO_SMS=0
+    QO_ACK=""
     if command -v mdutil > /dev/null 2>&1; then
         spl_read
-        [[ "$SPL_ROOT" == off || "$SPL_DST" == off ]] && QO_SPL=1
+        if [[ "$SPL_ROOT" == off || "$SPL_DST" == off ]]; then
+            if qo_chosen K_it_spot spl.root; then
+                QO_CHOSEN[${#QO_CHOSEN[@]}]=K_it_spot
+            else
+                qo_add spl 1 "$(t K_qo_t_spl)"
+            fi
+        fi
     fi
     tcp_read
-    [[ -n "${TCP_VAL[0]}" && "${TCP_VAL[0]}" != 3 ]] && QO_TCP=1
+    if [[ "${TCP_VAL[0]}" =~ ^[0-2]$ ]]; then
+        if qo_chosen K_it_tcp tcp.delayed_ack; then
+            QO_CHOSEN[${#QO_CHOSEN[@]}]=K_it_tcp
+        else
+            QO_ACK="${TCP_VAL[0]}"
+            qo_add tcp 1 "$(printf "$(t K_qo_t_tcp)" "$QO_ACK")"
+        fi
+    fi
     if item_req sms; then
         pm_read
-        [[ "$(pm_val "${PM_SECS%% *}" sms)" == 0 ]] && QO_SMS=1
+        if [[ "$(pm_val "${PM_SECS%% *}" sms)" == 0 ]]; then
+            if qo_chosen K_it_sms sms.value; then
+                QO_CHOSEN[${#QO_CHOSEN[@]}]=K_it_sms
+            else
+                qo_add sms 1 "$(t K_qo_t_sms)"
+            fi
+        fi
     fi
-    (( QO_SPL == 1 )) && what="$(t K_qo_t_spl)"
-    (( QO_TCP == 1 )) && what+="${what:+$sep}$(printf "$(t K_qo_t_tcp)" "${TCP_VAL[0]}")"
-    (( QO_SMS == 1 )) && what+="${what:+$sep}$(t K_qo_t_sms)"
-    [[ -n "$what" ]] && qo_add tweak 1 "" "$what"
     return 0
 }
 
-# 2. App caches: the entries Cleanup › App caches offers (not macOS's, app
-# not running) from 1 MB up, less those no app or tool owns: nothing can
-# tell whether they are in use, so they are left to that screen.
+# 4. App caches: the entries Cleanup › App caches offers (not macOS's, app
+# not running) from 1 MB up, named after an app that is installed. Entries
+# of command-line tools, and names no installed app has, stay on that
+# screen: nothing here can tell whether they are in use.
 qo_scan_cache() {
-    local i kb=0
+    local i cand=() ids=() have kb=0 rest=0 restkb=0 lines=""
     cc_scan
-    CC_SEL=()
     for i in ${CC_ORD[@]+"${CC_ORD[@]}"}; do
-        [[ -z "${CC_S[i]}" && "${CC_K[i]}" =~ ^[0-9]+$ && -n "${CC_ID[i]}${CC_PR[i]}" ]] || continue
+        [[ -z "${CC_S[i]}" && -n "${CC_ID[i]}" && "${CC_K[i]}" =~ ^[0-9]+$ ]] || continue
         (( CC_K[i] >= 1024 )) || continue
+        cand[${#cand[@]}]=$i
+        ids[${#ids[@]}]="${CC_ID[i]}"
+    done
+    CC_SEL=()
+    (( ${#cand[@]} > 0 )) || return 0
+    have=$'\n'"$(cl_apps_exist "${ids[@]}")"$'\n'
+    for i in "${cand[@]}"; do
+        [[ "$have" == *$'\n'"${CC_ID[i]}"$'\n'* ]] || continue
         CC_SEL[${#CC_SEL[@]}]=$i
         kb=$(( kb + CC_K[i] ))
+        if (( ${#CC_SEL[@]} <= 5 )); then
+            lines+=$'\n'"$(qo_name_size "$(cc_disp "${CC_N[i]}")" "$(cl_size "${CC_K[i]}")")"
+        else
+            rest=$(( rest + 1 )); restkb=$(( restkb + CC_K[i] ))
+        fi
     done
-    (( ${#CC_SEL[@]} > 0 )) && qo_add cache 0 "$(cl_size "$kb")" "$(printf "$(t K_qo_cache)" "${#CC_SEL[@]}")"
-    return 0
+    (( ${#CC_SEL[@]} > 0 )) || return 0
+    (( rest > 0 )) && lines+=$'\n'"$(printf "$(t K_qo_more)" "$rest" "$(cl_size "$restkb")")"
+    qo_add cache 0 "$(printf "$(t K_qo_total)" "$(cl_size "$kb")" "${#CC_SEL[@]}")$lines"
 }
 
-# 3. Logs older than 7 days. The system area can be measured only with admin
-# rights already given; otherwise it is in the plan and sized after the
-# password.
+# 5. Logs older than 7 days. The system part is measured without admin
+# rights, so it holds only what the user may read ("at least"), and is in
+# the plan only when that finds old files; deleting it asks for the
+# password, and Cleanup › Old logs measures it all.
 qo_scan_logs() {
-    local a n=0 b=0 sudo=0 what="" size=""
+    local a out n b lines="" sudo=0
     lg_scan
     QO_LG=()
     for a in 0 1 2; do
-        if [[ -n "${LG_N[a]}" ]]; then
+        if (( a == 2 )) && [[ -z "${LG_N[2]}" ]]; then
+            out=$(lg_sys_find peek 2>/dev/null | lg_sum)
+            n="${out% *}"; b="${out#* }"
+            (( n > 0 )) || continue
+            lines+=$'\n'"$(lg_name 2) $G_SEP $(printf "$(t K_qo_atleast)" "$(printf "$(t K_lg_n)" "$n" "$(fmt_bytes "$b" 1000)")")"
+        else
             (( LG_N[a] > 0 )) || continue
-            n=$(( n + LG_N[a] )); b=$(( b + LG_B[a] ))
+            lines+=$'\n'"$(lg_name "$a") $G_SEP $(lg_count "$a")"
         fi
         QO_LG[${#QO_LG[@]}]=$a
         (( a == 2 )) && sudo=1
     done
-    (( ${#QO_LG[@]} > 0 )) || return 0
-    (( n > 0 )) && what="$(printf "$(t K_qo_files)" "$n")"
-    [[ -z "${LG_N[2]}" ]] && what+="${what:+ $G_SEP }$(t K_qo_lg_sys)"
-    (( b > 0 )) && size=$(fmt_bytes "$b" 1000)
-    qo_add logs "$sudo" "$size" "$what"
-}
-
-# 4. The firewall, when it is off: the Basic preset of Security › Firewall.
-qo_scan_fw() {
-    fw_read || return 0
-    [[ "$FW_global" == off ]] || return 0
-    qo_add fw 1 "" "$(t K_st_off) → $(t K_fw_p_basic_d)"
-}
-
-# 5. Developer caches: the rows Cleanup › Developer caches offers, from 1 MB
-# up. A store's whole size is the most it frees: some tools keep a part.
-qo_scan_dev() {
-    local i kb=0 names=""
-    dc_read
-    DC_SEL=()
-    for (( i = 0; i < ${#DC_IDS[@]}; i++ )); do
-        [[ -z "${DC_WHY[i]}" && "${DC_K[i]}" =~ ^[0-9]+$ ]] || continue
-        (( DC_K[i] >= 1024 )) || continue
-        DC_SEL[${#DC_SEL[@]}]=$i
-        kb=$(( kb + DC_K[i] ))
-        names+="${names:+$(t K_tw_list_sep)}$(dc_name "${DC_IDS[i]}")"
-    done
-    (( ${#DC_SEL[@]} > 0 )) && qo_add dev 0 "$(printf "$(t K_qo_upto)" "$(cl_size "$kb")")" "$names"
+    (( ${#QO_LG[@]} > 0 )) && qo_add logs "$sudo" "${lines#$'\n'}"
     return 0
 }
 
-# 6. Installers older than 30 days, as Cleanup › Trash, installers, builds
+# 6. The firewall, when it is off: the Basic preset of Security › Firewall,
+# shown as the switches it changes.
+qo_onoff() { case "$1" in on) t K_st_on ;; off) t K_st_off ;; *) t K_st_unknown ;; esac; }
+
+qo_scan_fw() {
+    local k v lines="" cur
+    fw_read || return 0
+    [[ "$FW_global" == off ]] || return 0
+    # shellcheck disable=SC2046
+    set -- $(fw_preset basic)
+    while (( $# >= 2 )); do
+        k="$1"; v="$2"; shift 2
+        cur=$(fw_val "$k")
+        [[ "$cur" == "$v" ]] && continue
+        lines+=$'\n'"$(fw_name "$k"): $(qo_onoff "$cur") → $(qo_onoff "$v")"
+    done
+    qo_add fw 1 "${lines#$'\n'}"
+}
+
+# 7. Developer caches: npm's cache and Xcode DerivedData (both emptied, so
+# their size is what goes), Homebrew when its own dry run lists something,
+# unavailable simulators when simctl lists one. pnpm and Go stay on
+# Cleanup › Developer caches.
+qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove nothing
+    local out sz
+    out=$(dc_in env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return 1
+    printf '%s\n' "$out" | grep -Eq '^Would (remove|prune)' || return 1
+    sz=$(printf '%s\n' "$out" | sed -n 's/.*would free approximately \([0-9.]*[KMGT]*B\) of disk space.*/\1/p' | tail -n 1)
+    [[ -n "$sz" ]] && printf "$(t K_qo_about)" "$sz"
+    return 0
+}
+
+qo_sim_n() { dc_in xcrun simctl list devices unavailable 2>/dev/null | grep -c '(unavailable'; }
+
+qo_scan_dev() {
+    local i id s lines=""
+    dc_read
+    DC_SEL=()
+    for (( i = 0; i < ${#DC_IDS[@]}; i++ )); do
+        id=${DC_IDS[i]}
+        [[ -z "${DC_WHY[i]}" ]] || continue
+        case "$id" in
+            npm|dd)
+                [[ "${DC_K[i]}" =~ ^[0-9]+$ ]] && (( DC_K[i] >= 1024 )) || continue
+                s=$(cl_size "${DC_K[i]}") ;;
+            brew)
+                s=$(qo_brew_free) || continue ;;
+            sim)
+                s=$(qo_sim_n)
+                [[ "$s" =~ ^[0-9]+$ ]] && (( s > 0 )) || continue ;;
+            *)  continue ;;
+        esac
+        DC_SEL[${#DC_SEL[@]}]=$i
+        lines+=$'\n'"$(dc_name "$id")${s:+ $G_SEP $s}"
+    done
+    (( ${#DC_SEL[@]} > 0 )) && qo_add dev 0 "${lines#$'\n'}"
+    return 0
+}
+
+# 8. Installers older than 30 days, as Cleanup › Trash, installers, builds
 # lists them (attached images and open installers are left out there).
+# qo_inst_ok <path> — an installer by name and kind, older than 30 days
+qo_inst_ok() {
+    local lc
+    lc=$(printf '%s' "${1##*/}" | tr '[:upper:]' '[:lower:]')
+    [[ ! -L "$1" ]] || return 1
+    case "$lc" in
+        *.dmg|*.iso|*.xip)  [[ -f "$1" ]] || return 1 ;;
+        *.pkg|*.mpkg)       [[ -f "$1" || -d "$1" ]] || return 1 ;;
+        "install macos"*.app) [[ -d "$1" ]] || return 1 ;;
+        *) return 1 ;;
+    esac
+    (( $(cf_days "$(stat -f %m "$1" 2>/dev/null)") > 30 ))
+}
+
+# qo_inst_recheck — right before the Trash: each picked file is still that,
+# then the installer screen's own check (attached since, opened since)
+qo_inst_recheck() {
+    local k
+    CF_NOW=$(date +%s)
+    for k in "${CL_PICK[@]}"; do
+        if ! qo_inst_ok "${CF_P[k]}"; then
+            act_cancel "$(printf "$(t K_qo_inst_changed)" "$(cf_show "${CF_P[k]}")")"
+            return 1
+        fi
+    done
+    jk_inst_recheck
+}
+
 qo_scan_inst() {
-    local k days names="" n=0
+    local k n=0 lines="" rest=0
     jk_inst_scan
     QO_IN=()
     for (( k = 0; k < ${#CF_P[@]}; k++ )); do
-        days=$(cf_days "$(stat -f %m "${CF_P[k]}" 2>/dev/null)")
-        (( days > 30 )) || continue
+        qo_inst_ok "${CF_P[k]}" || continue
         QO_IN[n]=$k
-        (( n < 3 )) && names+="${names:+$(t K_tw_list_sep)}$(cf_show "${CF_P[k]##*/}")"
         n=$(( n + 1 ))
+        if (( n <= 5 )); then
+            lines+=$'\n'"$(cf_tail "$(( W - 22 ))" "$(cf_show "${CF_P[k]}")") $G_SEP $(cl_size "${CF_KB[k]}")"
+        else
+            rest=$(( rest + 1 ))
+        fi
     done
     (( n > 0 )) || return 0
-    (( n > 3 )) && names+="…"
+    if (( rest > 0 )); then
+        cf_sum "${QO_IN[@]:5}"
+        lines+=$'\n'"$(printf "$(t K_qo_more)" "$rest" "$CF_SUM")"
+    fi
     cf_sum "${QO_IN[@]}"
-    qo_add inst 0 "$CF_SUM" "$(printf "$(t K_qo_files)" "$n") $G_SEP $names"
+    qo_add inst 0 "$(printf "$(t K_qo_total_f)" "$CF_SUM" "$n")$lines"
 }
 
-# 7. The Interface recommended set (TW_REC), only the switches that still
+# 9. The Interface recommended set (TW_REC), only the switches that still
 # need it, run per screen so each keeps its own history and undo.
 qo_tw_item() {
     case "$1" in
@@ -158,12 +281,12 @@ qo_scan_ui() {
         fi
         names+="${names:+$(t K_tw_list_sep)}$(t "$TW_LABEL")"
     done
-    [[ -n "$names" ]] && qo_add ui 0 "" "$names"
+    [[ -n "$names" ]] && qo_add ui 0 "$names"
     return 0
 }
 
 qo_scan() {
-    QO_ID=(); QO_ON=(); QO_SUDO=(); QO_SIZE=(); QO_SUB=()
+    QO_ID=(); QO_ON=(); QO_SUDO=(); QO_SUB=(); QO_CHOSEN=()
     qo_scan_tweak
     qo_scan_cache
     qo_scan_logs
@@ -174,23 +297,49 @@ qo_scan() {
 }
 
 # ---------------------------------------------------------------- run
-qo_where() { printf '%s %s %s' "$(t "${MENU_GROUPS[CUR_G]}")" "$G_CHEV" "$(t "$CUR_ITEM")"; }
-
 # qo_do <item key> <command...> — one screen's action, with that screen's
-# breadcrumb and history row. What failed, and what the action itself left
-# alone, are listed at the end; the plan goes on either way.
+# breadcrumb and history row. What failed, what the action left alone and
+# what it left partly alone are listed at the end; the plan goes on.
 qo_do() {
+    local w
     CUR_ITEM="$1"
     CUR_G=$(ra_group "$1") || return 0
     shift
-    ACT_RC=""
+    ACT_RC=""; ACT_LEFT=0
     "$@"
     QO_RAN=$(( QO_RAN + 1 ))
+    w=$(qo_where "$CUR_ITEM")
     case "$ACT_RC" in
-        0) ;;
-        cancel|"") QO_LEFT[${#QO_LEFT[@]}]="$(qo_where)" ;;
-        *)         QO_FAIL[${#QO_FAIL[@]}]="$(qo_where)" ;;
+        0)         (( ACT_LEFT == 0 )) || QO_PART[${#QO_PART[@]}]="$w" ;;
+        cancel|"") QO_LEFT[${#QO_LEFT[@]}]="$w" ;;
+        *)         QO_FAIL[${#QO_FAIL[@]}]="$w" ;;
     esac
+    return 0
+}
+
+# qo_keep <command> <key> <value>... — keep what a setting was before Quick
+# optimize changes it (first change only), so Put everything back can return
+# it through the screen's undo, then run the screen's own write. A record
+# made here goes again when the write did not run at all.
+qo_keep() {
+    local cmd="$1" made=() k
+    shift
+    while (( $# >= 2 )); do
+        if ! saved_get "$1" > /dev/null; then
+            if ! saved_set "$1" "$2"; then
+                for k in ${made[@]+"${made[@]}"}; do saved_del "$k" || true; done
+                act_open ""
+                act_cancel "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+                return 0
+            fi
+            made[${#made[@]}]="$1"
+        fi
+        shift 2
+    done
+    $cmd
+    if [[ "$ACT_RC" == cancel ]]; then
+        for k in ${made[@]+"${made[@]}"}; do saved_del "$k" || true; done
+    fi
     return 0
 }
 
@@ -206,18 +355,24 @@ qo_fw() {
 }
 
 qo_run() { # qo_run <step>
-    local i j
+    local i j keep=()
     case "$1" in
-        tweak)
-            (( QO_SPL == 1 )) && qo_do K_it_spot spl_set on
-            (( QO_TCP == 1 )) && qo_do K_it_tcp tcp_ack_set 3
-            (( QO_SMS == 1 )) && qo_do K_it_sms sms_on ;;
+        spl)
+            [[ "$SPL_ROOT" == on || "$SPL_ROOT" == off ]] && keep=(spl.root "$SPL_ROOT")
+            [[ "$SPL_DST" == on || "$SPL_DST" == off ]] && keep=(${keep[@]+"${keep[@]}"} spl.data "$SPL_DST")
+            qo_do K_it_spot qo_keep "spl_set on" ${keep[@]+"${keep[@]}"} ;;
+        tcp)
+            qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$QO_ACK" ;;
+        sms)
+            qo_do K_it_sms qo_keep sms_on sms.value 0 ;;
         cache)
             CL_PICK=()
             for (( i = 0; i < ${#CC_SEL[@]}; i++ )); do CL_PICK[i]=$i; done
             qo_do K_it_cache cc_delete ;;
         logs)
             CL_PICK=("${QO_LG[@]}")
+            # The system part is measured again with admin rights by lg_clean.
+            LG_N[2]=""; LG_B[2]=""
             qo_do K_it_logs lg_clean ;;
         fw)
             qo_do K_it_fw qo_fw ;;
@@ -227,7 +382,7 @@ qo_run() { # qo_run <step>
             qo_do K_it_devcache dc_clean ;;
         inst)
             CL_PICK=("${QO_IN[@]}")
-            qo_do K_it_junk cf_trash_run jk_inst_recheck ;;
+            qo_do K_it_junk cf_trash_run qo_inst_recheck ;;
         ui)
             for (( j = 0; j < ${#QO_TWI[@]}; j++ )); do
                 # shellcheck disable=SC2086
@@ -238,33 +393,47 @@ qo_run() { # qo_run <step>
 }
 
 # ---------------------------------------------------------------- screen
-qo_row() { # qo_row <index>
-    local i="$1" label
-    label="$(qo_name "${QO_ID[i]}")"
+# qo_row <index> — the mark (✓ runs, ✗ left out) before the label, without
+# colour, so it shows on any terminal and at any width
+qo_row() {
+    local i="$1" n=$(( $1 + 1 )) label line
+    label="$(trunc_text "$(( W - 11 ))" "$(qo_name "${QO_ID[i]}")")"
     if (( QO_ON[i] == 1 )); then
-        ui_item "$(( i + 1 ))" "$G_OK $label"
+        printf '  %s  %s %s%s%s\n' "$(kbd "$n")" "$G_OK" "$C_BOLD" "$label" "$C_RESET"
     else
-        ui_item_off "$(( i + 1 ))" "  $label" "$(t K_qo_off)"
+        printf '  %s %s %s  %s %s%s%s\n' "$C_DIM" "$n" "$C_RESET" "$G_FAIL" "$C_DIM" "$label" "$C_RESET"
     fi
-    # The size leads the line under the label, so a narrow pane keeps it.
-    cc_sub "${QO_SIZE[i]:+${QO_SIZE[i]} $G_SEP }${QO_SUB[i]}"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && cc_sub "$line"
+    done <<< "${QO_SUB[i]}"
+}
+
+qo_chosen_note() {
+    local k list=""
+    (( ${#QO_CHOSEN[@]} > 0 )) || return 0
+    for k in "${QO_CHOSEN[@]}"; do list+="${list:+$(t K_tw_list_sep)}$(qo_where "$k")"; done
+    printf '\n'
+    note "$(printf "$(t K_qo_chosen)" "$list")"
+}
+
+qo_box_list() { # qo_box_list <text> <row>... — a heading and its rows in the box
+    local s
+    ra_box_text "$1"
+    shift
+    for s in "$@"; do box_row "  $(trunc_text "$(( W - 10 ))" "$s")"; done
 }
 
 qo_summary() {
-    local s
     printf '\n'
     if (( ${#QO_FAIL[@]} == 0 )); then
         box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
-        (( ${#QO_LEFT[@]} == 0 )) && ra_box_text "$(t K_qo_ok)"
+        (( ${#QO_LEFT[@]} + ${#QO_PART[@]} == 0 )) && ra_box_text "$(t K_qo_ok)"
     else
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        ra_box_text "$(printf "$(t K_qo_fail)" "${#QO_FAIL[@]}" "$QO_RAN")"
-        for s in "${QO_FAIL[@]}"; do box_row "  $(trunc_text "$(( W - 10 ))" "$s")"; done
+        qo_box_list "$(printf "$(t K_qo_fail)" "${#QO_FAIL[@]}" "$QO_RAN")" "${QO_FAIL[@]}"
     fi
-    if (( ${#QO_LEFT[@]} > 0 )); then
-        ra_box_text "$(t K_qo_left)"
-        for s in "${QO_LEFT[@]}"; do box_row "  $(trunc_text "$(( W - 10 ))" "$s")"; done
-    fi
+    (( ${#QO_PART[@]} > 0 )) && qo_box_list "$(t K_qo_part)" "${QO_PART[@]}"
+    (( ${#QO_LEFT[@]} > 0 )) && qo_box_list "$(t K_qo_left)" "${QO_LEFT[@]}"
     box_bottom
     printf '\n'
     note "$(t K_qo_undo)"
@@ -286,6 +455,7 @@ screen_quick_opt() {
         printf '\n'
         if (( n == 0 )); then
             note "$(t K_qo_none)"
+            qo_chosen_note
             pause "$(t K_press_enter)"
             return 0
         fi
@@ -298,6 +468,7 @@ screen_quick_opt() {
             on=$(( on + 1 ))
             (( QO_SUDO[i] == 1 )) && need=1
         done
+        qo_chosen_note
         printf '\n'
         (( need == 1 )) && note "$(t K_qo_admin)"
         case "$bad" in
@@ -305,13 +476,15 @@ screen_quick_opt() {
             2) note "$(t K_qo_nopick)" ;;
         esac
         bad=0
-        note "$(t K_qo_how)"
+        note "$(printf "$(t K_qo_how)" "$G_OK" "$G_FAIL")"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
             y|Y|yes|YES|"$(t K_confirm_yes)")
                 (( on > 0 )) && break
                 bad=2 ;;
+            a|A|all|ALL)
+                for (( i = 0; i < n; i++ )); do QO_ON[i]=1; done ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
             *)
@@ -327,7 +500,7 @@ screen_quick_opt() {
         printf '\n'
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fi
-    QO_FAIL=(); QO_LEFT=(); QO_RAN=0
+    QO_FAIL=(); QO_LEFT=(); QO_PART=(); QO_RAN=0
     ACT_BATCH=1; ACT_AUTO=1
     for (( i = 0; i < n; i++ )); do
         (( QO_ON[i] == 1 )) && qo_run "${QO_ID[i]}"
