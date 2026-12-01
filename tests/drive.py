@@ -40,7 +40,8 @@ if pid == 0:
     os.environ['TERM'] = 'xterm-256color'
     os.environ.pop('COLUMNS', None)
     os.environ.pop('LINES', None)
-    os.execv('./bin/macopt', ['./bin/macopt', '--lang', lang])
+    # DRIVE_ARGS: more options for macopt (e.g. --restore-all).
+    os.execv('./bin/macopt', ['./bin/macopt', '--lang', lang] + os.environ.get('DRIVE_ARGS', '').split())
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 100, cols, 0, 0))
 
 log = open(log_path, 'wb')
