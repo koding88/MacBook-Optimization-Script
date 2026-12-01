@@ -1,8 +1,9 @@
 #!/bin/bash
 # uninstall.sh — removes what install.sh put on this Mac: macopt.app and the
 # `macopt` command. First it lists what macopt changed and has not put back
-# (each screen's Undo does that), and asks before going on: those changes
-# stay after macopt is gone.
+# (each screen's Undo does that) and offers macopt's Put everything back
+# first, then asks before going on: what is not put back stays after macopt
+# is gone.
 #
 # options: --purge          also remove macopt's history and saved values
 #                           (asked on its own, even with --yes)
@@ -48,34 +49,63 @@ grep -qF "$MARK" "$cmd" 2>/dev/null || cmd=""
 # ---------------------------------------------------------------- what is still changed
 # From the values macopt keeps to undo a change (saved.tsv), and its own
 # background services.
-left=()
 add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && return 0; done; left[${#left[@]}]="$1"; }
-if [[ -r "$STATE_DIR/saved.tsv" ]]; then
-    while IFS=$'\t' read -r k _; do
-        case "$k" in
-            tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;
-            pm.*.hibernatemode|pm.*.standby|pm.*.autopoweroff) add "Power & battery › Sleep mode" ;;
-            pm.*.sms)                       add "Power & battery › Hard drive protection" ;;
-            pm.*)                           add "Power & battery › Energy mode" ;;
-            fw.*)                           add "Security › Firewall" ;;
-            tid.*)                          add "Security › Touch ID for sudo" ;;
-            chg.*)                          add "Power & battery › Charge limit" ;;
-            ds.*)                           add "Cleanup › .DS_Store on network drives" ;;
-            mf.*)                           add "Troubleshooting › Open file limit" ;;
-            res.*)                          add "Displays › Change resolution" ;;
-            hidpi.*)                        add "Displays › HiDPI on external displays" ;;
-            ?*)                             add "$k (saved value)" ;;
+inventory() {
+    left=()
+    if [[ -r "$STATE_DIR/saved.tsv" ]]; then
+        while IFS=$'\t' read -r k _; do
+            case "$k" in
+                tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;
+                pm.*.hibernatemode|pm.*.standby|pm.*.autopoweroff) add "Power & battery › Sleep mode" ;;
+                pm.*.sms)                       add "Power & battery › Hard drive protection" ;;
+                pm.*)                           add "Power & battery › Energy mode" ;;
+                fw.*)                           add "Security › Firewall" ;;
+                tid.*)                          add "Security › Touch ID for sudo" ;;
+                chg.*)                          add "Power & battery › Charge limit" ;;
+                ds.*)                           add "Cleanup › .DS_Store on network drives" ;;
+                mf.*)                           add "Troubleshooting › Open file limit" ;;
+                res.*)                          add "Displays › Change resolution" ;;
+                hidpi.*)                        add "Displays › HiDPI on external displays" ;;
+                ?*)                             add "$k (saved value)" ;;
+            esac
+        done < "$STATE_DIR/saved.tsv"
+    fi
+    for f in /Library/LaunchDaemons/com.github.koding88.macopt.*.plist; do
+        [[ -e "$f" ]] || continue
+        case "$f" in
+            *.charge.plist)   add "Power & battery › Charge limit (background service)" ;;
+            *.maxfiles.plist) add "Troubleshooting › Open file limit (background service)" ;;
+            *)                add "background service ${f##*/}" ;;
         esac
-    done < "$STATE_DIR/saved.tsv"
+    done
+}
+inventory
+
+# ask <question> <option that answers it> — 0 on y or Y
+ask() {
+    local answer=""
+    printf '\n%s [y/N] ' "$1"
+    { read -r answer < /dev/tty; } 2>/dev/null || { say ""; die "cannot ask (no terminal); run again with $2"; }
+    [[ "$answer" == [yY] ]]
+}
+
+# macopt can put them back itself first (Put everything back): it lists
+# what it will do and asks again.
+mbin=""
+if [[ -n "$app" ]]; then
+    mbin="$app/Contents/Resources/macopt/bin/macopt"
+elif [[ "$0" == */uninstall.sh ]]; then
+    mbin="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/bin/macopt"
 fi
-for f in /Library/LaunchDaemons/com.github.koding88.macopt.*.plist; do
-    [[ -e "$f" ]] || continue
-    case "$f" in
-        *.charge.plist)   add "Power & battery › Charge limit (background service)" ;;
-        *.maxfiles.plist) add "Troubleshooting › Open file limit (background service)" ;;
-        *)                add "background service ${f##*/}" ;;
-    esac
-done
+if (( ${#left[@]} > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/null; then
+    say "macopt changed these and has not put them back:"
+    for x in "${left[@]}"; do say "  • $x"; done
+    if ask "Put them back first? (macopt lists them and asks again)" --yes; then
+        "$mbin" --restore-all < /dev/tty > /dev/tty 2>&1
+        inventory
+    fi
+    say ""
+fi
 
 if [[ -z "$app" && -z "$cmd" ]]; then
     say "macopt.app and the macopt command are not installed here."
@@ -87,8 +117,8 @@ fi
 if (( ${#left[@]} > 0 )); then
     say ""
     say "macopt changed these and has not put them back. They stay as they are"
-    say "after macopt is removed. To undo them, open macopt first and use Undo"
-    say "(or Put back) on each screen:"
+    say "after macopt is removed. To undo them, open macopt first and press R"
+    say "(Put everything back), or use Undo on each screen:"
     for x in "${left[@]}"; do say "  • $x"; done
 fi
 say ""
@@ -109,13 +139,6 @@ if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>
 fi
 [[ -z "$app" && -z "$cmd" ]] && (( ! purge )) && exit 0
 
-# ask <question> <option that answers it> — 0 on y or Y
-ask() {
-    local answer=""
-    printf '\n%s [y/N] ' "$1"
-    { read -r answer < /dev/tty; } 2>/dev/null || { say ""; die "cannot ask (no terminal); run again with $2"; }
-    [[ "$answer" == [yY] ]]
-}
 if (( ! yes )); then
     ask "Continue?" --yes || { say "Nothing removed."; exit 0; }
 fi
