@@ -20,6 +20,12 @@ fw_all() {
 }
 kept() { grep -E $'^(ds|tw|fw)\\.' "$MACOPT_STATE_DIR/saved.tsv" 2>/dev/null; }
 differs() { [[ "$1" != "$2" ]]; }
+# undo_rc <item key> — the result of its last Undo in the history
+undo_rc() {
+    awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_undo" { rc = $4 } END { print rc }' \
+        "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null
+}
+rc_of() { "$@" > /dev/null 2>&1; printf '%s' "$?"; }
 
 ds0=$(ds_val); dock0=$(dock_all); fw0=$(fw_all)
 
@@ -60,9 +66,9 @@ check ".DS_Store back" eq "$(ds_val)" "$ds0"
 check "Dock back" eq "$(dock_all)" "$dock0"
 check "firewall back" eq "$(fw_all)" "$fw0"
 check "nothing kept" eq "$(kept)" ""
-check "history: .DS_Store undo rc 0" eq "$(last_rc K_it_ds)" 0
-check "history: Dock undo rc 0" eq "$(last_rc K_it_dock)" 0
-check "history: firewall undo rc 0" eq "$(last_rc K_it_fw)" 0
+check "history: .DS_Store undo rc 0" eq "$(undo_rc K_it_ds)" 0
+check "history: Dock undo rc 0" eq "$(undo_rc K_it_dock)" 0
+check "history: firewall undo rc 0" eq "$(undo_rc K_it_fw)" 0
 
 check "nothing left" drive zh 50 <<'KEYS'
 key r
@@ -71,7 +77,7 @@ key
 key q
 KEYS
 
-check "--restore-all needs a terminal" eval '! ./bin/macopt --restore-all < /dev/null > /dev/null 2>&1'
+check "--restore-all needs a terminal (exit 2)" eq "$(rc_of ./bin/macopt --restore-all < /dev/null)" 2
 
 check "change again" drive vi 50 <<'KEYS'
 key 5
