@@ -25,12 +25,26 @@ rs_pid() { # rs_pid <index> — the PID running now, or nothing
     fi
 }
 
-rs_kill() {
+rs_kill() { # rs_kill <index> [signal]
     if (( $1 >= 5 )); then
-        sudo -n /usr/bin/pkill -x "${RS_PROC[$1]}"
+        sudo -n /usr/bin/pkill -"${2:-TERM}" -x "${RS_PROC[$1]}"
     else
-        pkill -U "$(id -u)" -x "${RS_PROC[$1]}"
+        pkill -"${2:-TERM}" -U "$(id -u)" -x "${RS_PROC[$1]}"
     fi
+}
+
+rs_alive() { ps -p "$1" > /dev/null 2>&1; }
+
+# rs_stop <index> <old PID> — ask it to quit and wait up to 5 s. A stuck one
+# (its main thread blocked) never handles the request; rs_run then forces it.
+rs_stop() {
+    local n
+    rs_kill "$1" || return
+    for (( n = 0; n < 10; n++ )); do
+        rs_alive "$2" || return 0
+        sleep 0.5
+    done
+    return 0
 }
 
 # rs_back <index> <old PID> — running again under a new PID within 10 s.
@@ -88,8 +102,12 @@ rs_run() {
     if (( i >= 5 )); then
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fi
-    task_run "$(printf "$(t K_rs_s_stop)" "${RS_PROC[i]}")" rs_kill "$i"
+    task_run "$(printf "$(t K_rs_s_stop)" "${RS_PROC[i]}")" rs_stop "$i" "$old"
     rc=$?
+    if (( rc == 0 )) && rs_alive "$old"; then
+        task_run "$(printf "$(t K_rs_s_kill)" "${RS_PROC[i]}")" rs_kill "$i" KILL
+        rc=$?
+    fi
     if (( rc == 0 )); then
         task_run "$(t K_rs_s_back)" rs_back "$i" "$old"
         rc=$?
