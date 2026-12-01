@@ -108,7 +108,16 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
 `A` About · `H` History · `L` Language (English, Tiếng Việt, 中文) ·
-`R` Put everything back · `U` Update.
+`R` Put everything back · `O` Quick optimize · `U` Update.
+
+**Quick optimize** looks at the Mac and lists only the steps it needs, with
+what each would free: settings that only hurt back to the default
+(Spotlight off, TCP `delayed_ack`, hard drive protection), caches of apps
+that are not running, logs older than 7 days, the firewall on if it is off,
+developer caches, installers older than 30 days to the Trash, and the
+Interface recommended set. Every step is picked; type a number to leave one
+out, then `y` runs them all through each item's own screen, with one
+admin prompt when a step needs it.
 
 ### How it treats your Mac
 
