@@ -1,8 +1,9 @@
 # kind: read
 # Open every item of every group and go back, then About, History, Put
-# everything back (its list, not confirmed) and Update (a checkout: it only
-# names the git command), in each language of $WALK_LANGS (default all
-# three) at each width of $WALK_COLS (default 78 and 50).
+# everything back and Quick optimize (their lists, not confirmed) and Update
+# (a checkout: it only names the git command), in each language of
+# $WALK_LANGS (default all three) at each width of $WALK_COLS (default 78
+# and 50).
 # Nothing is confirmed. Four items act as soon as they open (a report file on
 # the Desktop, a speed test, sudo for DNS and Wi-Fi); they are opened on CI
 # only.
@@ -19,7 +20,7 @@ walk_steps() {
         fi
         printf 'key %s\nkey %s\nhome\n' "$g" "$i"
     done < <(sed -n 's/^[[:space:]]*"\([1-9]\)|\([A-Za-z_]*\)|.*/\1|\2/p' src/menu.sh)
-    printf 'key a\nhome\nkey h\nhome\nkey r\nhome\nkey u\nhome\nkey q\n'
+    printf 'key a\nhome\nkey h\nhome\nkey r\nhome\nkey o\nhome\nkey u\nhome\nkey q\n'
 }
 
 for lang in ${WALK_LANGS:-en vi zh}; do
