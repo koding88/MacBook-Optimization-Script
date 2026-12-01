@@ -10,10 +10,14 @@
 # stable releases. Nothing is ever updated without asking, and never with sudo.
 
 UPD_REPO=koding88/MacBook-Optimization-Script
-# Tests point this at a file:// fixture.
-UPD_API="https://api.github.com/repos/$UPD_REPO/releases?per_page=30"
+# Tests point this at a file:// fixture. 100 (the most one page holds) so a
+# run of betas does not hide the stable release behind them.
+UPD_API="https://api.github.com/repos/$UPD_REPO/releases?per_page=100"
 UPD_DL="https://github.com/$UPD_REPO/releases/download"
 UPD_CACHE="$STATE_DIR/update.tsv"
+# When the last automatic check started (epoch): offline or refused, it is
+# not tried again for a day either. Key U always asks.
+UPD_TRIED="$STATE_DIR/update-tried"
 UPD_DAY=86400
 # Six digits a part keeps every number far from bash's integer limit.
 UPD_VER_RE='^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(-beta\.([0-9]{1,6}))?$'
@@ -154,6 +158,15 @@ upd_known() {
     UPD_NEW="$UPD_C_NEW"
 }
 
+# upd_tried_recently <now> — an automatic check started less than a day ago
+upd_tried_recently() {
+    local t=""
+    [[ -f "$UPD_TRIED" ]] || return 1
+    IFS= read -r -n 16 t < "$UPD_TRIED" 2>/dev/null
+    [[ "$t" =~ ^[1-9][0-9]{0,11}$ ]] || return 1
+    (( $1 >= t && $1 - t < UPD_DAY ))
+}
+
 # upd_auto — at start: check in the background when the last check is a day
 # old, so the menu is not kept waiting. Offline, nothing happens. Without a
 # cache it can write, nothing would ever show the answer: no check.
@@ -168,6 +181,8 @@ upd_auto() {
     now=$(date +%s)
     # A time in the future (the clock was changed) counts as old.
     upd_cache && (( now >= UPD_C_TIME && now - UPD_C_TIME < UPD_DAY )) && return 0
+    upd_tried_recently "$now" && return 0
+    printf '%s\n' "$now" | file_write "$UPD_TRIED" || return 0
     upd_check 5 > /dev/null 2>&1 < /dev/null &
     UPD_PID=$!
     disown "$UPD_PID" 2>/dev/null
