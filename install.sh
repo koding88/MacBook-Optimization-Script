@@ -62,6 +62,9 @@ main() {
         esac
         shift
     done
+    # The command keeps the app's path: it must work from any folder.
+    [[ "$app_dir" == /* ]] || app_dir="$PWD/$app_dir"
+    [[ "$bin_dir" == /* ]] || bin_dir="$PWD/$bin_dir"
 
     [[ "$(uname -s)" == Darwin ]] || die "macopt runs on macOS only"
     local os os_ma os_mi
@@ -170,7 +173,10 @@ main() {
     say "  $APP"
     grep -qF "$MARK" "$cmd" 2>/dev/null && say "  $cmd"
     say "Open macopt from Applications, or type: macopt"
-    say "Remove it with: bash \"$APP/Contents/Resources/macopt/uninstall.sh\""
+    local un=""
+    [[ "$app_dir" != /Applications && "$app_dir" != "$HOME/Applications" ]] && un+=" --app-dir $(printf %q "$app_dir")"
+    [[ "$bin_dir" != /usr/local/bin ]] && un+=" --bin-dir $(printf %q "$bin_dir")"
+    say "Remove it with: bash \"$APP/Contents/Resources/macopt/uninstall.sh\"$un"
 }
 
 APP=""
