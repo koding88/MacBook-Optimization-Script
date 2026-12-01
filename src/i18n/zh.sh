@@ -603,9 +603,7 @@ K_about_lic_label="许可证"
 K_about_lic_value="MIT"
 K_about_repo_label="仓库"
 K_about_repo_value="github.com/koding88/MacBook-Optimization-Script"
-K_about_state_label="状态"
-K_about_state_value="正在按分组接入真实命令"
-K_about_note="灰色项目表示尚未完成或不适用于本机，原因显示在旁边。"
+K_about_note="灰色项目表示不适用于本机，原因显示在旁边。"
 
 # ---------------------------------------------------------------- power & battery: changes
 K_it_pmode_d="低电量、自动或高功率"
