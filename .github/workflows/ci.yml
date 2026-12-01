@@ -4,8 +4,9 @@
 name: ci
 # Two tiers. Quick (pushes to and pull requests into develop): every write
 # case on the four runners, and the walk in English at 50 columns. Full
-# (main, and runs started by hand unless "full" is off): the walk in all
-# three languages at 78 and 50 columns on every runner as well.
+# (pushes to and pull requests into main, and runs started by hand unless
+# "full" is off): each runner also walks in English at 78 and 50 columns, and
+# the walk job in Vietnamese and Chinese at both widths.
 # Runs started by hand show what they run; pushes and pull requests keep
 # GitHub's default title (the commit message or the PR title).
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('tests: {0}', inputs.cases || (inputs.full && 'full run' || 'quick run')) || ' ' }}"
@@ -89,7 +90,7 @@ jobs:
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
-      FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.full) }}
+      FULL: ${{ github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.full) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -108,7 +109,7 @@ jobs:
         run: |
           if [[ "$ONLY" == walk ]]; then
             if [[ "$FULL" == true ]]; then export WALK_LANGS="vi zh"; else export WALK_LANGS=en WALK_COLS=50; fi
-          elif [[ "$FULL" == true ]]; then
+          elif [[ "$FULL" == true || -n "$CASES" ]]; then
             export WALK_LANGS=en
           else
             export TEST_SKIP=walk
