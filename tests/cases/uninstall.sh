@@ -86,6 +86,18 @@ for f in "$APP" "${LEFT[@]}" "${KEEP[@]}" "$SYS"; do
         skip "$f already exists on this runner"
     fi
 done
+# Whatever happens below, nothing seeded stays (Trash included).
+uninstall_cleanup() {
+    pkill -x "$NAME" 2>/dev/null
+    sudo -n rm -f "$SYS"
+    rm -rf "$APP"
+    for f in "${LEFT[@]}" "${KEEP[@]}"; do rm -rf "$f"; done
+    rm -rf "$L/Application Support/$ID" "$L/Application Support/$NAME" "$L/Caches/$ID" "$L/Caches/$NAME" \
+        "$L/Saved Application State/$ID.savedState" "$L/HTTPStorages/$ID" "$L/WebKit/$ID" "$L/Logs/$NAME" \
+        "$L/Application Support/${ID}2" "$L/Caches/${NAME}Helper"
+    rm -rf "$TR/$NAME".app* "$TR/$ID"* "$TR/$NAME"* 2>/dev/null
+}
+trap uninstall_cleanup EXIT
 check "build the fake app" mk_app "$APP" "$ID"
 SEEDED=()
 for f in "${LEFT[@]}" "${KEEP[@]}"; do
@@ -135,7 +147,7 @@ check "fake app quit" app_listed "$ID" no
 
 # 3. Uninstall: everything listed goes to the Trash, in English, through
 # Finder (see finder_trash_ok in tests/lib.sh).
-finder_trash_ok || skip "uninstall: Finder would not move a file to the Trash for 2 minutes"
+need_finder_trash "uninstall"
 if [[ -n "$n" ]]; then
     check "uninstall" drive en 78 <<EOF
 timeout 150
@@ -171,7 +183,3 @@ check "kept: $SYS" test -f "$SYS"
 check "look-alikes not listed" eval '! has en 78 "$ID\\.helper|${ID}2|${NAME}Helper"'
 check "history: uninstall rc 0" eq "$(last_rc K_it_uninstall)" 0
 
-sudo -n rm -f "$SYS"
-for f in "${KEEP[@]}"; do rm -rf "$f"; done
-rm -rf "$L/Application Support/${ID}2" "$L/Caches/${NAME}Helper"
-rm -rf "$TR/$NAME".app* "$TR/$ID"* "$TR/$NAME"* 2>/dev/null

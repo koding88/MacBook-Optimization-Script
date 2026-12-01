@@ -44,24 +44,45 @@ skip() {
     exit $(( FAILS > 0 ? 1 : 77 ))
 }
 
-# finder_trash_ok — Finder moves a probe file to the Trash, trying for up to
-# 2 minutes. On macos-26-intel, Finder relaunched by an earlier case can
-# answer "get name" yet refuse "delete" with "Application isn't running"
-# (-600) for many minutes (runs 46398744207, 46552180233).
+# finder_trash_ok — Finder moves a probe file to the Trash. 0 when it did;
+# 1 when Finder stayed unavailable for 2 minutes (not running -600, timed out
+# -1712, connection invalid -609); 2 on any other error (e.g. -1743, not
+# allowed to control Finder). On macos-26-intel, Finder relaunched by an
+# earlier case answered "get name" yet refused "delete" with -600 for many
+# minutes (runs 46398744207, 46552180233).
 finder_trash_ok() {
-    local f="$HOME/macopt-trash-probe-$$" n
-    : > "$f" || return 1
+    local f="$HOME/macopt-trash-probe-$$" n out
+    : > "$f" || return 2
     for (( n = 0; n < 12; n++ )); do
-        if osascript -e 'with timeout of 10 seconds' \
+        out=$(osascript -e 'with timeout of 10 seconds' \
             -e "tell application \"Finder\" to delete (POSIX file \"$f\" as alias)" \
-            -e 'end timeout' > /dev/null 2>&1 && [[ ! -e "$f" ]]; then
+            -e 'end timeout' 2>&1)
+        if [[ ! -e "$f" ]]; then
             rm -f "$HOME/.Trash/${f##*/}"*
             return 0
         fi
-        sleep 5
+        case "$out" in
+            *-600*|*-1712*|*-609*) sleep 5 ;;
+            *) printf '     Finder: %s\n' "$out"; rm -f "$f"; return 2 ;;
+        esac
     done
     rm -f "$f"
     return 1
+}
+
+# need_finder_trash <what> — go on when Finder can move files to the Trash;
+# skip the case when it stays unavailable (and leave a CI warning); fail it
+# on any other error.
+need_finder_trash() {
+    finder_trash_ok
+    case $? in
+        0) return 0 ;;
+        1) printf '::warning::%s: %s skipped, Finder would not move a file to the Trash for 2 minutes\n' \
+               "$CASE" "$1" >> "$CASE_OUT/warnings"
+           skip "$1: Finder would not move a file to the Trash for 2 minutes" ;;
+        *) check "Finder moves a file to the Trash" false
+           exit 1 ;;
+    esac
 }
 
 # check <what> <command...> — run it; print ok or FAIL and count failures
@@ -85,9 +106,4 @@ eq() { # eq <got> <want>
 # last_rc <item key> — the exit code macopt recorded for that item's last run
 last_rc() {
     awk -F '\t' -v k="$1" '$2 == k { rc = $4 } END { print rc }' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null
-}
-
-# menu_counts — "<group> <number of items>" for each group, from src/menu.sh
-menu_counts() {
-    sed -n 's/^[[:space:]]*"\([1-9]\)|.*/\1/p' src/menu.sh | uniq -c | awk '{ print $2, $1 }'
 }
