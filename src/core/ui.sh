@@ -68,10 +68,13 @@ ui_uptime() {
 }
 
 ui_header() {
-    local left right sub up machine
+    local left right sub up machine v
 
     left="${C_ACCENT}${G_BRAND}${C_RESET} ${C_BOLD}macopt${C_RESET}  ${C_MUTED}$(t K_app_sub)${C_RESET}"
-    right="${C_MUTED}v${MACOPT_VERSION}${C_RESET}"
+    # A checkout's "2.0.0-beta.1-3-g55a113d" shows as "2.0.0-beta.1+3".
+    v="${MACOPT_VERSION%-dirty}"
+    [[ "$v" =~ ^(.+)-([0-9]+)-g[0-9a-f]+$ ]] && v="${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
+    right="${C_MUTED}v${v}${C_RESET}"
     if [[ -n "${MACOPT_LANG:-}" ]]; then
         right+=" ${C_BORDER}${G_SEP}${C_RESET} ${C_MUTED}$(printf '%s' "$MACOPT_LANG" | tr '[:lower:]' '[:upper:]')${C_RESET}"
     fi
