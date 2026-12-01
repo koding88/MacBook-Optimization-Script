@@ -131,7 +131,7 @@ NVMe SMART API. macopt tries, in order:
    gh attestation verify helpers/bin/nvme_smart \
      --repo koding88/MacBook-Optimization-Script \
      --source-ref refs/tags/vX.Y.Z \
-     --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/helper.yml
+     --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/release.yml
    ```
 
    A copy downloaded through a browser carries the quarantine flag and is

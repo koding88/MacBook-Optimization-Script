@@ -56,9 +56,18 @@ MacBook-Optimization-Script/
 │       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags
 ├── helpers/
 │   └── nvme_smart.c            read-only SSD SMART reader (public IOKit API); built on demand
-├── .github/workflows/helper.yml  builds it universal on tags, attests it, ships it in the release
+├── install.sh                  installs macopt.app (it holds macopt) and /usr/local/bin/macopt
+├── uninstall.sh                removes them; lists changes not put back yet
+├── .github/workflows/
+│   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests)
+│   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
 ├── tools/
-│   └── check-i18n.sh           key parity + missing-key check
+│   ├── check-i18n.sh           key parity + missing-key check
+│   ├── check-commits.sh        Conventional Commits check
+│   ├── next-version.sh         the next release version from tags and commits
+│   ├── release-notes.sh        release notes from commits
+│   ├── build-release.sh        the release files (tarball with the version and helper, app parts)
+│   └── logo.py                 logo SVGs, the About rows, the app icon
 ├── docs/
 │   ├── repository-structure.md
 │   └── research/               evidence and decisions (Vietnamese); not shipped in releases

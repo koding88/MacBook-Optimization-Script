@@ -437,6 +437,12 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - Phiên bản chỉ nằm trong tag, không có commit "tăng phiên bản". Lý do (FACT, tài liệu GitHub Actions): PR do `GITHUB_TOKEN` tạo không kích hoạt workflow mới, nên không có CI xanh để qua luật nhánh. Chạy từ git checkout thì macopt lấy phiên bản bằng `git describe`.
   - Lần đầu nhập tay `2.0.0-beta.1`, vì công thức tự tính sẽ ra 0.4.0 từ 0.3.0.
   - Beta phát hành từ `develop` (Pre-release); stable phát hành từ `main` (Latest).
+- **Cài đặt (tác giả chọn 01/12):**
+  - `macopt.app` chứa toàn bộ macopt (`Contents/Resources/macopt`); mở app thì Terminal chạy macopt. Cài là chép app, gỡ là xóa app, cập nhật là thay app.
+  - Lệnh `macopt` là script nhỏ trong `/usr/local/bin` (có sẵn trong PATH qua `/etc/paths`), hỏi mật khẩu một lần khi thư mục không ghi được. Không dùng symlink: `bin/macopt` tìm thư mục gốc theo vị trí của chính nó.
+  - Homebrew tap chỉ cài lệnh (formula), không cài app: app không ký, cài qua cask sẽ bị gắn quarantine.
+  - `uninstall.sh` riêng. Bản beta.1: gỡ app và lệnh, liệt kê những gì macopt đã đổi mà chưa hoàn tác (từ file giá trị gốc và các LaunchDaemon `com.github.koding88.macopt.*`) kèm cách hoàn tác, hỏi trước khi gỡ; `--purge` xóa cả lịch sử và giá trị đã lưu.
+  - **"Trả lại mọi thứ" (sau beta.1):** một lệnh chạy lần lượt các hàm hoàn tác sẵn có của mọi nhóm (`macopt --restore-all`, và `uninstall.sh` gọi nó). Không chụp toàn bộ cấu hình lúc chạy lần đầu, vì khôi phục ảnh chụp sẽ ghi đè cả những thay đổi người dùng tự làm ngoài macopt sau đó.
 - **Chuẩn commit (tác giả chọn 30/11):** Conventional Commits 1.0. CI kiểm mọi commit trong PR (`tools/check-commits.sh`). 41 commit chưa vào `main` đã được đổi tên, giữ nguyên cây file.
 - **Thứ tự:** dọn repo, CI, app và lệnh cài, README, About/topics, rồi ra `v2.0.0-beta.1`. Sau đó mới tới Tối ưu nhanh, rồi tự cập nhật (Giai đoạn 8).
 
