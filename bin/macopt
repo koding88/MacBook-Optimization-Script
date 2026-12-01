@@ -34,8 +34,8 @@ MACOPT_CONFIG="$MACOPT_CONFIG_DIR/config"
 MACOPT_PID=$$
 export MACOPT_ROOT MACOPT_VERSION MACOPT_CONFIG_DIR MACOPT_CONFIG
 
-for f in core/theme core/log core/system core/metrics core/checks core/smc core/power core/netsec core/clean core/tweak core/usedmac core/platform core/state core/i18n \
-         core/ui core/action menu screens/about screens/history \
+for f in core/theme core/log core/system core/metrics core/checks core/smc core/power core/netsec core/clean core/tweak core/usedmac core/platform core/state core/update core/i18n \
+         core/ui core/action menu screens/about screens/history screens/update \
          screens/network screens/cleanup screens/clean_cache screens/clean_files screens/clean_info \
          screens/monitor screens/security screens/security_set screens/overview \
          screens/power screens/power_set screens/fix screens/fix_set screens/display screens/display_set \
@@ -152,6 +152,9 @@ fi
 
 # Sleep turned off system-wide survives a crash or a power cut: say so.
 [[ "$(sleep_disabled)" == 1 ]] && MENU_MSG="$(t K_caff_left_on)"
+
+# At most once a day, in the background; the menu shows what it found.
+upd_auto
 
 # ----------------------------------------------------------------- main loop
 while :; do
