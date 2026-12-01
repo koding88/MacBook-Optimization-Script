@@ -603,9 +603,7 @@ K_about_lic_label="License"
 K_about_lic_value="MIT"
 K_about_repo_label="Repository"
 K_about_repo_value="github.com/koding88/MacBook-Optimization-Script"
-K_about_state_label="Status"
-K_about_state_value="Real commands are being added group by group"
-K_about_note="Greyed-out items are either not built yet or do not fit this Mac; the reason is shown next to each one."
+K_about_note="Greyed-out items do not fit this Mac; the reason is shown next to each one."
 
 # ---------------------------------------------------------------- power & battery: changes
 K_it_pmode_d="Low Power, Automatic or High Power"

@@ -603,9 +603,7 @@ K_about_lic_label="Giấy phép"
 K_about_lic_value="MIT"
 K_about_repo_label="Kho mã"
 K_about_repo_value="github.com/koding88/MacBook-Optimization-Script"
-K_about_state_label="Trạng thái"
-K_about_state_value="Đang thêm lệnh thật theo từng nhóm"
-K_about_note="Mục bị làm mờ là mục chưa làm xong hoặc không hợp với máy này; lý do ghi ngay bên cạnh."
+K_about_note="Mục bị làm mờ là mục không hợp với máy này; lý do ghi ngay bên cạnh."
 
 # ---------------------------------------------------------------- power & battery: changes
 K_it_pmode_d="Tiết kiệm, Tự động hoặc Hiệu năng cao"
