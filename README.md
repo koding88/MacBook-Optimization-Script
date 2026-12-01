@@ -78,8 +78,9 @@ bash /Applications/macopt.app/Contents/Resources/macopt/uninstall.sh
 ```
 
 Use `~/Applications/…` if the app went there. It first lists the changes
-macopt keeps track of and has not put back (they stay after macopt is gone),
-names the ones it cannot track, then asks. `--purge` also deletes macopt's
+macopt keeps track of and has not put back, offers to put them back with
+macopt (anything left stays after macopt is gone), names the ones it cannot
+track, then asks. `--purge` also deletes macopt's
 history and saved values; it is asked on its own, because Undo needs them.
 With Homebrew: `brew uninstall macopt`.
 
@@ -99,7 +100,8 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
 | **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
-`A` About · `H` History · `L` Language (English, Tiếng Việt, 中文).
+`A` About · `H` History · `L` Language (English, Tiếng Việt, 中文) ·
+`R` Put everything back.
 
 ### How it treats your Mac
 
@@ -156,10 +158,11 @@ gh attestation verify macopt.tar.gz --repo koding88/MacBook-Optimization-Script
 ```
 
 **Can I put everything back?**
-Most of it: screens that change a setting have an Undo, and the few things
-that cannot be undone say so before they run. `uninstall.sh` lists the
-changes macopt tracks that are not yet put back, and names the ones it does
-not track.
+Most of it. Press `R` (or run `macopt --restore-all`): macopt lists every
+change it keeps track of, asks once, and runs each screen's own Undo, one
+after the other; whatever does not go back is listed at the end. A display
+resolution is put back on its own screen, because you have to see the trial.
+The few things that cannot be undone say so before they run.
 
 **Where does it keep its files?**
 History and saved values in `~/Library/Application Support/macopt`, the
