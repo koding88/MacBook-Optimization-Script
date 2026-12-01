@@ -19,6 +19,7 @@ MacBook-Optimization-Script/
 │   │   ├── tweak.sh            defaults switches with saved originals and undo (Interface group, Quick optimize)
 │   │   ├── platform.sh         chip, macOS version, battery; item_req (grey-out rules)
 │   │   ├── state.sh            atomic file writes, language config, history, saved values
+│   │   ├── update.sh           new version check (daily, cached), channel, install kind, app update
 │   │   ├── i18n.sh             detection, picker, persistence, t()
 │   │   ├── ui.sh               header, prompt, quit
 │   │   └── action.sh           sudo once per session, task_run, result card
@@ -31,12 +32,14 @@ MacBook-Optimization-Script/
 │   │   ├── charge.js           the only SMC writer: charging keys only, run as root by the charge service
 │   │   ├── displays.js         read-only list of displays and modes, hidden HiDPI included
 │   │   ├── setmode.js          tries a display mode for this process only, keeps it on request
-│   │   └── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
+│   │   ├── nvme_smart.js       SSD SMART log via an exported NVMeSMARTLib thunk (fallback)
+│   │   └── releases.js         read-only: the GitHub releases JSON as tag + pre-release lines
 │   ├── menu.sh                 groups + items as data, two-level renderer, dispatch
 │   └── screens/
 │       ├── about.sh
 │       ├── history.sh
 │       ├── restore.sh          Put everything back (key R, --restore-all): each screen's Undo in a row
+│       ├── update.sh           key U: newest version, updates macopt.app or names the command
 │       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── clean_cache.sh      App caches, developer caches, old logs
@@ -117,7 +120,7 @@ MacBook-Optimization-Script/
   set first, so `act_open` can draw the breadcrumb.
 
 The group screen uses letter keys from `APP_KEYS` (About, History, Language,
-Quit). Inside a group, `0` goes back and `Q` quits.
+Update, Quit). Inside a group, `0` goes back and `Q` quits.
 
 ## Rendering
 
