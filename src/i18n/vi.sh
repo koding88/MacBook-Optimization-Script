@@ -1319,3 +1319,5 @@ K_ra_res="%s không làm ở đây: trả lại độ phân giải cũ là một
 K_ra_untracked="macopt không lưu lại %s, cũng như %s trên macOS 13 trở về trước: hãy kiểm tra ở màn hình của từng mục."
 K_ra_ok="Mọi mục trong danh sách đã về như cũ."
 K_ra_fail="%s trên %s mục chưa trả lại được. Mở từng mục để xem lý do:"
+K_ra_tid_odd="%s không làm ở đây: file của mục này có quy tắc Touch ID không do macopt ghi. Hãy kiểm tra ở màn hình của mục đó."
+K_ra_later="Các mục này đã chạy nhưng chưa xong hẳn (thẻ kết quả ở trên ghi lý do, ví dụ cần khởi động lại):"
