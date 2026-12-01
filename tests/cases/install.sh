@@ -34,7 +34,7 @@ check "the tarball's install.sh does not (it updates to the latest)" \
 
 # A damaged download is refused before anything is written.
 mkdir -p "$CASE_OUT/bad" && cp "$DIST/macopt.tar.gz" "$CASE_OUT/bad/macopt.tar.gz"
-sed 's/^./0/' "$DIST/macopt.tar.gz.sha256" > "$CASE_OUT/bad/macopt.tar.gz.sha256"
+printf '%064d  macopt.tar.gz\n' 0 > "$CASE_OUT/bad/macopt.tar.gz.sha256"
 check "wrong checksum refused" eval '! "$DIST/install.sh" --from "$CASE_OUT/bad/macopt.tar.gz" --app-dir "$CASE_OUT/bad" --bin-dir "$CASE_OUT/bad" > "$CASE_OUT/bad/out.txt" 2>&1'
 check "it says why" grep -q "does not match its checksum" "$CASE_OUT/bad/out.txt"
 check "nothing written" test ! -e "$CASE_OUT/bad/macopt.app"
@@ -48,9 +48,25 @@ check "app icon" test -s "$APP/Contents/Resources/macopt.icns"
 check "command" eq "$("$CMD" --version 2>&1)" "macopt $V"
 check "command is a script, not a link" eval '[[ -f "$CMD" && ! -L "$CMD" ]]'
 
-# Opening the app runs macopt in a Terminal window.
+# Opening the app runs macopt in a Terminal window. On macos-26-intel
+# Terminal at times ran nothing for minutes (runs 46570842958,
+# 46574503201): when a plain .command file does not run either, the runner
+# is at fault and it is a warning, not a failure.
+terminal_runs() { # terminal_runs — Terminal runs a plain .command file within 60 s
+    local f="$CASE_OUT/probe.command" m="$CASE_OUT/probe.ran"
+    printf '#!/bin/bash\ntouch %q\n' "$m" > "$f" && chmod 755 "$f" \
+        && open -a Terminal "$f" && wait_for 60 test -e "$m"
+}
 check "open the app" open "$APP"
-check "macopt runs in Terminal" wait_for 90 running
+if wait_for 90 running; then
+    check "macopt runs in Terminal" true
+elif terminal_runs; then
+    check "macopt runs in Terminal (a plain .command file does)" false
+else
+    printf 'skip macopt runs in Terminal: Terminal ran nothing, not even a plain .command file\n'
+    printf '::warning::%s: macopt runs in Terminal skipped, Terminal ran nothing for 150 s\n' \
+        "$CASE" >> "$CASE_OUT/warnings"
+fi
 pkill -f "macopt.app/Contents/Resources/macopt/bin/macopt"
 osascript -e 'tell application "Terminal" to quit' > /dev/null 2>&1
 check "macopt stopped" wait_for 10 not running
