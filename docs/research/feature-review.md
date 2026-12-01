@@ -435,7 +435,9 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - Workflow tự tính phiên bản kế tiếp từ commit: `feat` tăng minor, `fix` tăng patch, `!` tăng major.
   - Nó gắn tag, đóng gói (ghi số phiên bản vào `bin/macopt` lúc build), rồi tạo GitHub Release với ghi chú sinh từ commit.
   - Phiên bản chỉ nằm trong tag, không có commit "tăng phiên bản". Lý do (FACT, tài liệu GitHub Actions): PR do `GITHUB_TOKEN` tạo không kích hoạt workflow mới, nên không có CI xanh để qua luật nhánh. Chạy từ git checkout thì macopt lấy phiên bản bằng `git describe`.
-  - Lần đầu nhập tay `2.0.0-beta.1`, vì công thức tự tính sẽ ra 0.4.0 từ 0.3.0.
+  - Lần đầu nhập tay `2.0.0-beta.1`: công thức tự tính sẽ ra `1.7.0-beta.1` (từ tag `v1.6` và các commit `feat`).
+  - `develop` vào `main` bằng rebase nên tag stable không nằm trong lịch sử của `develop`. Vì vậy commit mới được đếm từ tag gần nhất trong lịch sử của chính nhánh đó (beta cuối trên `develop`, stable cuối trên `main`), còn mức tăng tính từ bản stable cao nhất. Bản stable cắt từ `main` ngay sau khi thay đổi của beta cuối vào `main`. Hotfix trên `main` khi đã có beta cao hơn thì nhập số phiên bản tay.
+- **Giấy phép (tác giả chọn 01/12):** MIT, "Copyright (c) 2023-2026 koding88", file `LICENSE` (trước đó About ghi MIT nhưng repo không có file).
   - Beta phát hành từ `develop` (Pre-release); stable phát hành từ `main` (Latest).
 - **Cài đặt (tác giả chọn 01/12):**
   - `macopt.app` chứa toàn bộ macopt (`Contents/Resources/macopt`); mở app thì Terminal chạy macopt. Cài là chép app, gỡ là xóa app, cập nhật là thay app.
