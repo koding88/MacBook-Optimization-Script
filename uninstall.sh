@@ -5,7 +5,9 @@
 # stay after macopt is gone.
 #
 # options: --purge          also remove macopt's history and saved values
-#          --yes            do not ask
+#                           (asked on its own, even with --yes)
+#          --yes            do not ask before removing the app and command
+#          --yes-purge      --purge without asking: Undo loses what it needs
 #          --app-dir DIR    where macopt.app is (default: /Applications, then
 #                           ~/Applications)
 #          --bin-dir DIR    where the command is (default /usr/local/bin)
@@ -19,14 +21,15 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/macopt"
 say() { printf '%s\n' "$*"; }
 die() { printf 'uninstall.sh: %s\n' "$*" >&2; exit 1; }
 
-purge=0 yes=0 app_dir="" bin_dir=/usr/local/bin
+purge=0 yes=0 yes_purge=0 app_dir="""" bin_dir=/usr/local/bin
 while (( $# > 0 )); do
     case "$1" in
         --purge) purge=1 ;;
         --yes) yes=1 ;;
+        --yes-purge) purge=1 yes_purge=1 ;;
         --app-dir) app_dir="${2:-}"; shift ;;
         --bin-dir) bin_dir="${2:-}"; shift ;;
-        -h|--help) say "usage: uninstall.sh [--purge] [--yes] [--app-dir DIR] [--bin-dir DIR]"; exit 0 ;;
+        -h|--help) say "usage: uninstall.sh [--purge] [--yes] [--yes-purge] [--app-dir DIR] [--bin-dir DIR]"; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
     shift
@@ -88,19 +91,41 @@ if (( ${#left[@]} > 0 )); then
     say "(or Put back) on each screen:"
     for x in "${left[@]}"; do say "  • $x"; done
 fi
-(( purge )) && say "" && say "--purge: also removes $STATE_DIR and $CONFIG_DIR."
+say ""
+say "macopt keeps no record of these, so check them yourself in macopt first:"
+say "  • Power & battery › Start up on lid open"
+say "  • Security › Touch ID for sudo, on macOS 13 and older"
+if (( purge )); then
+    say ""
+    say "--purge: also removes $STATE_DIR and $CONFIG_DIR."
+    if (( ${#left[@]} > 0 )); then
+        say "Undo needs what is in there: put the changes listed above back first."
+        say "After --purge macopt cannot undo them, even if installed again."
+    fi
+fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then
     say ""
     say "macopt is also installed with Homebrew: brew uninstall macopt"
 fi
 [[ -z "$app" && -z "$cmd" ]] && (( ! purge )) && exit 0
 
+# ask <question> <option that answers it> — 0 on y or Y
+ask() {
+    local answer=""
+    printf '\n%s [y/N] ' "$1"
+    { read -r answer < /dev/tty; } 2>/dev/null || { say ""; die "cannot ask (no terminal); run again with $2"; }
+    [[ "$answer" == [yY] ]]
+}
 if (( ! yes )); then
-    [[ -r /dev/tty ]] || die "cannot ask (no terminal); run again with --yes"
-    printf '\nContinue? [y/N] '
-    answer=""
-    { read -r answer < /dev/tty; } 2>/dev/null || die "cannot ask (no terminal); run again with --yes"
-    [[ "$answer" == [yY] ]] || { say "Nothing removed."; exit 0; }
+    ask "Continue?" --yes || { say "Nothing removed."; exit 0; }
+fi
+# Deleting the saved values cannot be undone, so --yes does not cover it.
+if (( purge && ! yes_purge )); then
+    if ! ask "Delete $STATE_DIR and $CONFIG_DIR too?" --yes-purge; then
+        purge=0
+        say "macopt's data is kept."
+        [[ -z "$app" && -z "$cmd" ]] && exit 0
+    fi
 fi
 
 # rm_path <path> — with the password only when the folder needs it
