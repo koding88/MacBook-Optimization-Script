@@ -275,6 +275,7 @@ cc_delete() {
         r=${CC_SEL[i]}
         if cc_row_busy "$r"; then
             finding "$C_YELLOW" "$(printf "$(t K_cc_now_run)" "$(cc_disp "${CC_N[r]}")")"
+            ACT_LEFT=$(( ACT_LEFT + 1 ))
             continue
         fi
         left[${#left[@]}]=$r
@@ -491,6 +492,7 @@ dc_clean() {
             dd)
                 if dc_xcode_busy; then
                     finding "$C_YELLOW" "$(t K_dc_now_xcode)"
+                    ACT_LEFT=$(( ACT_LEFT + 1 ))
                     continue
                 fi
                 task_run "$(dc_name dd)" dc_rm_dd || r=$? ;;
@@ -524,22 +526,24 @@ lg_crash_find() {
         ! -iname 'panic*' ! -iname 'kernel*' -mtime +7 -print0 2>/dev/null
 }
 
-# lg_sys_find preview|delete — the one sudo delete of the Cleanup group: the
-# same find for the preview (sizes) and the delete, nothing else.
+# lg_sys_find preview|delete|peek — the one sudo delete of the Cleanup group:
+# the same find for the preview (sizes) and the delete, nothing else. peek
+# is the preview without sudo: only what the user may read (Quick optimize).
 lg_sys_find() {
     local rc=0
-    local -a act
+    local -a act run=(sudo -n)
     case "$1" in
         preview) act=(-exec /usr/bin/stat -f %z {} +) ;;
         delete)  act=(-delete) ;;
+        peek)    act=(-exec /usr/bin/stat -f %z {} +); run=() ;;
         *) return 1 ;;
     esac
     if [[ -d "$LG_SYSLOG" ]]; then
-        sudo -n /usr/bin/find -P "$LG_SYSLOG" -xdev -maxdepth 3 -type f \
+        ${run[@]+"${run[@]}"} /usr/bin/find -P "$LG_SYSLOG" -xdev -maxdepth 3 -type f \
             \( -name '*.log' -o -name '*.gz' -o -name '*.asl' -o -name '*.bz2' \) -mtime +7 "${act[@]}" || rc=$?
     fi
     if [[ -d "$LG_SYSDIAG" ]]; then
-        sudo -n /usr/bin/find -P "$LG_SYSDIAG" -xdev -maxdepth 2 -type f \
+        ${run[@]+"${run[@]}"} /usr/bin/find -P "$LG_SYSDIAG" -xdev -maxdepth 2 -type f \
             \( -name '*.ips' -o -name '*.crash' -o -name '*.diag' -o -name '*.spin' -o -name '*.hang' \) \
             ! -iname 'panic*' ! -iname 'kernel*' -mtime +7 "${act[@]}" || rc=$?
     fi

@@ -14,6 +14,9 @@ ACT_RC=""
 # confirmation each step would ask for is already answered (ui_confirm).
 # Put everything back never sets it.
 ACT_AUTO=0
+# Items an action left alone when it ran although they were picked (an app
+# opened since the list was made, Xcode running); the rest still counts.
+ACT_LEFT=0
 
 # auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
 # it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
