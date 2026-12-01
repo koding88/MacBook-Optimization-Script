@@ -30,9 +30,10 @@ on:
         type: boolean
         default: true
       runner:
-        description: Only this runner (e.g. macos-26-intel); empty runs all
-        required: false
-        default: ''
+        description: Runner to run on (a list, so a typo cannot skip every job)
+        type: choice
+        options: [all, macos-15, macos-15-intel, macos-26, macos-26-intel]
+        default: all
 
 permissions:
   contents: read
@@ -102,7 +103,7 @@ jobs:
       - name: Cases
         # A run limited to some cases skips the extra walk-only job; one
         # limited to a runner skips the others.
-        if: ${{ !(inputs.cases && matrix.only) && (!inputs.runner || inputs.runner == matrix.os) }}
+        if: ${{ !(inputs.cases && matrix.only) && (!inputs.runner || inputs.runner == 'all' || inputs.runner == matrix.os) }}
         env:
           CASES: ${{ inputs.cases || matrix.only }}
           ONLY: ${{ matrix.only }}
