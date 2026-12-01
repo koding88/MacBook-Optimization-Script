@@ -14,6 +14,8 @@
 #                           against FILE.sha256 when it is there)
 #          --app-dir DIR    instead of /Applications
 #          --bin-dir DIR    instead of /usr/local/bin
+#          --no-command     leave the command alone (macopt's own update:
+#                           the command only holds the app's path)
 # Without --beta or --version: the release this copy came from (a release
 # attaches a copy naming its version), else the latest stable release.
 # The download is checked against the release's macopt.tar.gz.sha256.
@@ -49,7 +51,7 @@ EOF
 }
 
 main() {
-    local beta=0 want="" from="" app_dir=/Applications bin_dir=/usr/local/bin app_dir_set=0
+    local beta=0 want="" from="" app_dir=/Applications bin_dir=/usr/local/bin app_dir_set=0 no_cmd=0
     while (( $# > 0 )); do
         case "$1" in
             --beta) beta=1 ;;
@@ -57,7 +59,8 @@ main() {
             --from) from="${2:-}"; shift ;;
             --app-dir) app_dir="${2:-}"; app_dir_set=1; shift ;;
             --bin-dir) bin_dir="${2:-}"; shift ;;
-            -h|--help) say "usage: install.sh [--beta] [--version X] [--from FILE] [--app-dir DIR] [--bin-dir DIR]"; exit 0 ;;
+            --no-command) no_cmd=1 ;;
+            -h|--help) say "usage: install.sh [--beta] [--version X] [--from FILE] [--app-dir DIR] [--bin-dir DIR] [--no-command]"; exit 0 ;;
             *) die "unknown option: $1 (see --help)" ;;
         esac
         shift
@@ -152,7 +155,9 @@ main() {
     # ---------------------------------------------------------------- the command
     # A small script, not a symlink: bin/macopt finds its files next to itself.
     local cmd="$bin_dir/macopt"
-    if [[ -e "$cmd" || -L "$cmd" ]] && ! grep -qF "$MARK" "$cmd" 2>/dev/null; then
+    if (( no_cmd )); then
+        :
+    elif [[ -e "$cmd" || -L "$cmd" ]] && ! grep -qF "$MARK" "$cmd" 2>/dev/null; then
         say "$cmd exists and was not written by install.sh (Homebrew?); left as it is."
         say "Run macopt with: \"$APP/Contents/Resources/macopt/bin/macopt\""
     else
@@ -171,7 +176,7 @@ main() {
     say ""
     say "Installed $version:"
     say "  $APP"
-    grep -qF "$MARK" "$cmd" 2>/dev/null && say "  $cmd"
+    (( no_cmd == 0 )) && grep -qF "$MARK" "$cmd" 2>/dev/null && say "  $cmd"
     say "Open macopt from Applications, or type: macopt"
     local un=""
     [[ "$app_dir" != /Applications && "$app_dir" != "$HOME/Applications" ]] && un+=" --app-dir $(printf %q "$app_dir")"
