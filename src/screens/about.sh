@@ -79,7 +79,6 @@ screen_about() {
     kv "$(t K_about_ver_label)"    "$ver"
     kv "$(t K_about_author_label)" "$(t K_about_author_value)"
     kv "$(t K_about_lic_label)"    "$(t K_about_lic_value)"
-    kv "$(t K_about_state_label)" "$(t K_about_state_value)"
     kv "$(t K_about_repo_label)"  "$(t K_about_repo_value)"
 
     printf '\n'
