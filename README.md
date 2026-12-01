@@ -1,197 +1,193 @@
-# macopt — MacBook Optimization Script
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/macopt-dark.svg">
+    <img src="assets/logo/macopt-light.svg" alt="macopt" width="270">
+  </picture>
+</p>
 
-A terminal UI for macOS maintenance, rebuilt from the ground up.
+<p align="center">
+  <b>Tidy up macOS, one key at a time.</b><br>
+  A terminal app to check, tune and clean up a Mac: honest results, a preview
+  before anything changes, and an undo for every setting it touches.
+</p>
 
-> **Status: in development.** Real commands are being added group by group.
-> Items that are not built yet, or that do not fit your Mac, stay in the menu
-> greyed out with the reason next to them. What runs today: the whole
-> *Monitoring* group (live, read-only, with SMC temperature sensors and fans);
-> the *Used Mac check* (lifetime SSD counters, battery age, locks); in *Overview*, the quick check, Time
-> Machine, Intel-only apps and the diagnostic report; *Security status* and
-> the read-only *MDM check* and *Login and background items*; the whole
-> *Power & battery* group (energy mode, keep awake, sleep mode, start up on
-> lid open, charge limit and hard drive protection, all with undo, plus the
-> read-only battery, sleep and SMC/NVRAM screens); in *Network*, network quality, DNS/ports and Wi-Fi details; *Crashes and panics* and the *font/safe mode guide*; *Laggy Electron apps* (macOS 26); *Display info*;
-> *Flush DNS cache*; and *.DS_Store on network drives* (with undo).
+<p align="center">
+  <a href="https://github.com/koding88/MacBook-Optimization-Script/releases"><img alt="Release" src="https://img.shields.io/github/v/release/koding88/MacBook-Optimization-Script?include_prereleases&sort=semver"></a>
+  <img alt="macOS 10.15 or later" src="https://img.shields.io/badge/macOS-10.15%2B-lightgrey?logo=apple">
+  <img alt="Intel and Apple silicon" src="https://img.shields.io/badge/Intel%20%C2%B7%20Apple%20silicon-supported-lightgrey">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
+</p>
 
 ```
   ╭──────────────────────────────────────────────────────────────────────────╮
-  │  ◆ macopt  Tối ưu MacBook                                   v0.3.0 · VI  │
-  │  Mac14,10 · Apple M2 Pro · 32 GB · macOS 13.2 · Đã chạy 14 ngày 1 giờ    │
+  │  ◆ macopt  MacBook Optimizer                         v2.0.0-beta.1 · EN  │
+  │  VirtualMac2,1 · Apple M1 (Virtual) · 7 GB · macOS 15.8.2 · Uptime 10m   │
   │                                                                          │
-  │  Ổ đĩa █████░░░░░  48%   Bộ nhớ █████████░  85%   Pin ████████░░  80%    │
+  │  Disk █████████░  85%   Memory █████░░░░░  54%                           │
   ╰──────────────────────────────────────────────────────────────────────────╯
 
-   1  ● Tổng quan        Kiểm tra nhanh, máy cũ, báo cáo
-   2  ● Nguồn & pin      Chế độ năng lượng, ngủ, sức khỏe pin
-   3  ● Mạng             DNS, Wi-Fi, chất lượng mạng
-   4  ● Bảo mật          Tường lửa, MDM, Touch ID, app chạy nền
-   5  ● Dọn dẹp          Dung lượng, cache, log, gỡ app
-   6  ● Giao diện        Hiệu ứng, Dock, Finder, bàn phím
-   7  ● Giám sát         CPU, GPU, bộ nhớ, pin, ổ đĩa, nhiệt
-   8  ● Khắc phục sự cố  Crash, dịch vụ treo, công cụ nâng cao
-   9  ● Màn hình         Độ phân giải, HiDPI cho màn rời
+   1  ● Overview         Quick check, used Mac, report
+   2  ● Power & battery  Energy modes, sleep, battery health
+   3  ● Network          DNS, Wi-Fi, connection quality
+   4  ● Security         Firewall, MDM, Touch ID, background apps
+   5  ● Cleanup          Disk space, caches, logs, uninstall
+   6  ● Interface        Animations, Dock, Finder, keyboard
+   7  ● Monitoring       CPU, GPU, memory, battery, disk, heat
+   8  ● Troubleshooting  Crashes, stuck services, advanced tools
+   9  ● Displays         Resolution, HiDPI on external displays
 
   ────────────────────────────────────────────────────────────────────────────
-   A  Giới thiệu    H  Lịch sử    L  Ngôn ngữ    Q  Thoát
-  Gõ số rồi nhấn Enter
-
-  ❯
+   A  About    H  History    L  Language    Q  Quit  Type a number, then Enter
 ```
 
-The disk, memory and battery bars are read-only (`df`, `vm_stat`, `pmset`) and
-are read again each time a screen is drawn; inside a Monitoring screen they
-refresh with it. Memory uses the same formula as
-Activity Monitor's "Memory Used" (app memory + wired + compressed).
+macopt 2 is a rewrite of the old single-file script. Most of the old
+"optimizations" were dropped: on today's macOS they did nothing, or did harm.
+What is left is a set of tools that say what they will do, show what they did,
+and can put things back. The reasons for each item are in
+[docs/research/feature-review.md](docs/research/feature-review.md).
 
-## Menu
+## Install
 
-Two levels: type a group number, then an item number. `0` goes back, `Q`
-quits from anywhere.
-
-| # | Group | Items |
-|---|---|---|
-| 1 | Overview | **Quick check · Used Mac check** · **Intel-only apps · Time Machine · Diagnostic report** |
-| 2 | Power & battery | **Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM guide · Hard drive protection** |
-| 3 | Network | **Network quality · Flush DNS cache · DNS and interfaces** · DHCP · **Wi-Fi** · TCP (advanced) |
-| 4 | Security | **Security status** · Firewall · **MDM check** · Touch ID for sudo · **Login and background items** · App privacy reset |
-| 5 | Cleanup | Disk usage · App caches · Developer caches · Old logs · Trash/installers/builds · Uninstall · Snapshots · **.DS_Store on network drives** · Spotlight |
-| 6 | Interface | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
-| 7 | Monitoring | **CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot** |
-| 8 | Troubleshooting | **Crashes** · Restart a stuck service · **Laggy Electron apps · Fonts** · Home permissions · Verify disk · Purge · Open file limit · TRIM · periodic |
-| 9 | Displays | **Display info and modes** · Change resolution · HiDPI on external displays |
-
-`A` About · `H` History · `L` Language · `Q` Quit.
-
-Why each item exists, and what it does on Intel and Apple silicon Macs, is in
-`docs/research/feature-review.md`.
-
-## How actions run
-
-- macopt runs as you. Starting it with `sudo` is refused.
-- An action that needs admin rights asks once per session (password, or Touch
-  ID if sudo is set up for it); macopt keeps the sudo timestamp fresh while it
-  runs and never stores the password.
-- Each step shows its real exit status (`✓`, or `✗ (exit code N)` with the
-  command's last lines). Nothing reports success it did not see.
-- Settings macopt changes are saved first, so they can be put back exactly.
-- Every run is recorded in `~/Library/Application Support/macopt/history.tsv`
-  (press `H`). macopt's files are plain text, mode 600, written atomically and
-  never executed.
-
-## Languages
-
-Chosen on first run, saved to `~/.config/macopt/config`, switchable later with `L`.
-
-| Code | Language |
-|------|----------|
-| `en` | English |
-| `vi` | Tiếng Việt |
-| `zh` | 中文 (简体) |
-
-Override per run: `./bin/macopt --lang zh`.
-
-## Requirements
-
-- macOS 10.15 Catalina or later (`bash` 3.2 is enough, no Homebrew needed)
-- A terminal with UTF-8; 256 colours look best, 16 work, `NO_COLOR=1` turns
-  colour off
-
-## Run
-
-```bash
-git clone https://github.com/koding88/MacBook-Optimization-Script.git
-cd MacBook-Optimization-Script
-./bin/macopt
+```sh
+curl -fsSL https://github.com/koding88/MacBook-Optimization-Script/releases/latest/download/install.sh | bash
 ```
 
-Flags:
+This puts **macopt.app** in `/Applications` (open it like any app; it runs
+macopt in Terminal) and the **`macopt`** command in `/usr/local/bin` (your
+password is asked once if that folder needs it). The download is checked
+against its `.sha256` before anything is written.
 
-```bash
-./bin/macopt --lang vi      # start in Vietnamese
-./bin/macopt --no-clear     # keep scrollback (good for logs, demos)
-./bin/macopt --version
+- **Betas:** until the first stable release, use the install line in the notes
+  of the [newest pre-release](https://github.com/koding88/MacBook-Optimization-Script/releases).
+  Later, add `-s -- --beta` after `bash` to get the newest beta.
+- **One version:** add `-s -- --version 2.0.0-beta.1` after `bash`.
+- **Homebrew** (command only, from the first stable release):
+  `brew install koding88/tap/macopt`.
+- **From source:** `git clone` the repository and run `./bin/macopt`.
+
+**Update:** run the install line again. **Remove:**
+
+```sh
+bash /Applications/macopt.app/Contents/Resources/macopt/uninstall.sh
 ```
 
-### The SSD helper (Used Mac check)
+It first lists the settings macopt changed and has not put back (they stay
+after macopt is gone), then asks. `--purge` also deletes macopt's history and
+saved values; it is asked on its own, because Undo needs them.
 
-Lifetime SSD counters (data written, power cycles, wear) come from a small
-read-only C program, `helpers/nvme_smart.c`, that uses Apple's public IOKit
-NVMe SMART API. macopt tries, in order:
+## What it does
 
-1. build it from that source into `~/Library/Application Support/macopt/helpers`
-   when the Command Line Tools are installed (`xcode-select --install`);
-2. the prebuilt universal copy shipped in the release tarball
-   (`helpers/bin/nvme_smart`), built by GitHub Actions from the tagged commit.
-   macopt compares it with its `.sha256`, which only catches a damaged copy,
-   not a swapped one; it does not run the attestation check for you. Check
-   where it came from yourself:
+Type a group number, then an item number. `0` goes back, `Q` quits.
 
-   ```bash
-   gh attestation verify helpers/bin/nvme_smart \
-     --repo koding88/MacBook-Optimization-Script \
-     --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/release.yml
-   ```
+| Group | Items |
+|---|---|
+| **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps · Time Machine · Export a diagnostic report |
+| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection |
+| **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
+| **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
+| **5 Cleanup** | Disk usage · App caches · Developer caches · Old logs · Trash, installers, builds · Uninstall an app fully · Snapshots, iPhone backups · .DS_Store on network drives · Spotlight |
+| **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
+| **7 Monitoring** | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot (live) |
+| **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
+| **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
-   A copy downloaded through a browser carries the quarantine flag and is
-   skipped (it is not notarised). After verifying it, clear the flag with
-   `xattr -d com.apple.quarantine helpers/bin/nvme_smart`.
-3. JXA (`osascript`), which relies on an undocumented Apple symbol;
-4. only the Verified/Failing status from `diskutil`.
+`A` About · `H` History · `L` Language (English, Tiếng Việt, 中文).
 
-The screen says which one it used.
+### How it treats your Mac
 
-### The charge limit service
+- **Runs as you.** Starting it with `sudo` is refused. A step that needs admin
+  rights asks once per session (password, or Touch ID if sudo uses it); the
+  password is never stored.
+- **Shows before it changes.** An action explains what it will change before
+  it runs. Cleanup shows what it found and how big it is before deleting;
+  old installers, builds and uninstalled apps go to the Trash, so Put Back
+  works.
+- **Real results.** Every step shows its own exit status (`✓`, or `✗` with
+  the error). Nothing reports a success it did not see.
+- **Undo.** A setting's original value is saved before it is changed, and the
+  same screen puts it back. Every run is listed under `H`.
+- **Read-only where it should be.** The MDM check only reads; macopt never
+  renews or removes a management profile and never edits `/etc/hosts`.
 
-Apple silicon Macs before macOS 26.4 have no built-in charge limit, and an
-SMC reset can clear an Intel Mac's `BCLM`. *Charge limit* therefore installs
-one small launchd job that runs as root once a minute:
+## Supported Macs
 
-- `/Library/LaunchDaemons/com.github.koding88.macopt.charge.plist`
-- `/Library/PrivilegedHelperTools/com.github.koding88.macopt.charge.js` (a copy
-  of `src/jxa/charge.js`)
+macOS 10.15 Catalina to macOS 27, on Intel Macs (with or without the T2 chip)
+and Apple silicon. Nothing to install first: macopt runs on the `bash` 3.2
+that comes with macOS.
 
-Both belong to root, in folders only root can write (macopt checks that
-before installing), so nothing running as you can change what the service
-runs. (Like every admin step macopt takes, installing and removing it run
-macopt's own files with sudo.)
-`charge.js` writes only the charging keys: `CHTE`, `CH0B`, `CH0C` on Apple
-silicon (charging stops at the limit, starts again 5% below it), `BCLM` and
-`BFCL` on Intel. It never cuts the adapter (`CHIE`). Removing the limit stops
-the job, turns normal charging back on, puts Intel's previous `BCLM` back and
-deletes both files. On macOS 26.4 or later, macopt opens System Settings ›
-Battery instead, for macOS's own Charge Limit. Firmware that ships with
-macOS 15.8, 26.7 and 27 locks these keys; there the item says so.
+Items that do not fit your Mac stay in the menu, greyed out, with the reason:
+for example *Charge limit* hands over to System Settings on macOS 26.4 and
+later, *Laggy Electron apps* only applies to macOS 26, and *TRIM* is for Intel
+Macs with a third-party SATA SSD.
 
-## Structure
+Every change is tested on GitHub's macOS 15 and 26 machines (Apple silicon
+and Intel) before it is merged. Not covered by those tests: macOS 10.15–14,
+T2 Macs, real batteries and displays. Reports from those Macs are welcome.
 
+## FAQ
+
+**Will it make my Mac faster?**
+Not by magic. It finds what actually slows a Mac down (a full disk, an app
+holding the CPU, heat, a stuck service, apps that lag on macOS 26) and helps
+fix that. Tricks with no measurable effect, such as purging memory, are not
+sold as speed-ups.
+
+**Why does the app open Terminal?**
+macopt is a terminal program; the app is a shortcut that opens it in a
+Terminal window. Typing `macopt` does the same.
+
+**Is it signed by Apple?**
+No. The install script checks the download's checksum, and each release is
+built by GitHub Actions with a signed record of where it came from:
+
+```sh
+gh attestation verify macopt.tar.gz --repo koding88/MacBook-Optimization-Script
 ```
-bin/macopt              entry point
-src/menu.sh             groups + items as data, two-level renderer, dispatch
-src/core/               theme, layout, system facts, platform rules, state, i18n, ui, actions
-src/screens/            one file per group of action screens
-src/i18n/               en · vi · zh
-tools/check-i18n.sh     translation guard
-docs/research/          research and decisions behind the feature list
+
+**Can I put everything back?**
+Each screen that changes a setting has an Undo. `uninstall.sh` lists anything
+not yet put back before it removes macopt.
+
+**Where does it keep its files?**
+History and saved values in `~/Library/Application Support/macopt`, the
+language in `~/.config/macopt/config`. Plain text, readable only by you.
+
+**Does it collect data?**
+No. macopt sends nothing about you anywhere. The network quality test talks
+to Apple's test servers, as macOS's own `networkQuality` does. The diagnostic
+report is a text file you can read before sharing, with personal data left
+out.
+
+## Two parts worth knowing
+
+**SSD lifetime counters.** The *Used Mac check* reads data written, power
+cycles and wear through a small read-only program,
+[`helpers/nvme_smart.c`](helpers/nvme_smart.c), using Apple's public IOKit
+API. macopt builds it when the Command Line Tools are installed, otherwise it
+uses the copy built by the release (`helpers/bin/nvme_smart`, also attached
+to each release), checked against its `.sha256`. Where that copy came from
+can be checked:
+
+```sh
+gh attestation verify nvme_smart --repo koding88/MacBook-Optimization-Script \
+  --signer-workflow koding88/MacBook-Optimization-Script/.github/workflows/release.yml
 ```
 
-See `docs/repository-structure.md` for the rules and how to add an item.
+**Charge limit service.** Apple silicon Macs before macOS 26.4 have no built-in
+charge limit, so *Charge limit* installs one small root job,
+`/Library/LaunchDaemons/com.github.koding88.macopt.charge.plist`, that runs
+once a minute and only writes the charging keys. Removing the limit removes
+the job and turns normal charging back on. On macOS 26.4 and later macopt
+opens System Settings › Battery instead.
 
-## Roadmap
+## Contributing
 
-1. **Foundations** — real exit codes, history, undo store, sudo once per
-   session, grey-out rules, two-level menu. *(this branch)*
-2. Read-only groups: Overview, Monitoring, Security, MDM.
-3. Power & battery.
-4. Cleanup (always a dry run first, a whitelist, files go to the Trash).
-5. Interface and Displays.
-6. Self-update.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[docs/repository-structure.md](docs/repository-structure.md).
 
-## Legacy
-
-The previous single-file script (Intel v1.6) is no longer in the tree. It is
-kept in git history and in the [Intel v1.6 release](https://github.com/koding88/MacBook-Optimization-Script/releases/tag/v1.6).
+The old single-file script (Intel v1.6) is kept in git history and in the
+[v1.6 release](https://github.com/koding88/MacBook-Optimization-Script/releases/tag/v1.6).
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2023-2026 koding88
