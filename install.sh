@@ -5,6 +5,9 @@
 #
 #   curl -fsSL https://github.com/koding88/MacBook-Optimization-Script/releases/latest/download/install.sh | bash
 #
+# (that link works once there is a stable release; before, use the link in
+# a beta's release notes, or add --beta)
+#
 # options: --beta           the newest release, betas included
 #          --version X      that release (2.0.0-beta.1)
 #          --from FILE      a macopt.tar.gz already downloaded (checked
@@ -68,7 +71,9 @@ main() {
 
     TMP=$(mktemp -d) || die "cannot make a temporary folder"
     NEW="" OLD=""
-    trap 'rm -rf "$TMP" ${NEW:+"$NEW"}; [[ -n "$OLD" && -e "$OLD" && ! -e "$APP" ]] && mv "$OLD" "$APP"' EXIT
+    # On the way out: the half-made app goes; the old app comes back unless
+    # the new one is already in place.
+    trap 'rm -rf "$TMP" ${NEW:+"$NEW"}; if [[ -n "$OLD" && -e "$OLD" ]]; then [[ -e "$APP" ]] && rm -rf "$OLD" || mv "$OLD" "$APP"; fi' EXIT
     trap 'exit 130' INT TERM
 
     # ---------------------------------------------------------------- download
