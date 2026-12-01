@@ -2,7 +2,7 @@
 # tools/ai-review.py without GitHub or Ollama: the numbered diff, which lines
 # a comment may point at, files left out, and how the model's answer becomes
 # a review (valid line kept, the rest in the body, @mentions defused,
-# replies that are not a JSON object).
+# replies that are not a JSON object), and the prompt it sends.
 
 check "python3" command -v python3
 out=$(python3 - <<'PY' 2>&1
@@ -41,6 +41,18 @@ for bad in ('not json at all', '[1, 2]', '{"summary": "s", "comments": {"x": 1}}
     body, comments = r.build(bad, ok, 'm', 'abcdef0123')
     eq('reply %r: no line comments' % bad, comments, [])
 eq('a JSON object inside text', r.parse('sure: {"summary": "s", "comments": []} done')['summary'], 's')
+
+# The system prompt: today's date filled in, the bash examples left as they are.
+import datetime
+sent = {}
+def fake(url, token, data=None, method=None, timeout=60, accept=None):
+    sent['system'] = data['messages'][0]['content']
+    return {'message': {'content': '{}'}}
+r.call = fake
+r.ask('key', 'model', 'prompt')
+eq('prompt: today', datetime.date.today().isoformat() in sent['system'], True)
+eq('prompt: bash kept', '${x,,}' in sent['system'], True)
+eq('prompt: nothing left to fill', '{today}' in sent['system'], False)
 print('\n'.join(fails) or 'all good')
 PY
 )
