@@ -34,6 +34,7 @@ cat > "$FIX" <<'EOF'
  {"tag_name": "v2.0.1", "draft": false, "prerelease": false, "assets": [{"name": "notes.txt"}]},
  {"tag_name": "v2.0.0", "draft": false, "prerelease": false, "assets": [{"name": "macopt.tar.gz.sha256"}, {"name": "macopt.tar.gz"}]},
  {"tag_name": "v2.0.0-beta.10", "draft": false, "prerelease": true, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
+ {"tag_name": "v2.0.1+2", "draft": false, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
  {"tag_name": "v9.9.9\u001b[31m", "draft": false, "prerelease": false, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]},
  {"tag_name": "v1.6", "draft": false, "prerelease": false, "assets": []},
  {"tag_name": "v2.0.0-beta.2", "draft": false, "prerelease": true, "assets": [{"name": "macopt.tar.gz"}, {"name": "macopt.tar.gz.sha256"}]}
@@ -42,7 +43,7 @@ EOF
 lines=$(osascript -l JavaScript src/jxa/releases.js "$FIX" 2>&1)
 printf '%s\n' "$lines" > "$CASE_OUT/releases.txt"
 check "drafts and releases without macopt.tar.gz and its .sha256 are left out" \
-    eq "$(cut -f 1 <<< "$lines" | tr '\n' ' ')" "v2.1.0-beta.1 v2.0.0 v2.0.0-beta.10 v9.9.931m v2.0.0-beta.2 "
+    eq "$(cut -f 1 <<< "$lines" | tr '\n' ' ')" "v2.1.0-beta.1 v2.0.0 v2.0.0-beta.10 v2.0.0-beta.2 "
 check "the pre-release flag is kept" eq "$(grep '^v2.1.0-beta.1' <<< "$lines" | cut -f 2)" 1
 
 check "beta: the newest beta or stable" eq "$(upd_pick 2.0.0-beta.2 <<< "$lines")" 2.1.0-beta.1
@@ -136,6 +137,12 @@ check "off with MACOPT_NO_UPDATE_CHECK=1" \
     eval 'MACOPT_NO_UPDATE_CHECK=1 upd_auto; [[ -z "$UPD_PID" ]] && eq "$(calls)" 0'
 check "a day old: checks in the background" \
     eval 'MACOPT_NO_UPDATE_CHECK= upd_auto; [[ -n "$UPD_PID" ]] && finished && eq "$(calls)" 1 && upd_known'
+check "the start of that check is kept" eval '(( $(cat "$UPD_TRIED") >= now ))'
+# Offline or refused, the cache stays old: not tried again within a day.
+printf '%s\t2.0.0-beta.2\t-\n' "$(( now - 90000 ))" > "$UPD_CACHE"
+check "a failed check is not tried again the same day" \
+    eval 'MACOPT_NO_UPDATE_CHECK= upd_auto; [[ -z "$UPD_PID" ]] && eq "$(calls)" 1'
+printf '%s\n' "$(( now - 90000 ))" > "$UPD_TRIED"
 printf '%s\t2.0.0-beta.2\t-\n' "$(( now + 90000 ))" > "$UPD_CACHE"
 check "a time in the future counts as old" \
     eval 'MACOPT_NO_UPDATE_CHECK= upd_auto; [[ -n "$UPD_PID" ]] && finished && eq "$(calls)" 2 && upd_known'
