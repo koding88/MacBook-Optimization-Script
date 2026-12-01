@@ -104,6 +104,9 @@ fw_put() { # fw_put <fw_vals output>
 if [[ -e "$F" ]]; then
     skip "$F already exists on this runner"
 fi
+if grep -Eq '^[[:space:]]*net\.inet\.tcp\.delayed_ack' /etc/sysctl.conf 2>/dev/null; then
+    skip "/etc/sysctl.conf sets delayed_ack here: Quick optimize leaves it out"
+fi
 # The installers go to the Trash through Finder (see tests/lib.sh).
 need_finder_trash "Quick optimize"
 
@@ -167,7 +170,7 @@ key o
 expect Caches of apps not running
 expect Logs older than 7 days
 expect Developer caches
-expect Installers older than 30 days
+expect Old installers \(30\+ days\) to the Trash
 expect TCP delayed_ack back to 3
 expect Faster Dock and animations
 key 0
@@ -215,7 +218,9 @@ check "young installer kept" test -f "$F/Downloads/macopttest-qo-young.dmg"
 check "left out: DerivedData kept" untouched "$DD" 1
 check "left out: no Developer caches run" eq "$(last_rc K_it_devcache)" ""
 check "delayed_ack 3" eq "$(ack)" 3
-check "delayed_ack 2 kept for undo" eq "$(awk -F '\t' '$1 == "tcp.delayed_ack" { print $2 }' "$MACOPT_STATE_DIR/saved.tsv")" 2
+kept() { awk -F '\t' -v k="$1" '$1 == k { print $2 }' "$MACOPT_STATE_DIR/saved.tsv"; }
+check "delayed_ack 2 kept for undo" eq "$(kept tcp.delayed_ack)" 2
+check "kept for this boot only" eq "$(kept tcp.boot)" "$(sysctl -n kern.boottime | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p')"
 check "Dock autohide delay 0" eq "$(defaults read com.apple.dock autohide-delay)" 0
 check "history: caches rc 0" eq "$(last_rc K_it_cache)" 0
 check "history: logs rc 0" eq "$(last_rc K_it_logs)" 0
