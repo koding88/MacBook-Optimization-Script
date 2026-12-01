@@ -1,0 +1,27 @@
+name: Idea or feature request
+description: Something macopt could check, tune or clean up.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Vietnamese is fine. Ideas that come with a source (Apple documentation, a man page, a measurement) are the easiest to add.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is slow, wrong or annoying on your Mac?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What macopt could do
+      description: Which command or setting, on which Macs and macOS versions, and how it would be undone.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Links that show it works and is safe.

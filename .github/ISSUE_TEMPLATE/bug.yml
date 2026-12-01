@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in macopt did not work, or showed something wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. English or Vietnamese is fine.
+        macopt is tested on GitHub's macOS 15 and 26 machines only, so reports from real Macs (Intel, T2, older macOS) help a lot.
+        Please leave out serial numbers and other personal data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The screen (e.g. Power & battery › Charge limit), what you typed, and what macopt showed. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: macopt version
+      description: The output of `macopt --version` (or the version in the header).
+      placeholder: macopt 2.0.0-beta.2
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon (M1, M2, M3, M4…)
+        - Intel with T2 chip (most Macs from 2018 to 2020)
+        - Intel without T2
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and macOS version
+      description: Apple menu › About This Mac, e.g. "MacBook Pro 14-inch 2023, macOS 15.6".
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed with
+      options:
+        - install.sh (macopt.app)
+        - Homebrew
+        - git clone
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: Overview › Export a diagnostic report writes a text file with personal data left out; you can attach it here after reading it.
