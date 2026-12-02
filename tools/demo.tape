@@ -14,7 +14,9 @@ Set Framerate 15
 Set TypingSpeed 90ms
 Set Theme "Builtin Dark"
 
-# What a user types once macopt is installed: "macopt" runs this checkout.
+# What a user types once macopt is installed: "macopt" runs this checkout,
+# in English, with the daily update check off (a runner has no reason to
+# ask GitHub for a newer macopt in the middle of the recording).
 Hide
 Type `export MACOPT_NO_UPDATE_CHECK=1 PS1='$ '; alias macopt="$PWD/bin/macopt --lang en"; clear` Enter
 Sleep 500ms
