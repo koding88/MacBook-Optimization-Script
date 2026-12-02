@@ -79,6 +79,21 @@ eq('lookups: arguments given as text are read', looked[1], ('web_fetch', {'url':
 eq('lookups: the last request', ('format' in reqs[-1], 'tools' in reqs[-1]), (True, False))
 eq('lookups: results go back to the model', any(m.get('role') == 'tool' for m in reqs[-1]['messages']), True)
 
+# An empty answer (a thinking model that only thought): once more without
+# thinking; still nothing, then a review that says so.
+tries = []
+def quiet(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data:
+        return {'message': {'content': ''}}
+    tries.append(data.get('think', 'default'))
+    return {'message': {'content': '' if len(tries) == 1 else '{"summary": "late", "comments": []}'}}
+r.call = quiet
+eq('empty answer: tried again', (r.ask('k', 'm', 'p'), tries), ('{"summary": "late", "comments": []}', ['default', False]))
+tries.clear()
+r.call = lambda url, token, data=None, **k: tries.append(1) or {'message': {'content': ''}}
+eq('still empty: nothing', r.ask('k', 'm', 'p'), '')
+eq('nothing: said in the review', 'gave no answer' in r.build('', ok, 'm', 'abcdef0123')[0], True)
+
 # web_fetch only reads http(s) pages.
 import importlib
 r2 = importlib.util.module_from_spec(s); s.loader.exec_module(r2)
