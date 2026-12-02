@@ -101,8 +101,29 @@ eq('still empty: nothing', r.ask('k', 'm', 'p'), '')
 eq('still empty: two tries', tries, ['default', False])
 body, comments = r.build('', ok, 'm', 'abcdef0123')
 eq('nothing: not a clean review', (body.startswith('**AI review: no review**'), comments), (True, []))
-eq('nothing: says why', '2 tries, the model stopped with: length, length' in body, True)
+eq('nothing: says why', '2 tries: nothing (stopped: length); nothing (stopped: length)' in body, True)
 eq('a fenced answer counts', r.json_object('```json\n{"summary": "s", "comments": []}\n```')['summary'], 's')
+# Prose first, then JSON: tried again. An empty review counts as no answer.
+seq = ['I cannot do that.', '{"summary": "", "comments": []}', '{"summary": "ok", "comments": []}']
+def steps(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data:
+        return {'message': {'content': ''}}
+    return {'message': {'content': seq.pop(0)}, 'done_reason': 'stop'}
+r.call = steps
+eq('prose, then an empty review: no answer', r.ask('k', 'm', 'p'), '')
+eq('prose, then an empty review: why', r.ASK_NOTE, '2 tries: no JSON object (stopped: stop); an empty review (stopped: stop)')
+def fine(url, token, data=None, method=None, timeout=60, accept=None):
+    return {'message': {'content': '' if 'tools' in data else '{"summary": "fine", "comments": []}'}}
+r.call = fine
+eq('a good answer clears the old note', (r.ask('k', 'm', 'p'), r.ASK_NOTE), ('{"summary": "fine", "comments": []}', ''))
+# A model that will not turn thinking off: the second try ends the asking.
+def nothink(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data or 'think' not in data:
+        return {'message': {'content': ''}, 'done_reason': 'length'}
+    return {'error': 'model does not support thinking'}
+r.call = nothink
+eq('think refused: no crash', r.ask('k', 'm', 'p'), '')
+eq('think refused: said', 'the second try was refused (ollama: model does not support thinking)' in r.ASK_NOTE, True)
 r.call = lambda url, token, data=None, **k: {'error': "model 'x' not found"}
 try:
     r.ask('k', 'm', 'p'); fails.append('an Ollama error was not raised')
