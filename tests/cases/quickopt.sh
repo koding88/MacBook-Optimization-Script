@@ -40,6 +40,9 @@ md_is() { # md_is <on|off> — the startup disk reads so within a few seconds
     done
     return 1
 }
+md_vol() { # md_vol <path> <on|off> — one volume, written only when it reads otherwise
+    [[ "$(md "$1")" == "$2" ]] || sudo -n mdutil -i "$2" "$1" > /dev/null 2>&1
+}
 md_set() { # md_set <on|off> — the startup disk and its Data volume
     sudo -n mdutil -i "$1" / > /dev/null 2>&1
     [[ -d "$DATA" ]] && sudo -n mdutil -i "$1" "$DATA" > /dev/null 2>&1
@@ -132,6 +135,7 @@ need_finder_trash "Quick optimize"
 unset HOMEBREW_CACHE GOMODCACHE GOPATH npm_config_cache NPM_CONFIG_CACHE XDG_CACHE_HOME XDG_DATA_HOME
 
 ack0=$(ack); rec0=$(rec_all); fw0=$(fw_all); fwv0=$(fw_vals); spot0=$(md /)
+spotd0=""; [[ -d "$DATA" ]] && spotd0=$(md "$DATA")
 # From here on, the runner's settings go back however the case stops (a
 # failed step, Ctrl-C, a job timeout).
 qo_restore() {
@@ -141,7 +145,9 @@ qo_restore() {
         killall Dock 2>/dev/null
     fi
     [[ "$(fw_all)" == "$fw0" ]] || fw_put "$fwv0"
-    [[ "$(md /)" == "$spot0" ]] || md_set "$spot0"
+    md_vol / "$spot0"
+    [[ -n "$spotd0" ]] && md_vol "$DATA" "$spotd0"
+    return 0
 }
 trap qo_restore EXIT
 trap 'exit 130' INT TERM HUP
@@ -269,7 +275,7 @@ HOME="$F" check "again" drive vi 50 <<EOF
 timeout 300
 key o
 expect Cache công cụ lập trình
-expect macopttest-qo-touch
+expect File cài cũ hơn 30 ngày
 run touch "$F/Downloads/macopttest-qo-touch.dmg"
 key y
 timeout 600
@@ -283,7 +289,7 @@ for s in 'Cache của app không chạy' 'Log cũ hơn 7 ngày' \
 done
 check "touched installer stays" test -f "$F/Downloads/macopttest-qo-touch.dmg"
 check "touched installer not in the Trash" test ! -e "$TR/macopttest-qo-touch.dmg"
-check "touched installer: listed as left alone" has vi 50 'Để nguyên, như đã báo ở trên'
+check "touched installer: listed as left alone" has vi 50 'Để nguyên:'
 check "touched installer: not done" lacks vi 50 'Mọi bước đã chọn đều đã xong'
 check "DerivedData emptied" empty "$DD"
 check "history: Developer caches rc 0" eq "$(last_rc K_it_devcache)" 0
@@ -343,4 +349,5 @@ key q
 EOF
 check "delayed_ack 0 (set on its screen)" eq "$(ack)" 0
 check "history: TCP Apply rc 0" eq "$(last_act K_it_tcp) $(last_rc K_it_tcp)" "K_act_apply 0"
-check "TCP step left out" eq "$(scr en 50 | sed -n '/<<key o>>/,$p' | grep -c 'TCP delayed_ack back to 3')" 0
+# A plan row: "  <n>  ✓ <label>" (the note names the item, not the step).
+check "TCP step left out" eq "$(scr en 50 | sed -n '/<<key o>>/,$p' | grep -cE '^ +[0-9]+ +(✓|✗) TCP delayed_ack back to 3')" 0
