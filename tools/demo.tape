@@ -16,9 +16,12 @@ Set Theme "Builtin Dark"
 
 # What a user types once macopt is installed: "macopt" runs this checkout,
 # in English, with the daily update check off (a runner has no reason to
-# ask GitHub for a newer macopt in the middle of the recording).
+# ask GitHub for a newer macopt in the middle of the recording). The
+# runner's Homebrew is huge and `brew cleanup` took over 5 minutes (run
+# 46785053898): with only macOS's own folders in PATH (all macopt needs),
+# Homebrew and the other developer tools are left out of the plan.
 Hide
-Type `export MACOPT_NO_UPDATE_CHECK=1 PS1='$ '; alias macopt="$PWD/bin/macopt --lang en"; clear` Enter
+Type `export MACOPT_NO_UPDATE_CHECK=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin PS1='$ '; alias macopt="$PWD/bin/macopt --lang en"; clear` Enter
 Sleep 500ms
 Show
 
