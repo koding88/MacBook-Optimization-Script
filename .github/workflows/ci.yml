@@ -39,13 +39,49 @@ permissions:
   contents: read
 
 jobs:
-  static:
-    runs-on: macos-15
+  changes:
+    # A pull request that only touches documentation (*.md, docs/, assets/,
+    # LICENSE, issue forms) needs no macOS runner: the jobs below then run on
+    # Ubuntu, skip their steps and pass under the same check names, which
+    # the branch rules require (a workflow or job left out never reports, and
+    # the pull request would wait for it forever).
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.c.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: c
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=true
+          if [[ "$EVENT" == pull_request ]]; then
+            files=$(git diff --name-only "$BASE" "$GITHUB_SHA") || files=""
+            printf '%s\n' "$files"
+            if [[ -n "$files" ]] && ! grep -qvE '(\.md$|^docs/|^assets/|^LICENSE$|^\.github/ISSUE_TEMPLATE/)' <<< "$files"; then
+              code=false
+              echo "::notice::documentation only: no macOS jobs"
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  static:
+    needs: changes
+    runs-on: ${{ needs.changes.outputs.code == 'true' && 'macos-15' || 'ubuntu-latest' }}
+    steps:
+      - name: Documentation only
+        if: needs.changes.outputs.code != 'true'
+        run: echo "Documentation only, nothing to check."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        if: needs.changes.outputs.code == 'true'
+        with:
+          persist-credentials: false
       - name: Syntax with the bash macOS ships (3.2)
+        if: needs.changes.outputs.code == 'true'
         run: |
           /bin/bash --version | head -1
           fail=0
@@ -54,6 +90,7 @@ jobs:
           done
           exit $fail
       - name: Translations
+        if: needs.changes.outputs.code == 'true'
         run: bash tools/check-i18n.sh
 
   commits:
@@ -86,24 +123,30 @@ jobs:
           - { name: macos-26, os: macos-26 }
           - { name: macos-26-intel, os: macos-26-intel }
           - { name: walk, os: macos-26, only: walk }
-    runs-on: ${{ matrix.os }}
+    needs: changes
+    runs-on: ${{ needs.changes.outputs.code == 'true' && matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 60
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
       FULL: ${{ github.base_ref == 'main' || (github.event_name == 'workflow_dispatch' && inputs.full) }}
     steps:
+      - name: Documentation only
+        if: needs.changes.outputs.code != 'true'
+        run: echo "Documentation only, no cases to run."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        if: needs.changes.outputs.code == 'true'
         with:
           persist-credentials: false
       - name: Runner
+        if: needs.changes.outputs.code == 'true'
         run: |
           sw_vers -productVersion; uname -m; sysctl -n hw.model
           csrutil status || true
       - name: Cases
         # A run limited to some cases skips the extra walk-only job; one
         # limited to a runner skips the others.
-        if: ${{ !(inputs.cases && matrix.only) && (!inputs.runner || inputs.runner == 'all' || inputs.runner == matrix.os) }}
+        if: ${{ needs.changes.outputs.code == 'true' && !(inputs.cases && matrix.only) && (!inputs.runner || inputs.runner == 'all' || inputs.runner == matrix.os) }}
         env:
           CASES: ${{ inputs.cases || matrix.only }}
           ONLY: ${{ matrix.only }}
@@ -117,7 +160,7 @@ jobs:
           fi
           tests/run.sh ${CASES:-}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
-        if: always()
+        if: always() && needs.changes.outputs.code == 'true'
         with:
           name: tests-${{ matrix.os }}-${{ strategy.job-index }}
           path: out/

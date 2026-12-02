@@ -55,6 +55,9 @@ CI runs the same check on every commit of a pull request.
   minutes). A pull request into `main`, or a run started by hand from
   Actions › ci, also walks every screen in all three languages at 78 and 50
   columns (20–45 minutes).
+- A pull request that only changes documentation (`*.md`, `docs/`, `assets/`,
+  `LICENSE`, issue forms) runs no macOS job: the same checks pass on Ubuntu
+  in about a minute.
 - Follow the rules in [docs/repository-structure.md](docs/repository-structure.md):
   stock `/bin/bash` 3.2, no new dependencies, every change read back and
   undoable, sudo only through `auth_sudo` and `task_run`.
