@@ -248,8 +248,9 @@ def ask(key, model, prompt):
         except SystemExit as e:
             if think is None:
                 raise
-            # e.g. a model that cannot turn thinking off
-            why.append('the second try was refused (%s)' % e)
+            # e.g. a model that cannot turn thinking off, or a dropped
+            # connection: the run still fails, with this reason.
+            why.append('the second try failed (%s)' % ' '.join(str(e).split()))
             break
         m = reply.get('message') or {}
         content = (m.get('content') or '').strip()
@@ -297,7 +298,7 @@ def build(answer, ok, model, head, cut=()):
     if not answer.strip():
         return ('**AI review: no review** (Ollama Cloud · `%s`, commit %s). The model gave no '
                 'usable answer (%s). This is not a clean review; run it again by hand.'
-                % (model, head[:7], ASK_NOTE or 'nothing came back')), []
+                % (model, head[:7], safe(ASK_NOTE, 500) or 'nothing came back')), []
     data = parse(answer)
     comments, stray = [], []
     for c in data['comments']:
@@ -366,7 +367,7 @@ def main(argv):
         print('posted in the body: %d comments' % len(comments))
     if failed:
         # Said in the review too; the run fails so no one reads it as clean.
-        print('::error::the model gave no usable answer: %s' % ASK_NOTE)
+        print('::error::the model gave no usable answer: %s' % ASK_NOTE.replace('%', '%25'))
         return 1
     return 0
 
