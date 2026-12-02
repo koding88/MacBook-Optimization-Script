@@ -198,7 +198,17 @@ def web(key, name, args):
 
 def chat(key, req, timeout):
     """One /api/chat request; an error Ollama names stops the review with it."""
-    reply = call(OLLAMA + '/api/chat', key, req, timeout=timeout, accept='application/json')
+    try:
+        reply = call(OLLAMA + '/api/chat', key, req, timeout=timeout, accept='application/json')
+    except urllib.error.HTTPError as e:
+        # Ollama names the error in the body of a 4xx/5xx answer.
+        try:
+            why = json.loads(e.read().decode() or 'null').get('error')
+        except (ValueError, AttributeError, OSError):
+            why = None
+        raise SystemExit('ollama: HTTP %d %s' % (e.code, why or e.reason))
+    except OSError as e:
+        raise SystemExit('ollama: %s' % e)
     if not isinstance(reply, dict) or reply.get('error'):
         raise SystemExit('ollama: %s' % (reply.get('error') if isinstance(reply, dict) else reply))
     return reply
@@ -367,7 +377,7 @@ def main(argv):
         print('posted in the body: %d comments' % len(comments))
     if failed:
         # Said in the review too; the run fails so no one reads it as clean.
-        print('::error::the model gave no usable answer: %s' % ASK_NOTE.replace('%', '%25'))
+        print('::error::the model gave no usable answer: %s' % ' '.join(ASK_NOTE.split()).replace('%', '%25'))
         return 1
     return 0
 
