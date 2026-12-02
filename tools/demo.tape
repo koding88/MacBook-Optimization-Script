@@ -46,9 +46,13 @@ Sleep 1s
 # Quick optimize: the plan for this Mac, not run. Run inside vhs, it stopped
 # at the Interface step for over 5 minutes (run 46789097457, cause not
 # found); the same plan passes in tests/cases/quickopt.sh.
+# Looking at the Mac takes about 30 s there: left out of the GIF.
 Type "o" Sleep 300ms Enter
+Sleep 1.5s
+Hide
 Wait+Screen@180s /to run the picked ones/
-Sleep 5s
+Show
+Sleep 6s
 Type "0" Enter
 Wait+Screen@30s /Type a number/
 Sleep 1s
