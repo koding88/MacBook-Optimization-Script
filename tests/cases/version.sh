@@ -63,7 +63,7 @@ g tag v2.0.0
 # Back on develop: the 2.0.0 tag is not in develop's history.
 g checkout -q develop
 check "develop after 2.0.0: nothing new" eval 'nv beta | grep -q "nothing to release"'
-c "fix: after 2.0.0"
+c "fix: after 2.0.0" && c "fix(ci): the pipeline"
 check "a fix after 2.0.0: 2.0.1-beta.1" eq "$(ver beta)" 2.0.1-beta.1
 check "notes start at the last beta" eq "$(prev beta)" v2.0.0-beta.2
 c "chore: x" "BREAKING CHANGE: the config moved"
@@ -87,4 +87,5 @@ check "notes: the footer counts as breaking" eval 'sed -n "/^## Breaking/,/^## [
 check "notes: fix listed" eval 'grep -q "^- after 2.0.0" <<< "$notes"'
 check "notes: earlier changes not repeated" eval '! grep -qE "^- (a thing|a bug|after beta 1)" <<< "$notes"'
 check "notes: no test or docs lines" eval '! grep -qE "^- (more|words)" <<< "$notes"'
+check "notes: no ci-scoped lines" eval '! grep -qE "^- \*\*ci:\*\*" <<< "$notes"'
 check "notes: compare link" eval 'grep -q "compare/v2.0.0-beta.2...v3.0.0-beta.2" <<< "$notes"'
