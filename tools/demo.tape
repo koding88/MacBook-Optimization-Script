@@ -26,8 +26,10 @@ Type `export MACOPT_NO_UPDATE_CHECK=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin PS1='$ 
 Sleep 500ms
 Show
 
+# Group descriptions are only on the main menu: waiting for one of them
+# means the main menu is drawn, not a group menu with the same prompt.
 Type "macopt" Sleep 400ms Enter
-Wait+Screen@30s /Type a number/
+Wait+Screen@30s /HiDPI on external displays/
 Sleep 2.5s
 
 # Monitoring › CPU refreshes live; Enter goes back.
@@ -40,7 +42,7 @@ Enter
 Wait+Screen@30s /Mac slow or hot/
 Sleep 1s
 Type "0" Enter
-Wait+Screen@30s /Type a number/
+Wait+Screen@30s /HiDPI on external displays/
 Sleep 1s
 
 # Quick optimize: the plan for this Mac, not run. Run inside vhs, it stopped
@@ -54,7 +56,7 @@ Wait+Screen@180s /to run the picked ones/
 Show
 Sleep 6s
 Type "0" Enter
-Wait+Screen@30s /Type a number/
+Wait+Screen@30s /HiDPI on external displays/
 Sleep 1s
 
 # Put everything back: what it would undo.
@@ -62,7 +64,7 @@ Type "r" Sleep 300ms Enter
 Wait+Screen@60s /(Put everything back)/
 Sleep 4s
 Type "0" Enter
-Wait+Screen@30s /Type a number/
+Wait+Screen@30s /HiDPI on external displays/
 Sleep 1s
 Type "q" Enter
 Sleep 1s
