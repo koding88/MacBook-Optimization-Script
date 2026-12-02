@@ -1,8 +1,9 @@
 #!/bin/bash
 # release-notes.sh <previous tag, or ""> <version> — the GitHub release notes
 # for v<version>, from the commits since <previous tag>: breaking changes,
-# features and fixes (Conventional Commits). Tests, docs, CI and chores are
-# left out unless they break something.
+# features and fixes (Conventional Commits). Tests, docs, CI (the type or the
+# ci scope, as in fix(ci): …) and chores are left out unless they break
+# something.
 set -u
 
 prev="${1:-}"
@@ -19,6 +20,8 @@ while IFS=$'\t' read -r sha subject; do
     line="- ${scope:+**$scope:** }$text (${sha:0:7})"
     if [[ -n "$bang" ]] || git log -1 --format=%b "$sha" | grep -q '^BREAKING CHANGE:'; then
         breaking+="$line"$'\n'
+    elif [[ "$scope" == ci ]]; then
+        continue
     elif [[ "$type" == feat ]]; then
         features+="$line"$'\n'
     elif [[ "$type" == fix || "$type" == perf ]]; then
