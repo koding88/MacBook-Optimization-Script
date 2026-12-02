@@ -16,8 +16,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   record:
+    # A fork's pull request would run its own tape: only this repository's.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-15
     timeout-minutes: 30
     steps:
