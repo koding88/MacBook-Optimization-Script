@@ -63,6 +63,7 @@ Comment only on lines marked with a number (new or unchanged lines of the new
 file). At most 25 comments; an empty list is fine when nothing is wrong."""
 
 MAX_LOOKUPS = 6
+ASK_NOTE = ''              # why ask() gave nothing back
 LOOKUP = """You can check facts you are not sure of with web_search and web_fetch (at most
 6 calls in all): versions, GitHub Actions, macOS commands and their options, Apple
 documentation. Do not search for this project's own code: what matters is in the
@@ -195,6 +196,14 @@ def web(key, name, args):
     return 'no such tool'
 
 
+def chat(key, req, timeout):
+    """One /api/chat request; an error Ollama names stops the review with it."""
+    reply = call(OLLAMA + '/api/chat', key, req, timeout=timeout, accept='application/json')
+    if not isinstance(reply, dict) or reply.get('error'):
+        raise SystemExit('ollama: %s' % (reply.get('error') if isinstance(reply, dict) else reply))
+    return reply
+
+
 def ask(key, model, prompt):
     """Let the model look things up (at most MAX_LOOKUPS calls), then get its
     answer in the review's JSON shape."""
@@ -203,10 +212,10 @@ def ask(key, model, prompt):
             {'role': 'user', 'content': prompt}]
     used = 0
     while used < MAX_LOOKUPS:
-        m = call(OLLAMA + '/api/chat', key, {
+        m = chat(key, {
             'model': model, 'stream': False, 'tools': TOOLS, 'messages': msgs,
             'options': {'temperature': 0.2},
-        }, timeout=600, accept='application/json')['message']
+        }, 600).get('message') or {}
         calls = m.get('tool_calls') or []
         if not calls:
             break
@@ -225,20 +234,24 @@ def ask(key, model, prompt):
             msgs.append({'role': 'tool', 'tool_name': f.get('name', ''), 'content': out})
     msgs.append({'role': 'user', 'content': 'Now give the review, as the JSON object only.'})
     # A thinking model can spend its whole answer on thinking and say nothing:
-    # then once more, without thinking.
+    # then once more, without thinking. ASK_NOTE says what happened.
+    global ASK_NOTE
+    done = []
     for think in (None, False):
         req = {'model': model, 'stream': False, 'format': SCHEMA, 'messages': msgs,
                'options': {'temperature': 0.2}}
         if think is not None:
             req['think'] = think
-        reply = call(OLLAMA + '/api/chat', key, req, timeout=900, accept='application/json')
+        reply = chat(key, req, 900)
         m = reply.get('message') or {}
         content = (m.get('content') or '').strip()
         print('answer: %d characters (thinking %d), done: %s%s' % (
             len(content), len(m.get('thinking') or ''), reply.get('done_reason'),
             '' if think is None else ', without thinking'))
-        if content and parse(content).get('summary') is not None and content.lstrip().startswith('{'):
+        done.append(str(reply.get('done_reason')))
+        if json_object(content) is not None:
             return content
+    ASK_NOTE = '%d tries, the model stopped with: %s' % (len(done), ', '.join(done))
     return ''
 
 
@@ -247,8 +260,9 @@ def safe(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
-def parse(answer):
-    """The model's JSON object; a reply that is not one becomes its summary."""
+def json_object(answer):
+    """The JSON object in a reply (as is, in a ``` fence or among other
+    text), or None."""
     for text in (answer, (re.search(r'\{.*\}', answer, re.S) or [None])[0]):
         if not text:
             continue
@@ -260,13 +274,19 @@ def parse(answer):
             if not isinstance(data.get('comments'), list):
                 data['comments'] = []
             return data
-    return {'summary': answer, 'comments': []}
+    return None
+
+
+def parse(answer):
+    """The model's JSON object; a reply that is not one becomes its summary."""
+    return json_object(answer) or {'summary': answer, 'comments': []}
 
 
 def build(answer, ok, model, head, cut=()):
     if not answer.strip():
-        answer = json.dumps({'summary': 'The model gave no answer this time (twice): no review.',
-                             'comments': []})
+        return ('**AI review: no review** (Ollama Cloud · `%s`, commit %s). The model gave no '
+                'usable answer (%s). This is not a clean review; run it again by hand.'
+                % (model, head[:7], ASK_NOTE or 'nothing came back')), []
     data = parse(answer)
     comments, stray = [], []
     for c in data['comments']:

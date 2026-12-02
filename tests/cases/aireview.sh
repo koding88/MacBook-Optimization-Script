@@ -89,10 +89,25 @@ def quiet(url, token, data=None, method=None, timeout=60, accept=None):
     return {'message': {'content': '' if len(tries) == 1 else '{"summary": "late", "comments": []}'}}
 r.call = quiet
 eq('empty answer: tried again', (r.ask('k', 'm', 'p'), tries), ('{"summary": "late", "comments": []}', ['default', False]))
+# Still nothing: two tries, the second without thinking; the review says
+# it is no review, not a clean one.
 tries.clear()
-r.call = lambda url, token, data=None, **k: tries.append(1) or {'message': {'content': ''}}
+def silent(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' not in data:
+        tries.append(data.get('think', 'default'))
+    return {'message': {'content': ''}, 'done_reason': 'length'}
+r.call = silent
 eq('still empty: nothing', r.ask('k', 'm', 'p'), '')
-eq('nothing: said in the review', 'gave no answer' in r.build('', ok, 'm', 'abcdef0123')[0], True)
+eq('still empty: two tries', tries, ['default', False])
+body, comments = r.build('', ok, 'm', 'abcdef0123')
+eq('nothing: not a clean review', (body.startswith('**AI review: no review**'), comments), (True, []))
+eq('nothing: says why', '2 tries, the model stopped with: length, length' in body, True)
+eq('a fenced answer counts', r.json_object('```json\n{"summary": "s", "comments": []}\n```')['summary'], 's')
+r.call = lambda url, token, data=None, **k: {'error': "model 'x' not found"}
+try:
+    r.ask('k', 'm', 'p'); fails.append('an Ollama error was not raised')
+except SystemExit as e:
+    eq('an Ollama error is named', str(e), "ollama: model 'x' not found")
 
 # web_fetch only reads http(s) pages.
 import importlib
