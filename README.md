@@ -18,28 +18,9 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
 </p>
 
-```
-  ╭──────────────────────────────────────────────────────────────────────────╮
-  │  ◆ macopt  MacBook Optimizer                         v2.0.0-beta.1 · EN  │
-  │  VirtualMac2,1 · Apple M1 (Virtual) · 7 GB · macOS 15.8.2 · Uptime 10m   │
-  │                                                                          │
-  │  Disk █████████░  85%   Memory █████░░░░░  54%                           │
-  ╰──────────────────────────────────────────────────────────────────────────╯
-
-   1  ● Overview         Quick check, used Mac, report
-   2  ● Power & battery  Energy modes, sleep, battery health
-   3  ● Network          DNS, Wi-Fi, connection quality
-   4  ● Security         Firewall, MDM, Touch ID, background apps
-   5  ● Cleanup          Disk space, caches, logs, uninstall
-   6  ● Interface        Animations, Dock, Finder, keyboard
-   7  ● Monitoring       CPU, GPU, memory, battery, disk, heat
-   8  ● Troubleshooting  Crashes, stuck services, advanced tools
-   9  ● Displays         Resolution, HiDPI on external displays
-
-  ────────────────────────────────────────────────────────────────────────────
-   A  About    H  History    L  Language    U  Update    Q  Quit
-  Type a number, then Enter
-```
+<p align="center">
+  <img src="assets/demo.gif" alt="macopt in a terminal: the main menu, Monitoring › CPU refreshing live, Quick optimize's plan for this Mac and the Put everything back list" width="760">
+</p>
 
 macopt 2 is a rewrite of the old single-file script. Most of the old
 "optimizations" were dropped: on today's macOS they did nothing, or did harm.
