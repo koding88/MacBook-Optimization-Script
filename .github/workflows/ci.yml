@@ -46,6 +46,7 @@ jobs:
     # the branch rules require (a workflow or job left out never reports, and
     # the pull request would wait for it forever).
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.c.outputs.code }}
     steps:
@@ -62,7 +63,11 @@ jobs:
           if [[ "$EVENT" == pull_request ]]; then
             # --no-renames: a file renamed into docs/ also lists its old path.
             files=$(git diff --no-renames --name-only "$BASE" "$GITHUB_SHA") || files=""
+            # The names come from the pull request: never read as commands.
+            stop=$(openssl rand -hex 16)
+            echo "::stop-commands::$stop"
             printf '%s\n' "$files"
+            echo "::$stop::"
             # grep says 1 only when every path is documentation (2 is an error).
             rc=0
             grep -qvE '(\.md$|^docs/|^assets/|^LICENSE$|^\.github/ISSUE_TEMPLATE/)' <<< "$files" || rc=$?
