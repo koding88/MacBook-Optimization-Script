@@ -10,6 +10,8 @@ Steps, one per line:
   sleep <sec>    wait that long
   timeout <sec>  timeout for the next waits (default 120)
   home           press 0 until the main menu shows (at most 6 times)
+  run <command>  wait until the screen is still, then run a shell command
+                 (e.g. change a file between a scan and the answer to it)
 
 DRIVE_BIN runs another macopt than ./bin/macopt (an installed copy).
 The raw session goes to <log>. Exit status: 0 when every step passed and
@@ -19,6 +21,7 @@ import os
 import pty
 import re
 import select
+import subprocess
 import struct
 import sys
 import time
@@ -130,6 +133,9 @@ for step in steps:
             os.write(fd, b'0\r')
         else:
             fail(2, 'never got back to the main menu')
+    elif cmd == 'run':
+        quiet()
+        subprocess.run(arg, shell=True, check=False)
     elif cmd == 'sleep':
         pump(float(arg))
     elif cmd == 'timeout':
