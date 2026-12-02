@@ -1356,7 +1356,7 @@ K_ra_sleep="Chế độ ngủ đang bị tắt cho toàn hệ thống (pmset dis
 
 # Tối ưu nhanh
 K_qo_wait="Đang xem máy..."
-K_qo_body="Máy đang cần từng bước dưới đây. Mỗi bước chạy bằng chính chức năng trên màn hình của mục đó, và mọi bước ban đầu đều được chọn. Dung lượng là con số hiện tại."
+K_qo_body="Máy đang cần từng bước dưới đây. Mỗi bước chạy bằng chính chức năng trên màn hình của mục đó, và mọi bước được liệt kê ban đầu đều được chọn. Dung lượng là con số hiện tại."
 K_qo_how="%s là sẽ chạy, %s là đã bỏ. Gõ số của một bước để đổi, gõ a để chọn hết, gõ y để chạy các bước đã chọn, 0 hoặc Enter để quay lại."
 K_qo_admin="Có bước cần mật khẩu quản trị: macopt hỏi một lần, trước bước đầu tiên. Không có quyền thì không bước nào chạy."
 K_qo_chosen="Không đưa vào vì đã được đặt qua macopt (xem Lịch sử): %s. Muốn đổi thì vào màn hình của mục đó."
@@ -1385,4 +1385,5 @@ K_qo_ok="Mọi bước đã chọn đều đã xong."
 K_qo_part="Đã xong, nhưng có mục đã chọn được để nguyên (xem ở trên):"
 K_qo_fail="%s trên %s bước không thành công. Mở các mục sau để xem lý do:"
 K_qo_left="Để nguyên, như đã báo ở trên:"
+K_qo_nomenu="không có trong menu"
 K_qo_undo="Phím R (Trả lại) trả các thiết lập đổi ở đây về như cũ; file cài lấy lại từ Thùng rác. Cache, log và bản cũ của Homebrew đã xóa thì mất hẳn (app tự tạo cache mới khi cần)."

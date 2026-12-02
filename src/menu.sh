@@ -253,6 +253,9 @@ menu_dispatch() {
 }
 
 ui_main_menu() {
+    # A plan's flags (Quick optimize, Put everything back) end with it,
+    # whatever way it was left.
+    ACT_AUTO=0; ACT_BATCH=0
     theme_width
     menu_prepare
     screen_clear

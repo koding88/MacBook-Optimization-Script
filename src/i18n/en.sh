@@ -1356,7 +1356,7 @@ K_ra_sleep="Sleep is turned off for the whole system (pmset disablesleep), maybe
 
 # Quick optimize
 K_qo_wait="Looking at this Mac..."
-K_qo_body="This Mac needs each of these steps now. Each runs through its own screen, and every step starts picked. Sizes are what is there now."
+K_qo_body="This Mac needs each of these steps now. Each runs through its own screen, and every step shown starts picked. Sizes are what is there now."
 K_qo_how="%s runs, %s is left out. Type a step's number to switch it, a to pick every step, y to run the picked ones, 0 or Enter to go back."
 K_qo_admin="Some picked steps need the admin password: macopt asks for it once, before the first step. Without it, nothing runs."
 K_qo_chosen="Left out, because you set it through macopt (see History): %s. Change it on its own screen."
@@ -1385,4 +1385,5 @@ K_qo_ok="Every picked step is done."
 K_qo_part="Done, but some picked items were left alone (see above):"
 K_qo_fail="%s of %s steps did not work. Open these to see why:"
 K_qo_left="Left alone, as said above:"
+K_qo_nomenu="not in the menu"
 K_qo_undo="Put back (R) returns the settings changed here; installers can be put back from the Trash. Deleted caches, logs and Homebrew's old versions are gone for good (apps make new caches as they need them)."
