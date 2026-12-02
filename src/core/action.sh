@@ -111,9 +111,17 @@ task_run() {
 }
 
 # act_result <exit code> <action key> <text when it worked> [pause text]
-# Prints the result card, records the run, waits for Enter.
+# Prints the result card, records the run, waits for Enter. In the history,
+# a run made by Quick optimize or Put everything back is marked as theirs,
+# not as the screen's own Apply or Undo: it tells where a change came from,
+# and Quick optimize reads the user's own choices from Apply and Undo.
 act_result() {
     local rc="$1" action="$2" ok_text="$3" line n=0
+    if (( ACT_AUTO == 1 )); then
+        action=K_act_qo
+    elif (( ACT_BATCH == 1 )); then
+        action=K_act_ra
+    fi
 
     printf '\n'
     if (( rc == 0 )); then

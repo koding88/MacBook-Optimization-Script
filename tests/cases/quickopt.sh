@@ -2,11 +2,14 @@
 # Quick optimize (key O). In a fake home folder: a cache of an installed app
 # that is not running, caches with an unknown owner and of a command-line
 # tool, old and young logs and installers, Xcode DerivedData; for real: TCP
-# delayed_ack 2 and a slow Dock autohide delay. The plan runs with one y and
-# Developer caches left out; each step is read back. Then O offers only
-# Developer caches, which runs; then nothing is left, and R puts back the
-# settings Quick optimize changed. The logs step also deletes the runner's
-# own system logs older than 7 days (/var/log, /Library/Logs/DiagnosticReports).
+# delayed_ack 2, Spotlight indexing off and a slow Dock autohide delay. The
+# plan runs with one y and Developer caches left out; each step is read back.
+# Then O offers Developer caches and an old installer that is touched before
+# y (it stays); then nothing is left, and R puts back the settings Quick
+# optimize changed, Spotlight included. After that O offers them again, until
+# delayed_ack is set on its own screen. The logs step also deletes the
+# runner's own system logs older than 7 days (/var/log,
+# /Library/Logs/DiagnosticReports).
 
 F="$HOME/macopttest-qo"
 L="$F/Library"
@@ -29,6 +32,21 @@ blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1048576 count="$2" 2>/
 ago() { date -v-"$1"d +%Y%m%d%H%M; }
 ack() { sysctl -n net.inet.tcp.delayed_ack 2>/dev/null; }
 md() { mdutil -s "$1" 2>&1 | grep -q 'Indexing enabled' && printf on || printf off; }
+md_is() { # md_is <on|off> — the startup disk reads so within a few seconds
+    local i
+    for (( i = 0; i < 10; i++ )); do
+        [[ "$(md /)" == "$1" ]] && return 0
+        sleep 1
+    done
+    return 1
+}
+md_set() { # md_set <on|off> — the startup disk and its Data volume
+    sudo -n mdutil -i "$1" / > /dev/null 2>&1
+    [[ -d "$DATA" ]] && sudo -n mdutil -i "$1" "$DATA" > /dev/null 2>&1
+    md_is "$1"
+}
+# last_act <item key> — the action of its last row in the history
+last_act() { awk -F '\t' -v k="$1" '$2 == k { a = $3 } END { print a }' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null; }
 empty() { [[ -d "$1" && -z "$(find "$1" -mindepth 1 2>/dev/null)" ]]; }
 untouched() { [[ "$(find "$1" -type f | wc -l | tr -d ' ')" == "$2" ]]; }
 
@@ -121,11 +139,7 @@ qo_cleanup() {
         killall Dock 2>/dev/null
     fi
     [[ "$(fw_all)" == "$fw0" ]] || fw_put "$fwv0"
-    # Turned on by the plan where the runner had it off: back off.
-    if [[ "$spot0" == off && "$(md /)" == on ]]; then
-        sudo -n mdutil -i off / > /dev/null 2>&1
-        [[ -d "$DATA" ]] && sudo -n mdutil -i off "$DATA" > /dev/null 2>&1
-    fi
+    [[ "$(md /)" == "$spot0" ]] || md_set "$spot0"
     [[ -d "$APP" ]] && "$LSREG" -u "$APP" > /dev/null 2>&1
     rm -f "$TR"/macopttest-qo-*.dmg
     rm -rf "$F"
@@ -160,6 +174,11 @@ blob "$F/Downloads/macopttest-qo-young.dmg" 1; touch -t "$(ago 5)" "$F/Downloads
 check "delayed_ack 2" sudo -n sysctl -w net.inet.tcp.delayed_ack=2
 defaults write com.apple.dock autohide-delay -float 1
 rec1=$(rec_all)
+# Spotlight off with no history: the plan offers it, R turns it off again.
+[[ "$spot0" == on ]] && md_set off
+spot_test=0
+[[ "$(md /)" == off ]] && spot_test=1
+(( spot_test == 1 )) || printf '     Spotlight not tested: indexing could not be turned off here\n'
 fw_on && fw_was=on || fw_was=off
 printf '     start: Spotlight %s, firewall %s, delayed_ack %s\n' "$spot0" "$fw_was" "$ack0"
 
@@ -185,6 +204,8 @@ check "plan: DerivedData" has en 78 '^ +Xcode DerivedData · '
 dev=$(row_no en 78 '✓ Developer caches')
 printf '     Developer caches: step %s\n' "$dev"
 check "Developer caches numbered" test -n "$dev"
+(( spot_test == 1 )) && check "plan: Spotlight" has en 78 'Spotlight indexing back on'
+check "plan: no note about choices" lacks en 78 'Left out, because you set it'
 
 # 2. Everything but Developer caches, with one y.
 if [[ -n "$dev" ]]; then
@@ -227,22 +248,36 @@ check "history: logs rc 0" eq "$(last_rc K_it_logs)" 0
 check "history: installers rc 0" eq "$(last_rc K_it_junk)" 0
 check "history: TCP rc 0" eq "$(last_rc K_it_tcp)" 0
 check "history: Dock rc 0" eq "$(last_rc K_it_dock)" 0
+check "history: marked as Quick optimize" eq "$(last_act K_it_tcp) $(last_act K_it_dock)" "K_act_qo K_act_qo"
+if (( spot_test == 1 )); then
+    check "Spotlight on" md_is on
+    check "Spotlight off kept for undo" eq "$(kept spl.root)" off
+    check "history: Spotlight by Quick optimize rc 0" eq "$(last_act K_it_spot) $(last_rc K_it_spot)" "K_act_qo 0"
+fi
 
-# 3. Again: only Developer caches is left, and it runs.
-HOME="$F" check "again" drive vi 50 <<'EOF'
+# 3. Again: Developer caches, and an old installer that is touched between
+# the plan and y: it is checked again and stays.
+blob "$F/Downloads/macopttest-qo-touch.dmg" 1; touch -t "$(ago 40)" "$F/Downloads/macopttest-qo-touch.dmg"
+HOME="$F" check "again" drive vi 50 <<EOF
 timeout 300
 key o
 expect Cache công cụ lập trình
+expect macopttest-qo-touch
+run touch "$F/Downloads/macopttest-qo-touch.dmg"
 key y
 timeout 600
 expect (Mọi bước đã chọn đều đã xong|không thành công|để nguyên|Để nguyên)
 key
 key q
 EOF
-for s in 'Cache của app không chạy' 'Log cũ hơn 7 ngày' 'File cài cũ hơn 30 ngày' \
+for s in 'Cache của app không chạy' 'Log cũ hơn 7 ngày' \
     'Bật tường lửa' 'Dock và hiệu ứng nhanh hơn' 'delayed_ack'; do
     check "again: no \"$s\"" lacks vi 50 "$s"
 done
+check "touched installer stays" test -f "$F/Downloads/macopttest-qo-touch.dmg"
+check "touched installer not in the Trash" test ! -e "$TR/macopttest-qo-touch.dmg"
+check "touched installer: listed as left alone" has vi 50 'Để nguyên, như đã báo ở trên'
+check "touched installer: not done" lacks vi 50 'Mọi bước đã chọn đều đã xong'
 check "DerivedData emptied" empty "$DD"
 check "history: Developer caches rc 0" eq "$(last_rc K_it_devcache)" 0
 
@@ -264,4 +299,41 @@ EOF
 check "recommended set back" eq "$(rec_all)" "$rec1"
 check "firewall back" eq "$(fw_all)" "$fw0"
 check "delayed_ack back to 2" eq "$(ack)" 2
-check "history: TCP undo rc 0" eq "$(last_rc K_it_tcp)" 0
+check "history: TCP by Put back rc 0" eq "$(last_act K_it_tcp) $(last_rc K_it_tcp)" "K_act_ra 0"
+if (( spot_test == 1 )); then
+    check "Spotlight off again (spl_undo)" md_is off
+    check "history: Spotlight by Put back rc 0" eq "$(last_act K_it_spot) $(last_rc K_it_spot)" "K_act_ra 0"
+fi
+
+# 5. Changes by O and R are not the user's choices: offered again.
+HOME="$F" check "offered again" drive en 50 <<'EOF'
+timeout 300
+key o
+expect TCP delayed_ack back to 3
+key 0
+home
+key q
+EOF
+check "again: no note about choices" lacks en 50 'Left out, because you set it'
+(( spot_test == 1 )) && check "again: Spotlight offered" has en 50 'Spotlight indexing back on'
+
+# 6. delayed_ack 0 set on its own screen (for SMB): left out, with the note.
+HOME="$F" check "set on its screen, then O" drive en 50 <<'EOF'
+timeout 300
+key 3
+key 6
+key 1
+expect Type y then Enter
+key y
+expect Done
+key
+home
+key o
+expect Left out, because you set it
+key 0
+home
+key q
+EOF
+check "delayed_ack 0 (set on its screen)" eq "$(ack)" 0
+check "history: TCP Apply rc 0" eq "$(last_act K_it_tcp) $(last_rc K_it_tcp)" "K_act_apply 0"
+check "TCP step left out" eq "$(scr en 50 | sed -n '/<<key o>>/,$p' | grep -c 'TCP delayed_ack back to 3')" 0
