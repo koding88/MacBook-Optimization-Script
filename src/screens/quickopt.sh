@@ -308,11 +308,12 @@ qo_scan() {
 qo_do() {
     local w
     CUR_ITEM="$1"
-    # An item missing from the menu cannot run: said at the end, not skipped.
+    # An item missing from the menu cannot run: left alone, said at the end.
     if ! CUR_G=$(ra_group "$1"); then
-        QO_FAIL[${#QO_FAIL[@]}]="$(t "$1")"
+        QO_LEFT[${#QO_LEFT[@]}]="$(t "$1") $G_SEP $(t K_qo_nomenu)"
         return 0
     fi
+    QO_DID=1
     shift
     ACT_RC=""; ACT_LEFT=0
     "$@"
@@ -381,6 +382,7 @@ qo_run() { # qo_run <step>
         sms)
             pm_read
             v=$(pm_val "${PM_SECS%% *}" sms)
+            # sms_on sets 1; what is kept for undo is the 0 it replaces.
             [[ "$v" == 0 ]] && keep=(sms.value 0)
             qo_do K_it_sms qo_keep sms_on ${keep[@]+"${keep[@]}"} ;;
         cache)
@@ -519,14 +521,15 @@ screen_quick_opt() {
         printf '\n'
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fi
-    # QO_RAN and QO_NFAIL count plan steps; the lists name each action.
+    # QO_RAN and QO_NFAIL count plan steps that ran an action (QO_DID); the
+    # lists name each action.
     QO_FAIL=(); QO_LEFT=(); QO_PART=(); QO_RAN=0; QO_NFAIL=0
     ACT_BATCH=1; ACT_AUTO=1
     for (( i = 0; i < n; i++ )); do
         (( QO_ON[i] == 1 )) || continue
-        k=${#QO_FAIL[@]}
+        k=${#QO_FAIL[@]}; QO_DID=0
         qo_run "${QO_ID[i]}"
-        QO_RAN=$(( QO_RAN + 1 ))
+        (( QO_DID == 1 )) && QO_RAN=$(( QO_RAN + 1 ))
         (( ${#QO_FAIL[@]} > k )) && QO_NFAIL=$(( QO_NFAIL + 1 ))
     done
     ACT_AUTO=0; ACT_BATCH=0

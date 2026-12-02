@@ -132,7 +132,9 @@ need_finder_trash "Quick optimize"
 unset HOMEBREW_CACHE GOMODCACHE GOPATH npm_config_cache NPM_CONFIG_CACHE XDG_CACHE_HOME XDG_DATA_HOME
 
 ack0=$(ack); rec0=$(rec_all); fw0=$(fw_all); fwv0=$(fw_vals); spot0=$(md /)
-qo_cleanup() {
+# From here on, the runner's settings go back however the case stops (a
+# failed step, Ctrl-C, a job timeout).
+qo_restore() {
     [[ "$(ack)" == "$ack0" ]] || sudo -n sysctl -w "net.inet.tcp.delayed_ack=$ack0" > /dev/null
     if [[ "$(rec_all)" != "$rec0" ]]; then
         rec_put "$rec0"
@@ -140,6 +142,11 @@ qo_cleanup() {
     fi
     [[ "$(fw_all)" == "$fw0" ]] || fw_put "$fwv0"
     [[ "$(md /)" == "$spot0" ]] || md_set "$spot0"
+}
+trap qo_restore EXIT
+trap 'exit 130' INT TERM HUP
+qo_cleanup() {
+    qo_restore
     [[ -d "$APP" ]] && "$LSREG" -u "$APP" > /dev/null 2>&1
     rm -f "$TR"/macopttest-qo-*.dmg
     rm -rf "$F"
