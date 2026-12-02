@@ -173,7 +173,11 @@ def social(path):
     """The repository's social preview: the wordmark on the icon's dark
     background, the tagline and what macopt runs on."""
     from PIL import Image, ImageDraw, ImageFont
-    if not isinstance(ImageFont.load_default(size=20), ImageFont.FreeTypeFont):
+    try:
+        scalable = isinstance(ImageFont.load_default(size=20), ImageFont.FreeTypeFont)
+    except (TypeError, ImportError):   # before 10.1 there is no size
+        scalable = False
+    if not scalable:
         sys.exit('logo.py social: needs Pillow 10.1 or later built with FreeType '
                  '(its default font only scales then)')
     S, W, H = 20, 1280, 640
