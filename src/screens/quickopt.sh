@@ -364,7 +364,12 @@ qo_fw() {
 }
 
 # The settings kept for undo are read again right before the change, so a
-# value changed since the scan is the one put back.
+# value changed since the scan is the one put back. A value that cannot be
+# read then is never changed: Put everything back could not return it.
+qo_skip() { # qo_skip <item key> <reason key> — a step left alone before it ran
+    QO_LEFT[${#QO_LEFT[@]}]="$(qo_where "$1") $G_SEP $(t "$2")"
+}
+
 qo_run() { # qo_run <step>
     local i j keep=() boot v
     case "$1" in
@@ -372,19 +377,30 @@ qo_run() { # qo_run <step>
             spl_read
             [[ "$SPL_ROOT" == on || "$SPL_ROOT" == off ]] && keep=(spl.root "$SPL_ROOT")
             [[ "$SPL_DST" == on || "$SPL_DST" == off ]] && keep=(${keep[@]+"${keep[@]}"} spl.data "$SPL_DST")
-            qo_do K_it_spot qo_keep "spl_set on" ${keep[@]+"${keep[@]}"} ;;
+            if (( ${#keep[@]} == 0 )); then
+                qo_skip K_it_spot K_qo_unread
+            else
+                qo_do K_it_spot qo_keep "spl_set on" "${keep[@]}"
+            fi ;;
         tcp)
             tcp_read
+            v=${TCP_VAL[0]:-}
             # The boot it belongs to: a restart puts macOS's value back.
             boot=$(tcp_boot)
-            [[ "${TCP_VAL[0]}" =~ ^[0-2]$ ]] && keep=(tcp.delayed_ack "${TCP_VAL[0]}" ${boot:+tcp.boot "$boot"})
-            qo_do K_it_tcp qo_keep "tcp_ack_set 3" ${keep[@]+"${keep[@]}"} ;;
+            case "$v" in
+                0|1|2) qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$v" ${boot:+tcp.boot "$boot"} ;;
+                3)     qo_skip K_it_tcp K_ds_already ;;
+                *)     qo_skip K_it_tcp K_qo_unread ;;
+            esac ;;
         sms)
             pm_read
             v=$(pm_val "${PM_SECS%% *}" sms)
             # sms_on sets 1; what is kept for undo is the 0 it replaces.
-            [[ "$v" == 0 ]] && keep=(sms.value 0)
-            qo_do K_it_sms qo_keep sms_on ${keep[@]+"${keep[@]}"} ;;
+            case "$v" in
+                0) qo_do K_it_sms qo_keep sms_on sms.value 0 ;;
+                1) qo_skip K_it_sms K_ds_already ;;
+                *) qo_skip K_it_sms K_qo_unread ;;
+            esac ;;
         cache)
             CL_PICK=()
             for (( i = 0; i < ${#CC_SEL[@]}; i++ )); do CL_PICK[i]=$i; done
