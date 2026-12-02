@@ -21,9 +21,9 @@ fw_all() {
 }
 kept() { grep -E $'^(ds|tw|fw)\\.' "$MACOPT_STATE_DIR/saved.tsv" 2>/dev/null; }
 differs() { [[ "$1" != "$2" ]]; }
-# undo_rc <item key> — the result of its last Undo in the history
+# undo_rc <item key> — the result of its last run by Put everything back
 undo_rc() {
-    awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_undo" { rc = $4 } END { print rc }' \
+    awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_ra" { rc = $4 } END { print rc }' \
         "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null
 }
 rc_of() { "$@" > /dev/null 2>&1; printf '%s' "$?"; }

@@ -308,11 +308,14 @@ qo_scan() {
 qo_do() {
     local w
     CUR_ITEM="$1"
-    CUR_G=$(ra_group "$1") || return 0
+    # An item missing from the menu cannot run: said at the end, not skipped.
+    if ! CUR_G=$(ra_group "$1"); then
+        QO_FAIL[${#QO_FAIL[@]}]="$(t "$1")"
+        return 0
+    fi
     shift
     ACT_RC=""; ACT_LEFT=0
     "$@"
-    QO_RAN=$(( QO_RAN + 1 ))
     w=$(qo_where "$CUR_ITEM")
     case "$ACT_RC" in
         0)         (( ACT_LEFT == 0 )) || QO_PART[${#QO_PART[@]}]="$w" ;;
@@ -359,19 +362,27 @@ qo_fw() {
     fw_preset_run basic
 }
 
+# The settings kept for undo are read again right before the change, so a
+# value changed since the scan is the one put back.
 qo_run() { # qo_run <step>
-    local i j keep=() boot
+    local i j keep=() boot v
     case "$1" in
         spl)
+            spl_read
             [[ "$SPL_ROOT" == on || "$SPL_ROOT" == off ]] && keep=(spl.root "$SPL_ROOT")
             [[ "$SPL_DST" == on || "$SPL_DST" == off ]] && keep=(${keep[@]+"${keep[@]}"} spl.data "$SPL_DST")
             qo_do K_it_spot qo_keep "spl_set on" ${keep[@]+"${keep[@]}"} ;;
         tcp)
+            tcp_read
             # The boot it belongs to: a restart puts macOS's value back.
             boot=$(tcp_boot)
-            qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$QO_ACK" ${boot:+tcp.boot "$boot"} ;;
+            [[ "${TCP_VAL[0]}" =~ ^[0-2]$ ]] && keep=(tcp.delayed_ack "${TCP_VAL[0]}" ${boot:+tcp.boot "$boot"})
+            qo_do K_it_tcp qo_keep "tcp_ack_set 3" ${keep[@]+"${keep[@]}"} ;;
         sms)
-            qo_do K_it_sms qo_keep sms_on sms.value 0 ;;
+            pm_read
+            v=$(pm_val "${PM_SECS%% *}" sms)
+            [[ "$v" == 0 ]] && keep=(sms.value 0)
+            qo_do K_it_sms qo_keep sms_on ${keep[@]+"${keep[@]}"} ;;
         cache)
             CL_PICK=()
             for (( i = 0; i < ${#CC_SEL[@]}; i++ )); do CL_PICK[i]=$i; done
@@ -438,7 +449,7 @@ qo_summary() {
         (( ${#QO_LEFT[@]} + ${#QO_PART[@]} == 0 )) && ra_box_text "$(t K_qo_ok)"
     else
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        qo_box_list "$(printf "$(t K_qo_fail)" "${#QO_FAIL[@]}" "$QO_RAN")" "${QO_FAIL[@]}"
+        qo_box_list "$(printf "$(t K_qo_fail)" "$QO_NFAIL" "$QO_RAN")" "${QO_FAIL[@]}"
     fi
     (( ${#QO_PART[@]} > 0 )) && qo_box_list "$(t K_qo_part)" "${QO_PART[@]}"
     (( ${#QO_LEFT[@]} > 0 )) && qo_box_list "$(t K_qo_left)" "${QO_LEFT[@]}"
@@ -508,10 +519,15 @@ screen_quick_opt() {
         printf '\n'
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fi
-    QO_FAIL=(); QO_LEFT=(); QO_PART=(); QO_RAN=0
+    # QO_RAN and QO_NFAIL count plan steps; the lists name each action.
+    QO_FAIL=(); QO_LEFT=(); QO_PART=(); QO_RAN=0; QO_NFAIL=0
     ACT_BATCH=1; ACT_AUTO=1
     for (( i = 0; i < n; i++ )); do
-        (( QO_ON[i] == 1 )) && qo_run "${QO_ID[i]}"
+        (( QO_ON[i] == 1 )) || continue
+        k=${#QO_FAIL[@]}
+        qo_run "${QO_ID[i]}"
+        QO_RAN=$(( QO_RAN + 1 ))
+        (( ${#QO_FAIL[@]} > k )) && QO_NFAIL=$(( QO_NFAIL + 1 ))
     done
     ACT_AUTO=0; ACT_BATCH=0
     CUR_G="$save_g"; CUR_ITEM="$save_it"
