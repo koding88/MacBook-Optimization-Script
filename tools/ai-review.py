@@ -236,22 +236,33 @@ def ask(key, model, prompt):
     # A thinking model can spend its whole answer on thinking and say nothing:
     # then once more, without thinking. ASK_NOTE says what happened.
     global ASK_NOTE
-    done = []
+    ASK_NOTE = ''
+    why = []
     for think in (None, False):
         req = {'model': model, 'stream': False, 'format': SCHEMA, 'messages': msgs,
                'options': {'temperature': 0.2}}
         if think is not None:
             req['think'] = think
-        reply = chat(key, req, 900)
+        try:
+            reply = chat(key, req, 900)
+        except SystemExit as e:
+            if think is None:
+                raise
+            # e.g. a model that cannot turn thinking off
+            why.append('the second try was refused (%s)' % e)
+            break
         m = reply.get('message') or {}
         content = (m.get('content') or '').strip()
+        stop = reply.get('done_reason') or 'unknown'
         print('answer: %d characters (thinking %d), done: %s%s' % (
-            len(content), len(m.get('thinking') or ''), reply.get('done_reason'),
+            len(content), len(m.get('thinking') or ''), stop,
             '' if think is None else ', without thinking'))
-        done.append(str(reply.get('done_reason')))
-        if json_object(content) is not None:
+        data = json_object(content)
+        if data is not None and (str(data.get('summary') or '').strip() or data['comments']):
             return content
-    ASK_NOTE = '%d tries, the model stopped with: %s' % (len(done), ', '.join(done))
+        why.append('%s (stopped: %s)' % ('nothing' if not content else
+                                          'no JSON object' if data is None else 'an empty review', stop))
+    ASK_NOTE = '%d tries: %s' % (len(why), '; '.join(why))
     return ''
 
 
@@ -334,6 +345,7 @@ def main(argv):
         model, _ = model_name(key, want)
         answer = ask(key, model, prompt)
     body, comments = build(answer, ok, model, head, cut)
+    failed = not answer.strip()
     review = {'commit_id': head, 'event': 'COMMENT', 'body': body, 'comments': comments}
     if dry:
         print(json.dumps(review, indent=2, ensure_ascii=False))
@@ -352,6 +364,10 @@ def main(argv):
                                   if lines else '')}
         call('%s/repos/%s/pulls/%s/reviews' % (GITHUB, repo, n), gh, review, 'POST')
         print('posted in the body: %d comments' % len(comments))
+    if failed:
+        # Said in the review too; the run fails so no one reads it as clean.
+        print('::error::the model gave no usable answer: %s' % ASK_NOTE)
+        return 1
     return 0
 
 
