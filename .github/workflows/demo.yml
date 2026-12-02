@@ -7,6 +7,11 @@ name: demo
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version shown in the header (e.g. 2.0.0); empty takes the latest release tag
+        required: false
+        default: ''
   pull_request:
     branches: [develop]
     paths:
@@ -30,6 +35,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      # The header shows a version, not the commit a checkout would show.
+      - name: Version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          v="${VERSION:-$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')}"
+          v="${v#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || { echo "::error::not a version: $v"; exit 1; }
+          sed -i '' "s/^MACOPT_VERSION=\"dev\"\$/MACOPT_VERSION=\"$v\"/" bin/macopt
+          grep -qx "MACOPT_VERSION=\"$v\"" bin/macopt
+          echo "version: $v"
 
       - name: Install vhs
         env:
