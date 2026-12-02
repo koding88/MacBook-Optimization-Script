@@ -112,10 +112,32 @@ def steps(url, token, data=None, method=None, timeout=60, accept=None):
 r.call = steps
 eq('prose, then an empty review: no answer', r.ask('k', 'm', 'p'), '')
 eq('prose, then an empty review: why', r.ASK_NOTE, '2 tries: no JSON object (stopped: stop); an empty review (stopped: stop)')
+asked = []
 def fine(url, token, data=None, method=None, timeout=60, accept=None):
-    return {'message': {'content': '' if 'tools' in data else '{"summary": "fine", "comments": []}'}}
+    if 'tools' in data:
+        return {'message': {'content': ''}}
+    asked.append(data.get('think', 'default'))
+    return {'message': {'content': '{"summary": "fine", "comments": []}'}}
 r.call = fine
 eq('a good answer clears the old note', (r.ask('k', 'm', 'p'), r.ASK_NOTE), ('{"summary": "fine", "comments": []}', ''))
+eq('a good answer: asked once', asked, ['default'])
+# urllib raises on a 4xx (how Ollama refuses think: false): named, not a traceback.
+import io, urllib.error
+def http400(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data or 'think' not in data:
+        return {'message': {'content': ''}, 'done_reason': 'length'}
+    raise urllib.error.HTTPError(url, 400, 'Bad Request', {}, io.BytesIO(b'{"error": "m does not support thinking"}'))
+r.call = http400
+eq('http 400 on the retry: no crash', r.ask('k', 'm', 'p'), '')
+eq('http 400 on the retry: said', 'the second try failed (ollama: HTTP 400 m does not support thinking)' in r.ASK_NOTE, True)
+def down(url, token, data=None, method=None, timeout=60, accept=None):
+    raise urllib.error.URLError('connection refused')
+r.call = down
+try:
+    r.chat('k', {}, 5); got = 'no error'
+except SystemExit as e:
+    got = str(e)
+eq('network error: named', got, 'ollama: <urlopen error connection refused>')
 # A model that will not turn thinking off: the second try ends the asking.
 def nothink(url, token, data=None, method=None, timeout=60, accept=None):
     if 'tools' in data or 'think' not in data:
