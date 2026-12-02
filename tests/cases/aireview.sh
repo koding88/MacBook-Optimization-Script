@@ -123,7 +123,21 @@ def nothink(url, token, data=None, method=None, timeout=60, accept=None):
     return {'error': 'model does not support thinking'}
 r.call = nothink
 eq('think refused: no crash', r.ask('k', 'm', 'p'), '')
-eq('think refused: said', 'the second try was refused (ollama: model does not support thinking)' in r.ASK_NOTE, True)
+eq('think refused: said', 'the second try failed (ollama: model does not support thinking)' in r.ASK_NOTE, True)
+# An error on the first try is not swallowed into the note: the run stops with it.
+def firstbad(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data:
+        return {'message': {'content': ''}}
+    return {'error': 'unauthorized'}
+r.call = firstbad
+try:
+    r.ask('k', 'm', 'p'); first = 'no error'
+except SystemExit as e:
+    first = str(e)
+eq('first try error: raised', first, 'ollama: unauthorized')
+# A note with a mention and newlines is made safe in the review body.
+r.ASK_NOTE = 'x\n@someone'
+eq('note made safe', '@\u200bsomeone' in r.build('', True, 'm', 'abc1234')[0], True)
 r.call = lambda url, token, data=None, **k: {'error': "model 'x' not found"}
 try:
     r.ask('k', 'm', 'p'); fails.append('an Ollama error was not raised')
