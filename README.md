@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/koding88/MacBook-Optimization-Script/releases"><img alt="Release" src="https://img.shields.io/github/v/release/koding88/MacBook-Optimization-Script?include_prereleases&sort=semver"></a>
+  <a href="https://github.com/koding88/MacBook-Optimization-Script/releases"><img alt="Release" src="https://img.shields.io/github/v/release/koding88/MacBook-Optimization-Script"></a>
   <img alt="macOS 10.15 or later" src="https://img.shields.io/badge/macOS-10.15%2B-lightgrey?logo=apple">
   <img alt="Intel and Apple silicon" src="https://img.shields.io/badge/Intel%20%C2%B7%20Apple%20silicon-supported-lightgrey">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
