@@ -3,3 +3,6 @@ contact_links:
   - name: Question or help
     url: https://github.com/koding88/MacBook-Optimization-Script/discussions/categories/q-a
     about: Ask in Discussions, Q&A.
+  - name: Security vulnerability
+    url: https://github.com/koding88/MacBook-Optimization-Script/security/advisories/new
+    about: Report it privately, not in a public issue.
