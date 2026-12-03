@@ -1,6 +1,9 @@
 # Contributing to macopt
 
 Thanks for helping. Please read this page before opening a pull request.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Report a security problem privately, as [SECURITY.md](SECURITY.md) explains,
+not in an issue.
 
 ## Branches
 
