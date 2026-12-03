@@ -40,12 +40,11 @@ cannot write there; open it like any app, it runs macopt in Terminal) and the
 folder needs it). The download is checked
 against its `.sha256` before anything is written.
 
-- **Betas:** until the first stable release, use the install line in the notes
-  of the [newest pre-release](https://github.com/koding88/MacBook-Optimization-Script/releases).
-  Later, add `-s -- --beta` after `bash` to get the newest beta.
-- **One version:** add `-s -- --version 2.0.0-beta.1` after `bash`.
-- **Homebrew** (command only, from the first stable release):
-  `brew install koding88/tap/macopt`.
+- **Betas:** add `-s -- --beta` after `bash` to get the newest release,
+  [pre-releases](https://github.com/koding88/MacBook-Optimization-Script/releases)
+  included.
+- **One version:** add `-s -- --version 2.0.0` after `bash`.
+- **Homebrew** (command only): `brew install koding88/tap/macopt`.
 - **From source:** `git clone` the repository and run `./bin/macopt`.
 
 **Update:** press `U` in macopt. It shows the newest release (a beta sees
