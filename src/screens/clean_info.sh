@@ -302,6 +302,7 @@ spa_browse() {
                         d:"?") SPA_MSG="$(t K_spa_cant)" ;;
                         d:*)   dir="$dir/${SPA_NAMES[i]}" ;;
                         v:*)   SPA_MSG="$(t K_spa_isvol)" ;;
+                        l:*)   SPA_MSG="$(t K_spa_link)" ;;
                         *)     SPA_MSG="$(t K_spa_file)" ;;
                     esac
                 else
