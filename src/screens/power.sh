@@ -32,8 +32,8 @@ pw_batt_draw() {
     [[ -n "$FL_LOAD_W" ]] && mon_row "$(t K_pw_load)" "$FL_LOAD_W W"
     if [[ -n "$FL_BATT_W" ]]; then
         case "$FL_BATT_W" in
-            -*)          v="$FL_BATT_W W $G_SEP $(t K_pw_out)" ;;
             0.0|-0.0)    v="0 W" ;;
+            -*)          v="$FL_BATT_W W $G_SEP $(t K_pw_out)" ;;
             *)           v="+$FL_BATT_W W $G_SEP $(t K_pw_into)" ;;
         esac
         mon_row "$(t K_pw_battery)" "$v"
