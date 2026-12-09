@@ -43,7 +43,7 @@ tag_for() {
     local json
     json=$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases?per_page=30") \
         || die "cannot reach GitHub to find the release"
-    osascript -l JavaScript - "$json" "$1" <<'EOF'
+    osascript -l JavaScript - "$json" "$1" <<'EOF' || die "cannot read GitHub's list of releases"
 function run(a) {
     var list = JSON.parse(a[0]), beta = a[1] === "1", best = "", top = null;
     for (var i = 0; i < list.length; i++) {
@@ -106,9 +106,9 @@ main() {
         fi
     else
         if [[ -n "$want" ]]; then tag="v${want#v}"
-        elif (( beta )); then tag=$(tag_for 1)
+        elif (( beta )); then tag=$(tag_for 1) || exit 1
         elif [[ -n "$MACOPT_INSTALL_VERSION" ]]; then tag="v$MACOPT_INSTALL_VERSION"
-        else tag=$(tag_for 0)
+        else tag=$(tag_for 0) || exit 1
         fi
         [[ -n "$tag" ]] || die "no macopt release found$( (( beta )) || printf ' (only betas so far? add --beta)')"
         say "Downloading macopt ${tag#v}…"
