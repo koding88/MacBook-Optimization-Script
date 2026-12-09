@@ -18,6 +18,12 @@ if [[ -n "${LC_ALL:-}" ]]; then
     unset LC_ALL
 fi
 export LC_NUMERIC=C
+# Text is cut by character, which bash only knows under a UTF-8 LC_CTYPE: C,
+# C.UTF-8 or a locale macOS lacks (vi_VN.UTF-8) would cut a letter in half.
+case "$(locale charmap 2>/dev/null)" in
+    UTF-8) ;;
+    *) export LC_CTYPE=UTF-8 ;;
+esac
 
 MACOPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # A release build writes its version here (tools/build-release.sh). From a git
