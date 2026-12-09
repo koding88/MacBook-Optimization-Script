@@ -27,6 +27,48 @@ file_write() {
     return 1
 }
 
+# state_lock — history.tsv and saved.tsv are read, changed and written whole:
+# one macopt at a time, so two windows cannot drop each other's lines. The
+# lock is a symlink to the holder's pid ($$, the same inside task_run). One
+# left by a macopt that is gone (Ctrl-C, crash), or older than 10 s, is
+# removed, by one waiter at a time (.lock.break) that checks it again first.
+# 1 after about 7 s, or at once when the folder cannot be written.
+state_lock() {
+    local lock="$STATE_DIR/.lock" i
+    [[ -d "$STATE_DIR" ]] || mkdir -p -m 700 "$STATE_DIR" 2>/dev/null || return 1
+    [[ -O "$STATE_DIR" && -w "$STATE_DIR" ]] || return 1
+    # A folder there is not macopt's: ln would make the link inside it.
+    [[ -d "$lock" && ! -L "$lock" || -d "$lock.break" && ! -L "$lock.break" ]] && return 1
+    for (( i = 0; i < 100; i++ )); do
+        ln -sn "$$" "$lock" 2>/dev/null && return 0
+        if state_stale "$lock" && ln -sn "$$" "$lock.break" 2>/dev/null; then
+            state_stale "$lock" && rm -f "$lock"
+            rm -f "$lock.break"
+            continue
+        fi
+        state_stale "$lock.break" && rm -f "$lock.break"
+        sleep 0.05
+    done
+    return 1
+}
+
+state_stale() { # state_stale <lock> — 0 when its holder is gone or it is old
+    local p age
+    # Not a symlink (a plain file): no macopt made it.
+    [[ -e "$1" && ! -L "$1" ]] && return 0
+    p=$(readlink "$1" 2>/dev/null) || return 1
+    age=$(stat -f %m "$1" 2>/dev/null)
+    [[ "$age" =~ ^[0-9]+$ ]] && age=$(( $(date +%s) - age )) || age=0
+    [[ "$p" =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null && (( age <= 10 )) && return 1
+    # Read again: a holder that let go and quit in between left no lock.
+    [[ "$(readlink "$1" 2>/dev/null)" == "$p" ]]
+}
+
+state_unlock() {
+    [[ "$(readlink "$STATE_DIR/.lock" 2>/dev/null)" == "$$" ]] && rm -f "$STATE_DIR/.lock"
+    return 0
+}
+
 tilde() { # tilde <path> — shorter on screen: $HOME becomes ~
     case "$1" in
         "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
@@ -55,14 +97,18 @@ config_write_lang() {
 # ---------------------------------------------------------------- history
 # One line per run: <epoch> TAB <item key> TAB <action key> TAB <exit code>
 history_add() { # history_add <item key> <action key> <exit code>
-    local line
+    local line rc
     # An unreadable file would be replaced by just the new line.
     [[ ! -e "$STATE_HISTORY" || -r "$STATE_HISTORY" ]] || return 1
     printf -v line '%s\t%s\t%s\t%s' "$(date +%s)" "$1" "$2" "$3"
+    state_lock || return 1
     {
         [[ -f "$STATE_HISTORY" ]] && tail -n "$(( STATE_HISTORY_MAX - 1 ))" "$STATE_HISTORY"
         printf '%s\n' "$line"
     } | file_write "$STATE_HISTORY"
+    rc=$?
+    state_unlock
+    return "$rc"
 }
 
 # history_lines <count> — newest first; malformed lines are skipped.
@@ -88,19 +134,29 @@ saved_get() { # saved_get <key> — prints the value; 1 when absent or malformed
 }
 
 saved_set() { # saved_set <key> <value>
+    local rc
     [[ "$1" =~ ^[A-Za-z0-9_.-]+$ && "$2" =~ ^[A-Za-z0-9_.-]+$ ]] || return 1
     # Unreadable: stop, rather than write a file missing the other keys.
     [[ ! -e "$STATE_SAVED" || -r "$STATE_SAVED" ]] || return 1
+    state_lock || return 1
     {
         saved_others "$1"
         printf '%s\t%s\n' "$1" "$2"
     } | file_write "$STATE_SAVED"
+    rc=$?
+    state_unlock
+    return "$rc"
 }
 
 saved_del() { # saved_del <key>
+    local rc
     [[ -f "$STATE_SAVED" ]] || return 0
     [[ -r "$STATE_SAVED" ]] || return 1
+    state_lock || return 1
     saved_others "$1" | file_write "$STATE_SAVED"
+    rc=$?
+    state_unlock
+    return "$rc"
 }
 
 saved_others() { # every well-formed line except <key>
