@@ -238,6 +238,12 @@ tw_is() { # tw_is <id> <value>
 # are not known.
 tw_good() {
     tw_same "$1" "$TW_WANT" && return 0
+    # Screenshot type JPG is jpg. Only here: a write and its undo stay exact.
+    if [[ "$TW_TYPE" == string ]]; then
+        [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" \
+            == "$(printf '%s' "$TW_WANT" | tr '[:upper:]' '[:lower:]')" ]]
+        return
+    fi
     [[ "$TW_TYPE" == float || "$TW_TYPE" == int ]] || return 1
     [[ "$1" =~ ^[0-9.]+$ && "$TW_WANT" =~ ^[0-9.]+$ ]] || return 1
     awk -v a="$1" -v b="$TW_WANT" 'BEGIN { exit !(a - b < 1e-9) }'
