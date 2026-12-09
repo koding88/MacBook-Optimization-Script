@@ -42,7 +42,7 @@ mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final n
 # an option ("1" then Enter) while it refreshes. Without colour (pipes,
 # NO_COLOR) or with --no-clear it draws once.
 mon_live() {
-    local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" body frame rows prompt
+    local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" body frame rows cols lines line n prompt
     MON_KEY=""
 
     if (( UI_COLOR == 0 )) || [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
@@ -77,8 +77,18 @@ mon_live() {
         frame="$body"$'\n\n'"$(mon_hint "$(t K_mon_auto) $(t "$hint")")"$'\n\n'
         # A frame taller than the window would scroll on every redraw and
         # push its top out of sight: draw it once instead.
-        read -r rows _ < <(stty size 2>/dev/null < /dev/tty)
-        if [[ "$rows" =~ ^[0-9]+$ ]] && (( $(printf '%s\n' "$frame" | wc -l) >= rows )); then
+        # In a window narrower than the pane (W is at least 50) lines wrap:
+        # count the rows each line takes, in cells.
+        read -r rows cols < <(stty size 2>/dev/null < /dev/tty)
+        lines=$(printf '%s\n' "$frame" | wc -l)
+        if [[ "$cols" =~ ^[1-9][0-9]*$ ]] && (( cols < W )); then
+            lines=0
+            while IFS= read -r line; do
+                n=$(vis_width "$line")
+                lines=$(( lines + (n > cols ? (n + cols - 1) / cols : 1) ))
+            done <<< "$frame"
+        fi
+        if [[ "$rows" =~ ^[0-9]+$ ]] && (( lines >= rows )); then
             screen_clear
             printf '%s\n\n%s\n\n%s' "$body" "$(mon_hint "$(t "$hint")")" "$prompt"
             mon_keys 0
