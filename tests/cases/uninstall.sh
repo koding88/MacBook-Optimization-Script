@@ -108,7 +108,7 @@ for f in "${LEFT[@]}" "${KEEP[@]}"; do
     if [[ -f "$f" ]]; then
         SEEDED[${#SEEDED[@]}]="$f"
     else
-        printf '     could not seed %s\n' "$f"
+        printf '     skip %s: could not seed it\n' "$f"
     fi
 done
 seeded() { printf '%s\n' ${SEEDED[@]+"${SEEDED[@]}"} | grep -Fxq "$1"; }

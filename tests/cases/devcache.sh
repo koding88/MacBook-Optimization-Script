@@ -40,8 +40,8 @@ if command -v go > /dev/null 2>&1; then
     printf '     go modcache: %s\n' "$GOMC"
     [[ "$GOMC" == "$F"/* ]] && use_go=1
 fi
-(( use_npm == 1 )) || printf '     npm not tested: no npm, or its cache is outside the fake home\n'
-(( use_go == 1 )) || printf '     go not tested: no go, or its module cache is outside the fake home\n'
+(( use_npm == 1 )) || printf '     skip npm: no npm, or its cache is outside the fake home\n'
+(( use_go == 1 )) || printf '     skip go: no go, or its module cache is outside the fake home\n'
 
 if (( use_npm == 1 )); then
     blob "$NPMC/content-v2/sha512/ab/cd/macopttest" 3
