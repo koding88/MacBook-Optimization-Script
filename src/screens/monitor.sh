@@ -252,23 +252,23 @@ mon_disk_draw() {
 screen_mon_disk() { mon_live disk_read mon_disk_draw 5; }
 
 # ---------------------------------------------------------------- network
-# Throughput is the counter difference between two refreshes.
-NET_PREV_RX=""; NET_PREV_TX=""; NET_PREV_T=0; NET_PREV_IF=""
-
+# Throughput is the counter difference over one second: bash 3.2 counts time
+# only in whole seconds, so the time between two refreshes is not known.
 mon_net_collect() {
-    local now=$SECONDS dt
+    local rx tx
     net_read
     NET_RATE_RX=""; NET_RATE_TX=""
-    if [[ "$NET_IF" == "$NET_PREV_IF" && "$NET_PREV_RX" =~ ^[0-9]+$ && "$NET_RX" =~ ^[0-9]+$ ]]; then
-        dt=$(( now - NET_PREV_T ))
-        if (( dt > 0 )); then
-            NET_RATE_RX=$(( (NET_RX - NET_PREV_RX) / dt ))
-            NET_RATE_TX=$(( (NET_TX - NET_PREV_TX) / dt ))
-            (( NET_RATE_RX < 0 )) && NET_RATE_RX=0
-            (( NET_RATE_TX < 0 )) && NET_RATE_TX=0
-        fi
-    fi
-    NET_PREV_RX="$NET_RX"; NET_PREV_TX="$NET_TX"; NET_PREV_T=$now; NET_PREV_IF="$NET_IF"
+    [[ "$NET_RX" =~ ^[0-9]+$ ]] || return 0
+    rx="$NET_RX"; tx="$NET_TX"
+    # Only the counters again, so the window stays one second long.
+    sleep 1
+    net_bytes
+    [[ "$NET_RX" =~ ^[0-9]+$ ]] || return 0
+    NET_RATE_RX=$(( NET_RX - rx ))
+    NET_RATE_TX=$(( NET_TX - tx ))
+    (( NET_RATE_RX < 0 )) && NET_RATE_RX=0
+    (( NET_RATE_TX < 0 )) && NET_RATE_TX=0
+    return 0
 }
 
 # mon_net_draw_basic — the connection rows; 1 when there is no connection
@@ -299,10 +299,7 @@ mon_net_draw() {
         mon_row "$(t K_net_up)" "${C_MUTED}…${C_RESET}"
     fi
 }
-screen_mon_net() {
-    NET_PREV_IF=""
-    mon_live mon_net_collect mon_net_draw 2
-}
+screen_mon_net() { mon_live mon_net_collect mon_net_draw 1; }
 
 # ---------------------------------------------------------------- temperature
 mon_therm_collect() {
