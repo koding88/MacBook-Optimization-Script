@@ -509,6 +509,8 @@ dc_clean() {
         (( r == 0 )) || rc=$r
         ran=$(( ran + 1 ))
         a=$(cl_kb "${DC_P[i]}")
+        # npm and Go remove the folder itself: gone means nothing is left.
+        [[ -z "$a" && ! -e "${DC_P[i]}" && ! -L "${DC_P[i]}" ]] && a=0
         printf '    %s%s%s\n' "$C_MUTED" \
             "$(trunc_text "$(( W - 4 ))" "$(cl_size "${b:-}") → $(cl_size "${a:-}")")" "$C_RESET"
         before=$(( before + ${b:-0} ))
