@@ -191,7 +191,7 @@ rec1=$(rec_all)
 [[ "$spot0" == on ]] && md_set off
 spot_test=0
 [[ "$(md /)" == off ]] && spot_test=1
-(( spot_test == 1 )) || printf '     Spotlight not tested: indexing could not be turned off here\n'
+(( spot_test == 1 )) || printf '     skip Spotlight: indexing could not be turned off here\n'
 fw_on && fw_was=on || fw_was=off
 printf '     start: Spotlight %s, firewall %s, delayed_ack %s\n' "$spot0" "$fw_was" "$ack0"
 
