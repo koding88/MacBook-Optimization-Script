@@ -424,16 +424,18 @@ jk_inst() {
 
 # ---------------------------------------------------------------- build folders
 # jk_bd_roots — JK_ROOTS: the usual project folders that exist, by their real
-# path (a case-insensitive disk would otherwise list ~/Projects twice)
+# path, one per device:inode (a case-insensitive disk would otherwise list
+# ~/Projects twice: pwd -P keeps the case as typed)
 jk_bd_roots() {
-    local d real seen=" "
+    local d real id seen=" "
     JK_ROOTS=()
     for d in dev Developer Projects projects code Code src GitHub git workspace; do
         d="$HOME/$d"
         [[ -d "$d" && ! -L "$d" ]] || continue
         real=$(cd -P "$d" 2>/dev/null && pwd -P) || continue
-        [[ "$seen" == *" $real "* ]] && continue
-        seen+="$real "
+        id=$(stat -f '%d:%i' "$real" 2>/dev/null) || continue
+        [[ "$seen" == *" $id "* ]] && continue
+        seen+="$id "
         JK_ROOTS[${#JK_ROOTS[@]}]="$real"
     done
 }
