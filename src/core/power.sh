@@ -513,10 +513,16 @@ chg_rollback() {
     chg_unfiles
 }
 
-# chg_stop — unload the job; not loaded is fine
+# chg_stop — unload the job; not loaded is fine. Like chg_start: launchd can
+# still be busy with it right after the bootout, so it is checked a few times.
 chg_stop() {
+    local i
     sudo -n /bin/launchctl bootout "system/$CHG_LABEL" 2>/dev/null
-    ! sudo -n /bin/launchctl print "system/$CHG_LABEL" >/dev/null 2>&1
+    for i in 1 2 3 4 5; do
+        sudo -n /bin/launchctl print "system/$CHG_LABEL" >/dev/null 2>&1 || return 0
+        sleep 1
+    done
+    return 1
 }
 
 # chg_unfiles — remove the service files
