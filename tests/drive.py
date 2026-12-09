@@ -14,6 +14,8 @@ Steps, one per line:
   home           press 0 until the main menu shows (at most 6 times)
   run <command>  wait until the screen is still, then run a shell command
                  (e.g. change a file between a scan and the answer to it)
+  resize <cols>  give the terminal another width, as a person dragging the
+                 window would (the screen gets SIGWINCH)
 
 DRIVE_BIN runs another macopt than ./bin/macopt (an installed copy).
 The raw session goes to <log>. Exit status: 0 when every step passed and
@@ -23,6 +25,7 @@ import os
 import pty
 import re
 import select
+import signal
 import subprocess
 import struct
 import sys
@@ -150,6 +153,12 @@ for step in steps:
         subprocess.run(arg, shell=True, check=False)
     elif cmd == 'sleep':
         pump(float(arg))
+    elif cmd == 'resize':
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 100, int(arg), 0, 0))
+        try:
+            os.kill(pid, signal.SIGWINCH)
+        except OSError:
+            pass
     elif cmd == 'timeout':
         limit = float(arg)
     else:
