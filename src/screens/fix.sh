@@ -51,16 +51,21 @@ screen_crash() { view_static cr_collect cr_draw; }
 # ---------------------------------------------------------------- fonts and safe mode
 # Safe mode clears the font caches and skips fonts macOS did not install
 # (Apple 116946). macopt does not clear font caches itself: see the report.
+# -json gives "safe_boot" / "normal_boot" whatever the Mac's language; the
+# text, the fallback, is translated ("Chế độ khởi động: An toàn"), so a value
+# not known here draws no row rather than a wrong one.
 font_collect() {
-    FONT_BOOT=$(system_profiler SPSoftwareDataType 2>/dev/null | awk -F': *' '/Boot Mode:/ { print $2; exit }')
+    FONT_BOOT=$(system_profiler -json SPSoftwareDataType 2>/dev/null \
+        | sed -nE 's/.*"boot_mode" *: *"([^"]*)".*/\1/p' | head -1)
+    [[ -n "$FONT_BOOT" ]] || FONT_BOOT=$(system_profiler SPSoftwareDataType 2>/dev/null \
+        | awk -F': *' '/Boot Mode:/ { print $2; exit }')
     return 0
 }
 
 font_draw() {
     case "$FONT_BOOT" in
-        Safe)   mon_row "$(t K_fo_boot)" "$(st "$C_YELLOW" "$(t K_fo_safe)")" ;;
-        "")     ;;
-        *)      mon_row "$(t K_fo_boot)" "$(t K_fo_normal)" ;;
+        safe_boot|Safe)     mon_row "$(t K_fo_boot)" "$(st "$C_YELLOW" "$(t K_fo_safe)")" ;;
+        normal_boot|Normal) mon_row "$(t K_fo_boot)" "$(t K_fo_normal)" ;;
     esac
     printf '\n'
     note "$(t K_fo_what)"
