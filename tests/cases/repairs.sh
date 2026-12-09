@@ -1,0 +1,126 @@
+# kind: read
+# Fix & repair › Repair home permissions, TRIM and Run periodic scripts, on
+# fake commands (tests/fake.sh), in a fake home folder: the home folder's
+# permissions saved first, the reset tried as the user and again with sudo,
+# and what changed shown; a SATA drive without TRIM read from system
+# profiler's XML and trimforce run after both questions; periodic run, and
+# confirmed only by logs written after it.
+
+. tests/fake.sh
+
+# ---- Repair home permissions
+for d in Desktop Documents Downloads Library Public; do mkdir -p "$HOME/$d"; done
+chmod 755 "$HOME/Desktop" "$HOME/Documents"
+# diskutil resetUserPermissions / <uid>: the standard folders go to 700. It
+# fails once while $CASE_OUT/diskutil.fail exists.
+fake diskutil '
+[[ "${1:-} ${2:-} ${3:-}" == "resetUserPermissions / $(id -u)" ]] || exit 2
+if [[ -f "$CASE_OUT/diskutil.fail" ]]; then rm -f "$CASE_OUT/diskutil.fail"; exit 69; fi
+chmod 700 "$HOME/Desktop" "$HOME/Documents"'
+hp() { app "CUR_G=7; CUR_ITEM=K_it_homeperm; $1"; }
+mode() { stat -f %Lp "$HOME/$1"; }
+
+out=$(hp hp_run <<< $'y\nreset\n')
+check "wrong word: cancelled" eval 'grep -q "Cancelled" <<< "$out"'
+check "wrong word: diskutil not run" eval '! called "^diskutil"'
+check "wrong word: nothing changed" eq "$(mode Desktop)" 755
+
+out=$(hp hp_run <<< $'y\nRESET\n\n')
+check "run: rc 0" eq "$(last_rc K_it_homeperm)" 0
+check "run: as the user first" called "^diskutil resetUserPermissions / $(id -u)\$"
+check "run: no sudo needed" eval '! called "^sudo -n diskutil"'
+check "run: Desktop 700" eq "$(mode Desktop)" 700
+check "run: what changed is shown" eval 'grep -q "Desktop .*drwxr-xr-x.* → drwx------" <<< "$out"'
+snap=$(ls "$MACOPT_STATE_DIR"/home-permissions-*.txt 2>/dev/null | head -1)
+check "run: the permissions before were saved" eval '[[ -n "$snap" ]] && grep -q Desktop "$snap"'
+check "run: saved mode 600" eq "$(stat -f %Lp "$snap")" 600
+
+chmod 755 "$HOME/Desktop"; : > "$CALLS"; touch "$CASE_OUT/diskutil.fail"
+out=$(hp hp_run <<< $'y\nRESET\ny\n\n')
+check "retry: offered after exit 69" eval 'grep -q "exit code 69" <<< "$out"'
+check "retry: with sudo" called "^sudo -n diskutil resetUserPermissions / $(id -u)\$"
+check "retry: rc 0" eq "$(last_rc K_it_homeperm)" 0
+check "retry: Desktop 700" eq "$(mode Desktop)" 700
+
+: > "$CALLS"; touch "$CASE_OUT/diskutil.fail"
+out=$(hp hp_run <<< $'y\nRESET\nn\n\n')
+check "no retry: the failure is recorded" eq "$(last_rc K_it_homeperm)" 69
+check "no retry: no sudo" eval '! called "^sudo -n diskutil"'
+out=$(hp hp_run <<< $'y\nRESET\n\n')
+check "nothing to change: says so" eval 'grep -q "Nothing changed at this level" <<< "$out"'
+# The snapshot cannot be written: the reset does not run.
+trap 'chmod 700 "$MACOPT_STATE_DIR" 2>/dev/null' EXIT
+chmod 500 "$MACOPT_STATE_DIR"; : > "$CALLS"
+out=$(hp hp_run <<< $'y\nRESET\n\n')
+chmod 700 "$MACOPT_STATE_DIR"
+check "no snapshot: diskutil not run" eval '! called "diskutil"'
+
+# ---- TRIM: one controller, a SATA SSD without TRIM, a hard drive.
+cat > "$CASE_OUT/sata.xml" <<'EOX'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<array>
+<dict>
+	<key>_items</key>
+	<array>
+		<dict>
+			<key>_name</key>
+			<string>Intel 7 Series Chipset</string>
+			<key>_items</key>
+			<array>
+				<dict>
+					<key>_name</key>
+					<string>Samsung SSD 860 EVO 500GB</string>
+					<key>device_model</key>
+					<string>Samsung SSD 860 EVO 500GB</string>
+					<key>spsata_medium_type</key>
+					<string>Solid State</string>
+					<key>spsata_trim_support</key>
+					<string>No</string>
+				</dict>
+				<dict>
+					<key>_name</key>
+					<string>ST1000LM024 HN-M101MBB</string>
+					<key>spsata_medium_type</key>
+					<string>Rotational</string>
+					<key>spsata_trim_support</key>
+					<string>No</string>
+				</dict>
+			</array>
+		</dict>
+	</array>
+</dict>
+</array>
+</plist>
+EOX
+fake system_profiler '[[ "$*" == "-xml SPSerialATADataType" ]] && cat "$CASE_OUT/sata.xml"'
+fake trimforce 'exit 0'
+trim() { app "PLAT_ARCH=intel; CUR_G=7; CUR_ITEM=K_it_trim; $1"; }
+check "TRIM: the drives as read" eq "$(trim 'tr_read; printf "%s\n" "${TR_DRIVES[@]}"' < /dev/null)" \
+    $'Samsung SSD 860 EVO 500GB|Solid State|No\nST1000LM024 HN-M101MBB|Rotational|No'
+out=$(trim screen_trim <<< $'0\n')
+check "TRIM: the SSD needs it" eval 'grep -q "Samsung SSD 860.* SSD · TRIM Off$" <<< "$out"'
+check "TRIM: the hard drive does not" eval 'grep -q "ST1000LM024.* HDD$" <<< "$out"'
+check "TRIM: option 1 offered" eval 'grep -q "\[1\]  Turn on TRIM" <<< "$out"'
+: > "$CALLS"
+out=$(trim screen_trim <<< $'1\ny\nn\n\n0\n')
+check "TRIM: no to the second question: not run" eval '! called "^trimforce"'
+out=$(trim screen_trim <<< $'1\ny\ny\n\n0\n')
+check "TRIM: both answered: trimforce enable with sudo" called "^sudo -n trimforce enable\$"
+check "TRIM: rc 0" eq "$(last_rc K_it_trim)" 0
+
+# ---- periodic: each log must be newer than before the run.
+PD="$CASE_OUT/root/log"
+mkdir -p "$PD"
+for p in daily weekly monthly; do : > "$PD/$p.out"; touch -t 202001010000 "$PD/$p.out"; done
+fake periodic 'for p in "$@"; do touch "$CASE_OUT/root/log/$p.out"; done'
+pd() { app "PLAT_OS=1400; CUR_G=7; CUR_ITEM=K_it_periodic; $1"; }
+out=$(pd screen_periodic <<< $'1\ny\n\n0\n')
+check "periodic: with sudo, all three" called "^sudo -n periodic daily weekly monthly\$"
+check "periodic: rc 0" eq "$(last_rc K_it_periodic)" 0
+for p in daily weekly monthly; do touch -t 202001010000 "$PD/$p.out"; done
+fake periodic 'touch "$CASE_OUT/root/log/daily.out"'
+out=$(pd screen_periodic <<< $'1\ny\n\n0\n')
+check "periodic: a log not written: rc not 0" eval '[[ "$(last_rc K_it_periodic)" != 0 ]]'
+# The card cuts the long path: the whole line is in the step's log.
+check "periodic: names the log" grep -q "/weekly.out was not written" "$TMPDIR/task.log"
