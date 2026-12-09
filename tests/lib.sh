@@ -13,13 +13,17 @@ DRIVE_N=0
 
 # drive [lang] [cols] — type the steps on stdin into macopt (tests/drive.py).
 # Fails on a timeout, a non-zero exit, a shell error, or a line wider than
-# <cols>.
+# <cols>. A shell error does not always stop the step it is in, and a step
+# run by task_run prints into a log the screen never shows: macopt copies
+# those logs to <log>.task (MACOPT_TEST_ERRLOG), and bash's own messages
+# ("<file>: line N: ...") are looked for there and on the screen.
 drive() {
     local lang="${1:-en}" cols="${2:-78}" log
     DRIVE_N=$(( DRIVE_N + 1 ))
     log="$CASE_OUT/drive$DRIVE_N.$lang.$cols.log"
     printf '…    %s %s at %s columns (%s)\n' "$CASE" "$lang" "$cols" "$(date +%H:%M:%S)"
-    if ! python3 tests/drive.py "$log" "$cols" "$lang"; then
+    : > "$log.task"
+    if ! MACOPT_TEST_ERRLOG="$log.task" python3 tests/drive.py "$log" "$cols" "$lang"; then
         show_log "$log"
         return 1
     fi
@@ -29,6 +33,13 @@ drive() {
     fi
     if grep -aqE 'unbound variable|command not found|syntax error|bad array subscript' "$log"; then
         grep -aE 'unbound variable|command not found|syntax error|bad array subscript' "$log" | head -5
+        return 1
+    fi
+    # Not bash's note on a job that was stopped on purpose ("line N: <pid>
+    # Terminated: 15  <command>").
+    if grep -ahE '(sh|/macopt): line [0-9]+: ' "$log" "$log.task" \
+        | grep -avE ': line [0-9]+: +[0-9]+ Terminated: 15 ' > "$log.err"; then
+        head -5 "$log.err"
         return 1
     fi
     return 0
