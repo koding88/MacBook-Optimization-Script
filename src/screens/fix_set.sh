@@ -564,9 +564,31 @@ mf_valid_foreign() {
 
 mf_saved() { saved_get mf.rt.soft >/dev/null || saved_get mf.f.name >/dev/null; }
 
+# mf_boot — this boot: its session UUID (not moved by clock changes), else
+# kern.boottime in seconds; empty when neither can be read
+mf_boot() {
+    local u
+    u=$(sysctl -n kern.bootsessionuuid 2>/dev/null)
+    [[ "$u" =~ ^[A-Fa-f0-9-]{36}$ ]] && { printf '%s' "$u"; return 0; }
+    sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p'
+}
+
+# mf_rt_expire — limits kept "until a restart" (mf.rt.boot) are void once
+# the Mac restarted. When the boot cannot be read, they stay; a UUID mark
+# read back as seconds counts as a restart (early is harmless: the files are
+# back; keeping could last for ever).
+mf_rt_expire() {
+    local b now
+    b=$(saved_get mf.rt.boot) || return 0
+    now=$(mf_boot)
+    [[ -z "$now" || "$b" == "$now" ]] && return 0
+    mf_forget rt.soft rt.hard rt.boot
+}
+
 screen_maxfiles() {
     local e name kind s h col why="" ok_new=0 ok_undo=0
     while :; do
+        mf_rt_expire
         mf_default; mf_now; mf_scan; mf_target
         act_open "$(t K_mf_body)"
         mf_rows "${MF_SOFT:-?}" "${MF_HARD:-?}" "${MF_KM:-?}" "${MF_KP:-?}"
@@ -691,7 +713,7 @@ mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
 }
 
 mf_apply() {
-    local rc=0 s="$MF_S" h="$MF_H"
+    local rc=0 changed=0 s="$MF_S" h="$MF_H"
     act_open ""
     note "$(printf "$(t K_mf_what)" "$s" "$h")"
     [[ -n "$MF_REPL" ]] && note "$(printf "$(t K_mf_what_repl)" "$MF_REPL")"
@@ -702,11 +724,16 @@ mf_apply() {
     if [[ -n "$MF_REPL" ]]; then
         task_run "$(printf "$(t K_mf_s_rm)" "$MF_REPL")" mf_rm "$MF_REPL"
         rc=$?
+        (( rc == 0 )) && changed=1
     fi
     if (( rc == 0 )); then
         task_run "$(t K_mf_s_install)" mf_install_ours
         rc=$?
+        (( rc == 0 )) && changed=1
     fi
+    # An undo kept the limits for this boot only (mf.rt.boot): with the files
+    # changed again, they are needed after a restart too.
+    (( changed == 1 )) && { saved_del mf.rt.boot || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
     if (( rc == 0 )); then
         task_run "$(printf "$(t K_mf_s_now)" "$s" "$h")" sudo -n /bin/launchctl limit maxfiles "$s" "$h"
         rc=$?
@@ -748,11 +775,12 @@ mf_forget() { # mf_forget <key>...
 # mf_undo — the files first, each read back; that is the undo. Then the
 # runtime limits as they were. macOS can refuse to lower them while SIP is on
 # (error 150, bun #37337 on macOS 26): the files are back, so a restart gives
-# the old limits, and the runtime values stay saved until the limits in use
-# match them (a later undo, after the restart, clears them). Saving them
-# again on a new change would record macopt's own raised values as "before".
+# the old limits, and the runtime values stay saved, marked with this boot
+# (mf.rt.boot), until a restart (mf_rt_expire) or a later undo that finds
+# them in use. Saving them again on a new change would record macopt's own
+# raised values as "before".
 mf_undo() {
-    local rc=0 name s h text
+    local rc=0 name s h b text
     act_open ""
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     if [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]]; then
@@ -767,18 +795,19 @@ mf_undo() {
     mf_forget f.name f.label f.soft f.hard f.prog || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
 
     text="$(t K_mf_undone)"
+    mf_rt_expire || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
     s=$(saved_get mf.rt.soft) || s=""
     h=$(saved_get mf.rt.hard) || h=""
     mf_now
     if [[ -z "$s" || -z "$h" || ( "$MF_SOFT" == "$s" && "$MF_HARD" == "$h" ) ]]; then
-        mf_forget rt.soft rt.hard || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+        mf_forget rt.soft rt.hard rt.boot || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
     elif [[ "$s" =~ ^[0-9]{1,10}$ && "$h" =~ ^[0-9]{1,10}$ ]]; then
         task_run "$(printf "$(t K_mf_s_now)" "$s" "$h")" sudo -n /bin/launchctl limit maxfiles "$s" "$h"
         rc=$?
         if (( rc == 0 )); then
             task_run "$(t K_ds_s_verify)" mf_check "$s" "$h"
             rc=$?
-            (( rc == 0 )) && { mf_forget rt.soft rt.hard || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
+            (( rc == 0 )) && { mf_forget rt.soft rt.hard rt.boot || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
         elif grep -q "System Integrity Protection" "$TASK_LOG" 2>/dev/null; then
             rc=0
             : > "$TASK_ERR"
@@ -793,6 +822,11 @@ mf_undo() {
         # launchctl takes no "unlimited" for maxfiles: only a restart brings it back.
         mf_skip "$s" "$h" "$(t K_mf_restart_only)"
         text="$(printf "$(t K_mf_later)" "$MF_SOFT" "$MF_HARD")"
+    fi
+    # Still kept: the files are back, so they hold until a restart only.
+    if saved_get mf.rt.soft > /dev/null && ! saved_get mf.rt.boot > /dev/null; then
+        b=$(mf_boot)
+        [[ -z "$b" ]] || saved_set mf.rt.boot "$b" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
     fi
     act_result "$rc" K_act_undo "$text"
 }
