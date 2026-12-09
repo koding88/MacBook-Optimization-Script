@@ -31,6 +31,14 @@ mkdir -p "$D" "$DT"
 if ! ls "$D" > /dev/null 2>&1 || ! ls "$DT" > /dev/null 2>&1; then
     skip "Downloads or Desktop cannot be read here: $(ls "$D" "$DT" 2>&1 | head -n 2)"
 fi
+# Step 3 empties the whole Trash: what it holds now is not this case's. No
+# Trash folder yet is a clean Trash.
+if [[ ! -e "$TR" && ! -L "$TR" ]]; then
+    trash0=0
+else
+    trash_clean
+    trash0=$?
+fi
 
 # Whatever happens below, the seeds and the attached image go at the end.
 dev=""
@@ -133,8 +141,10 @@ check "proj3 node_modules kept" test -f "$BD/proj3/node_modules/data.bin"
 check "manifests kept" test -f "$BD/proj1/package.json" -a -f "$BD/proj2/Cargo.toml"
 check "history: to the Trash rc 0" eq "$(last_rc K_it_junk)" 0
 
-# 3. Empty the Trash, in Chinese at 50 columns.
-check "empty the Trash" drive zh 50 <<'EOF'
+# 3. Empty the Trash, in Chinese at 50 columns: only when it held nothing
+# before this case (Finder empties all of it).
+if (( trash0 == 0 )); then
+    check "empty the Trash" drive zh 50 <<'EOF'
 timeout 150
 key 5
 key 5
@@ -146,6 +156,11 @@ key
 home
 key q
 EOF
-check "Trash empty" trash_clean
-check "history: empty rc 0" eq "$(last_rc K_it_junk)" 0
+    check "Trash empty" trash_clean
+    check "history: empty rc 0" eq "$(last_rc K_it_junk)" 0
+elif (( trash0 == 1 )); then
+    printf '     skip empty the Trash: it held other files before this case\n'
+else
+    printf '     skip empty the Trash: it could not be read before this case\n'
+fi
 

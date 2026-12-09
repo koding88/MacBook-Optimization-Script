@@ -1,8 +1,9 @@
 #!/bin/bash
 # run.sh [case...] — run the cases in tests/cases (all of them, or the ones
 # named). A case marked "# kind: write" changes the Mac for real (and some
-# clean up more than they seed), so it only runs on a CI runner
-# (GITHUB_ACTIONS=true), which is thrown away afterwards.
+# clean up more than they seed), so it only runs on a GitHub-hosted runner
+# (GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted), which is thrown
+# away afterwards; never on a self-hosted one.
 # Output goes to tests/out (or $TEST_OUT); exit status 1 when a case failed.
 # A case that exits 77 was skipped; cases that skipped a part say so.
 # TEST_SKIP: case names to leave out (CI's quick tier leaves out the walk).
@@ -43,8 +44,8 @@ for f in tests/cases/*.sh; do
         continue
     fi
     kind=$(sed -n 's/^# kind: //p' "$f" | head -1)
-    if [[ "$kind" == write && "${GITHUB_ACTIONS:-}" != true ]]; then
-        printf 'skip %s (changes the Mac: CI only)\n' "$name"
+    if [[ "$kind" == write && ( "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ) ]]; then
+        printf 'skip %s (changes the Mac: GitHub-hosted runners only)\n' "$name"
         skip=$(( skip + 1 ))
         continue
     fi
