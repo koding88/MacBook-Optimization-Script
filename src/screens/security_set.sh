@@ -154,7 +154,7 @@ fw_run() {
     done
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fw_read
-    task_run "$(t K_ds_s_save)" fw_save || { act_result 1 K_act_apply ""; return 0; }
+    task_run "$(t K_ds_s_save)" fw_save "$@" || { act_result 1 K_act_apply ""; return 0; }
     while (( $# >= 2 )); do
         k="$1"; v="$2"; shift 2
         [[ "$(fw_val "$k")" == "$v" ]] && continue
