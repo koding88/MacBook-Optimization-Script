@@ -53,7 +53,7 @@ add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && retu
 # fixable: how many of them macopt's Put everything back can do (not a
 # resolution: that one is a trial to look at, on its own screen).
 inventory() {
-    local boot secs tcp_now=1
+    local boot secs mfb tcp_now=1 mf_now=1
     left=(); fixable=0
     if [[ -r "$STATE_DIR/saved.tsv" ]]; then
         # delayed_ack goes back to macOS's value at every restart: a record
@@ -67,10 +67,15 @@ inventory() {
         [[ -z "$boot" ]] || awk -F '\t' -v b="$boot" -v s="$secs" \
             '$1 == "tcp.boot" && ($2 "" == b || (s != "" && $2 "" == s)) { f = 1 } END { exit !f }' \
             "$STATE_DIR/saved.tsv" || tcp_now=0
+        # Open file limits kept until a restart (mf.rt.*) are void after one,
+        # as macopt counts them.
+        mfb=$(awk -F '\t' '$1 == "mf.rt.boot" { print $2; exit }' "$STATE_DIR/saved.tsv")
+        [[ -z "$mfb" || -z "$boot" || "$mfb" == "$boot" ]] || mf_now=0
         while IFS=$'\t' read -r k _; do
             case "$k" in
-                tcp.boot) continue ;;
+                tcp.boot|mf.rt.boot) continue ;;
                 tcp.*)    (( tcp_now == 1 )) || continue ;;
+                mf.rt.*)  (( mf_now == 1 )) || continue ;;
             esac
             [[ -n "$k" && "$k" != res.* ]] && fixable=$(( fixable + 1 ))
             case "$k" in
