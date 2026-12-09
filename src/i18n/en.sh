@@ -721,6 +721,7 @@ K_caff_stop="Press Enter to stop"
 K_caff_left_on="Sleep is turned off for the whole system (left from an earlier keep-awake?). Power & battery › Keep awake turns it back on."
 
 K_cl_paused="Paused at the limit (macopt)"
+K_cl_stuck="Paused, service not working"
 K_cl_body_service="Keeping the battery below 100% while the Mac sits on the adapter slows its wear. macopt installs a small service that runs as root once a minute. Removing it turns normal charging back on and checks that it did."
 K_cl_body_native="This macOS has its own Charge Limit (80–100%). Set it in System Settings › Battery: click (i) next to Charging. It holds while the Mac sleeps and after a restart (Apple 102338)."
 K_cl_body_nokeys="This Mac's firmware has no charging switch macopt can use: the firmware that comes with macOS 15.8, 26.7 and 27 locks them. On macOS 26.4 or later, use System Settings › Battery › Charge Limit."

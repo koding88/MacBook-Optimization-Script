@@ -63,7 +63,10 @@ pw_batt_draw() {
         mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
     fi
     if (( CHG_BLOCKED == 1 )) && [[ "$CHG_BY" != native ]]; then
-        if (( CHG_SVC == 1 )); then
+        # Paused, and nothing left to resume it below the limit: not green.
+        if (( CHG_SVC == 1 )) && [[ "$CHG_SVC_STATE" == off || "$CHG_SVC_STATE" == fail ]]; then
+            mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_cl_stuck)")"
+        elif (( CHG_SVC == 1 )); then
             mon_row "$(t K_pw_charging)" "$(st "$C_GREEN" "$(t K_cl_paused)")"
         else
             mon_row "$(t K_pw_charging)" "$(st "$C_YELLOW" "$(t K_pw_blocked)")"
