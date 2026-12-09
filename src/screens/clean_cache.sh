@@ -394,8 +394,10 @@ dc_read() {
     local rc p
     DC_P=(); DC_K=(); DC_WHY=()
 
-    dc_tool npm
-    dc_row 0 npm $? "$HOME/.npm/_cacache"
+    dc_tool npm; rc=$?; p=""
+    (( rc == 0 )) && p=$(dc_in env npm_config_update_notifier=false npm config get cache 2>/dev/null | tail -n 1)
+    [[ "$p" == /* ]] && p="$p/_cacache" || p=""
+    dc_row 0 npm "$rc" "$p"
 
     dc_tool pnpm; rc=$?; p=""
     (( rc == 0 )) && p=$(dc_in pnpm store path 2>/dev/null | tail -n 1)
