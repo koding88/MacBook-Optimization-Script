@@ -124,6 +124,10 @@ task_run() {
         "$@" >> "$TASK_LOG" 2>&1 < /dev/null
         rc=$?
     fi
+    # The tests look for shell errors in what each step printed: only into
+    # a .task log they made (a plain file, never through a link).
+    [[ "${MACOPT_TEST_ERRLOG:-}" == *.task && -f "$MACOPT_TEST_ERRLOG" && ! -L "$MACOPT_TEST_ERRLOG" ]] \
+        && cat "$TASK_LOG" 2>/dev/null >> "$MACOPT_TEST_ERRLOG"
 
     if (( rc == 0 )); then
         printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$text"
