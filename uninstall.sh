@@ -53,13 +53,19 @@ add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && retu
 # fixable: how many of them macopt's Put everything back can do (not a
 # resolution: that one is a trial to look at, on its own screen).
 inventory() {
-    local boot tcp_now=1
+    local boot secs tcp_now=1
     left=(); fixable=0
     if [[ -r "$STATE_DIR/saved.tsv" ]]; then
         # delayed_ack goes back to macOS's value at every restart: a record
         # from another boot (or without one) is not a change any more.
-        boot=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p')
-        [[ -z "$boot" ]] || awk -F '\t' -v b="$boot" '$1 == "tcp.boot" && $2 == b { f = 1 } END { exit !f }' \
+        # The boot's session UUID, as macopt keeps it (the boot time moves
+        # each time the clock is set); the boot time when there is none,
+        # and in a record from an older version.
+        secs=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p')
+        boot=$(sysctl -n kern.bootsessionuuid 2>/dev/null)
+        [[ "$boot" =~ ^[A-Fa-f0-9-]{36}$ ]] || boot="$secs"
+        [[ -z "$boot" ]] || awk -F '\t' -v b="$boot" -v s="$secs" \
+            '$1 == "tcp.boot" && ($2 "" == b || (s != "" && $2 "" == s)) { f = 1 } END { exit !f }' \
             "$STATE_DIR/saved.tsv" || tcp_now=0
         while IFS=$'\t' read -r k _; do
             case "$k" in

@@ -408,15 +408,31 @@ tcp_read() {
 # it cannot be read
 tcp_boot() { sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p'; }
 
+# tcp_bootid — this boot, for tcp.boot: its session UUID (10.15+, new at every
+# start). Not kern.boottime, which moves each time the clock is set; that is
+# the stand-in only when the UUID cannot be read.
+tcp_bootid() {
+    local u
+    u=$(sysctl -n kern.bootsessionuuid 2>/dev/null)
+    if [[ "$u" =~ ^[A-Fa-f0-9-]{36}$ ]]; then printf '%s' "$u"; else tcp_boot; fi
+}
+
 # tcp_kept — 0 when Quick optimize keeps a delayed_ack from before its change
 # in this boot. delayed_ack goes back to macOS's value at every restart, so a
 # record from another boot (or without tcp.boot) is dropped. When the boot
-# time cannot be read, the record counts.
+# cannot be read, the record counts.
 tcp_kept() {
-    local now
+    local now b
     saved_get tcp.delayed_ack > /dev/null || return 1
-    now=$(tcp_boot)
-    [[ -z "$now" || "$(saved_get tcp.boot)" == "$now" ]] && return 0
+    now=$(tcp_bootid)
+    b=$(saved_get tcp.boot)
+    [[ -z "$now" || "$b" == "$now" ]] && return 0
+    # Older versions kept the boot time: still this boot, so keep the
+    # record and tie it to the UUID from now on.
+    if [[ "$b" =~ ^[0123456789]+$ && "$b" == "$(tcp_boot)" ]]; then
+        saved_set tcp.boot "$now" || true
+        return 0
+    fi
     saved_del tcp.delayed_ack; saved_del tcp.boot
     return 1
 }

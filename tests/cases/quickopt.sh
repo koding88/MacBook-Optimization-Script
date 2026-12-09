@@ -254,7 +254,7 @@ check "left out: no Developer caches run" eq "$(last_rc K_it_devcache)" ""
 check "delayed_ack 3" eq "$(ack)" 3
 kept() { awk -F '\t' -v k="$1" '$1 == k { print $2 }' "$MACOPT_STATE_DIR/saved.tsv"; }
 check "delayed_ack 2 kept for undo" eq "$(kept tcp.delayed_ack)" 2
-check "kept for this boot only" eq "$(kept tcp.boot)" "$(sysctl -n kern.boottime | sed -n 's/^{ *sec = \([0-9][0-9]*\),.*/\1/p')"
+check "kept for this boot only" eq "$(kept tcp.boot)" "$(sysctl -n kern.bootsessionuuid)"
 check "Dock autohide delay 0" eq "$(defaults read com.apple.dock autohide-delay)" 0
 check "history: caches rc 0" eq "$(last_rc K_it_cache)" 0
 check "history: logs rc 0" eq "$(last_rc K_it_logs)" 0
