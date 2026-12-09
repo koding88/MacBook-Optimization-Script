@@ -160,7 +160,11 @@ main() {
     fi
     mv "$NEW" "$APP" || die "cannot install $APP"
     NEW=""
-    [[ -n "$OLD" ]] && rm -rf "$OLD"
+    # The new app is in place either way; a leftover is named, not hidden.
+    if [[ -n "$OLD" ]] && ! rm -rf "$OLD" 2>/dev/null; then
+        say "The old app could not be removed completely: $OLD"
+        say "Remove what is left with: sudo rm -rf $(quote "$OLD")"
+    fi
     OLD=""
     touch "$APP"
 
