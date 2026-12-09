@@ -146,16 +146,17 @@ mdm_has_trace() { # mdm_has_trace <file>
 }
 
 # ---------------------------------------------------------------- launchd items
-# lb_prog_exists <program> — 0 found, 1 gone, 2 cannot tell. A full path is
-# checked up to the nearest folder this user may enter; a bare name
+# lb_prog_exists <program> — 0 found, 1 gone, 2 cannot tell (a folder this
+# user may not enter), 3 a bare name not in launchd's standard paths. A full
+# path is checked up to the nearest folder this user may enter; a bare name
 # ("launchctl") is looked up in launchd's standard paths, and when it is not
-# there the job may set its own PATH, so that is "cannot tell".
+# there the job may set its own PATH, so that is "cannot tell" too.
 lb_prog_exists() {
     local p="$1"
     [[ -n "$p" ]] || return 2
     if [[ "$p" != /* ]]; then
         PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$p" >/dev/null 2>&1 && return 0
-        return 2
+        return 3
     fi
     [[ -e "$p" ]] && return 0
     while p="${p%/*}"; [[ -n "$p" ]]; do
@@ -172,8 +173,9 @@ lb_prog_exists() {
 # macOS 13.2, too slow for a screen.
 # LB_DOM[] daemon|agent|user  LB_LABEL[]  LB_PROG[]  LB_FILE[]
 # LB_STATE[] ok | off (turned off) | missing (program gone) | unknown (cannot
-#            look: a root-only folder, or a bare name found through the job's
-#            own PATH) | empty (no keys) | bad (unreadable or not a plist)
+#            look: a root-only folder) | path (a bare name found only through
+#            the job's own PATH) | empty (no keys) | bad (unreadable or not a
+#            plist)
 lb_read() {
     local dom dir f label prog off off_sys off_gui state
     LB_DOM=(); LB_LABEL=(); LB_PROG=(); LB_FILE=(); LB_STATE=()
@@ -215,6 +217,7 @@ lb_read() {
                 case $? in
                     0) state=ok ;;
                     2) state=unknown ;;
+                    3) state=path ;;
                     *) state=missing ;;
                 esac
             else
