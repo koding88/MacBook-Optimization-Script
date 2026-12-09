@@ -718,7 +718,12 @@ mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
 mf_apply() {
     local rc=0 changed=0 s="$MF_S" h="$MF_H"
     act_open ""
-    note "$(printf "$(t K_mf_what)" "$s" "$h")"
+    # Higher than macOS gives this Mac (set by hand?): the daemon does not keep it.
+    if (( s > MF_ES || h > MF_EH )); then
+        note "$(printf "$(t K_mf_what_boot)" "$s" "$h" "$MF_ES" "$MF_EH")"
+    else
+        note "$(printf "$(t K_mf_what)" "$s" "$h")"
+    fi
     [[ -n "$MF_REPL" ]] && note "$(printf "$(t K_mf_what_repl)" "$MF_REPL")"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
