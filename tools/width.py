@@ -17,9 +17,13 @@ for line in re.split(r'[\r\n]', data):
         print('OVER not UTF-8', repr(line[:90]))
 
 for line in re.split(r'[\r\n]', data):
+    # A tab moves to the next multiple of 8 columns, as a terminal shows it.
     # Combining marks (a decomposed Vietnamese "á") take no column of their own.
-    n = sum(0 if unicodedata.combining(c) else
-            2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in line)
+    n = 0
+    for c in line:
+        n = (n // 8 + 1) * 8 if c == '\t' else n + (
+            0 if unicodedata.combining(c) else
+            2 if unicodedata.east_asian_width(c) in 'WF' else 1)
     if n > w:
         bad += 1
         print('OVER', n, repr(line[:90]))
