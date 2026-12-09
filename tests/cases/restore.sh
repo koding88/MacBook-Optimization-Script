@@ -31,7 +31,8 @@ rc_of() { "$@" > /dev/null 2>&1; printf '%s' "$?"; }
 sleep_off() { pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit }'; }
 
 ds0=$(ds_val); dock0=$(dock_all); fw0=$(fw_all)
-check "sleep allowed at start" eq "$(sleep_off)" 0
+# On the runners pmset -g has no SleepDisabled line until sleep is turned off.
+check "sleep allowed at start" eval '[[ "$(sleep_off)" != 1 ]]'
 check "sleep turned off" sudo -n pmset -a disablesleep 1
 
 check "change three things" drive en 78 <<'KEYS'
