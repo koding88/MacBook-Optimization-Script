@@ -169,7 +169,9 @@ GHR=https://github.com/koding88/MacBook-Optimization-Script/releases
 check "install line for a known release" eq "$(upd_line 2.1.0-beta.1)" \
     "curl -fsSL $GHR/download/v2.1.0-beta.1/install.sh | bash"
 check "install line into the app's folder" eq "$(upd_line 2.0.0 "/Users/a b/Applications")" \
-    "curl -fsSL $GHR/download/v2.0.0/install.sh | bash -s -- --app-dir /Users/a\\ b/Applications"
+    "curl -fsSL $GHR/download/v2.0.0/install.sh | bash -s -- --app-dir '/Users/a b/Applications'"
+check "install line keeps the folder's letters" eq "$(upd_line 2.0.0 "/Users/Ánh/Tài liệu/it's")" \
+    "curl -fsSL $GHR/download/v2.0.0/install.sh | bash -s -- --app-dir '/Users/Ánh/Tài liệu/it'\\''s'"
 MACOPT_VERSION=2.0.0
 check "no release known, stable" eq "$(upd_line)" "curl -fsSL $GHR/latest/download/install.sh | bash"
 MACOPT_VERSION=2.0.0-beta.2

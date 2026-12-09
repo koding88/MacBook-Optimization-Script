@@ -235,7 +235,12 @@ upd_line() {
     local v="${1:-}" dir="${2:-}"
     if [[ -n "$v" ]]; then
         printf 'curl -fsSL %s/v%s/install.sh | bash' "$UPD_DL" "$v"
-        [[ -n "$dir" ]] && printf ' -s -- --app-dir %q' "$dir"
+        # In single quotes: printf %q writes $'...' with UTF-8 letters cut
+        # into octal bytes, which the terminal shows (and copies) as junk.
+        if [[ -n "$dir" ]]; then
+            local sq="'"
+            printf ' -s -- --app-dir %s' "$sq${dir//$sq/$sq\\$sq$sq}$sq"
+        fi
     elif upd_is_beta "$MACOPT_VERSION"; then
         printf 'curl -fsSL https://github.com/%s/releases/latest/download/install.sh | bash -s -- --beta' "$UPD_REPO"
     else

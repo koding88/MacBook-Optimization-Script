@@ -30,6 +30,9 @@ MARK="# macopt command, written by install.sh"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
+# quote <text> — in single quotes, for a line to copy: printf %q writes
+# $'...' with UTF-8 letters cut into octal bytes the terminal shows as junk
+quote() { local q="'"; printf '%s' "$q${1//$q/$q\\$q$q}$q"; }
 
 # tag_for <beta 0|1> — the newest release with macopt.tar.gz, from the GitHub
 # API (the JSON is read with JavaScript for Automation: nothing to install).
@@ -179,8 +182,8 @@ main() {
     (( no_cmd == 0 )) && grep -qF "$MARK" "$cmd" 2>/dev/null && say "  $cmd"
     say "Open macopt from Applications, or type: macopt"
     local un=""
-    [[ "$app_dir" != /Applications && "$app_dir" != "$HOME/Applications" ]] && un+=" --app-dir $(printf %q "$app_dir")"
-    [[ "$bin_dir" != /usr/local/bin ]] && un+=" --bin-dir $(printf %q "$bin_dir")"
+    [[ "$app_dir" != /Applications && "$app_dir" != "$HOME/Applications" ]] && un+=" --app-dir $(quote "$app_dir")"
+    [[ "$bin_dir" != /usr/local/bin ]] && un+=" --bin-dir $(quote "$bin_dir")"
     say "Remove it with: bash \"$APP/Contents/Resources/macopt/uninstall.sh\"$un"
 }
 
