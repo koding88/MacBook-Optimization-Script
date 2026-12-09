@@ -278,6 +278,8 @@ tw_set() { # tw_set <id> [value]
     tw_same "$cur" "$want" && return 0
     # Keep only the first value, so undo always returns to the original.
     if ! tw_saved "$id"; then
+        # An original macopt could not write back is not kept: nothing changes.
+        tw_valid "$cur" || { printf '%s\n' "$(t K_tw_e_unknown)"; return 1; }
         saved_set "tw.$id" "$cur" || { printf '%s\n' "$(t K_tw_e_save)"; return 1; }
         new=1
     fi
