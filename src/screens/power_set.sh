@@ -77,11 +77,16 @@ screen_pmode() {
 
 # pm_mode_apply <0|1|2> — always both power sources (-a), as decided.
 pm_mode_apply() {
-    local want="$1" rc text=""
+    local want="$1" rc text="" bad
     act_open ""
     if pm_are mode "$want"; then
         act_cancel "$(t K_ds_already)"
         return 0
+    fi
+    bad=$(pm_unsaved mode)
+    if [[ -n "$bad" ]]; then
+        note "$(printf "$(t K_pm_no_undo)" "$bad")"
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
@@ -214,7 +219,7 @@ screen_sleep() {
 }
 
 sl_apply() {
-    local preset="$1" pairs rc
+    local preset="$1" pairs rc bad
     act_open ""
     pairs=$(sl_preset "$preset")
     # shellcheck disable=SC2086
@@ -222,10 +227,16 @@ sl_apply() {
         act_cancel "$(t K_ds_already)"
         return 0
     fi
+    # shellcheck disable=SC2046,SC2086
+    bad=$(pm_unsaved $(printf '%s %s\n' $pairs | awk '{ print $1 }'))
+    [[ -n "$bad" ]] && note "$(printf "$(t K_pm_no_undo)" "$bad")"
     case "$preset" in
-        noimage)   note "$(t K_sl_warn_noimage)"; ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
-        hibernate) note "$(t K_sl_warn_hib)";     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
+        noimage)   note "$(t K_sl_warn_noimage)" ;;
+        hibernate) note "$(t K_sl_warn_hib)" ;;
     esac
+    if [[ -n "$bad" || "$preset" != default ]]; then
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
     task_run "$(t K_ds_s_save)" pm_save hibernatemode standby autopoweroff \

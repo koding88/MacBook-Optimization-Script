@@ -255,6 +255,24 @@ pm_save() {
     return 0
 }
 
+# pm_unsaved <key>... — after pm_read: "key value, …" for the keys pm_save
+# would not keep (a value pm_ok refuses, nothing kept yet), so the screen can
+# say first that the change cannot be undone. Absent keys are left out.
+pm_unsaved() {
+    local s k v name out=""
+    for k in "$@"; do
+        for s in $PM_SECS; do
+            saved_get "pm.$s.$k" > /dev/null && continue
+            v=$(pm_val "$s" "$k")
+            [[ -n "$v" ]] && ! pm_ok "$k" "$v" || continue
+            name="$k"; [[ "$k" == mode ]] && name="$PM_KEY"
+            out+="${out:+, }$name $v"
+            break
+        done
+    done
+    printf '%s' "$out"
+}
+
 # pm_saved <key>... — 0 when some value is kept for undo
 pm_saved() {
     local s k
