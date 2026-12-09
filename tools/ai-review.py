@@ -240,7 +240,9 @@ def ask(key, model, prompt):
                     args = {}
             used += 1
             out = web(key, f.get('name'), args) if used <= MAX_LOOKUPS else 'no more lookups'
-            print('lookup %d: %s %s' % (used, f.get('name'), json.dumps(args)[:200]))
+            # The name comes from the model: quoted, so that it cannot start a
+            # line (GitHub runs "::command::" lines of the log).
+            print('lookup %d: %s %s' % (used, json.dumps(str(f.get('name')))[:60], json.dumps(args)[:200]))
             msgs.append({'role': 'tool', 'tool_name': f.get('name', ''), 'content': out})
     msgs.append({'role': 'user', 'content': 'Now give the review, as the JSON object only.'})
     # A thinking model can spend its whole answer on thinking and say nothing:
