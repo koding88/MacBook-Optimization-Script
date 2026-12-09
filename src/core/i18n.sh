@@ -34,8 +34,11 @@ i18n_save() {
 }
 
 # Sets PICK_RESULT instead of printing, so the UI stays on the terminal.
+# i18n_pick [cancel] — with "cancel", 0, Enter and the end of input leave
+# PICK_RESULT empty (keep the language); without it they pick English.
 i18n_pick() {
-    local choice
+    local choice none=en
+    [[ "${1:-}" == cancel ]] && none=""
 
     while :; do
         screen_clear
@@ -45,11 +48,13 @@ i18n_pick() {
         ui_item 1 "English"    "en"
         ui_item 2 "Tiếng Việt" "vi"
         ui_item 3 "中文"       "zh"
+        [[ -z "$none" ]] && ui_item 0 "$(t K_menu_back)"
         printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
 
-        read -r choice || { PICK_RESULT="en"; return 0; }
+        read -r choice || { PICK_RESULT="$none"; return 0; }
         case "$choice" in
-            1|"") PICK_RESULT="en"; return 0 ;;
+            ""|0) PICK_RESULT="$none"; return 0 ;;
+            1)    PICK_RESULT="en"; return 0 ;;
             2)    PICK_RESULT="vi"; return 0 ;;
             3)    PICK_RESULT="zh"; return 0 ;;
         esac
@@ -58,7 +63,8 @@ i18n_pick() {
 
 i18n_change() {
     local saved=1
-    i18n_pick
+    i18n_pick cancel
+    [[ -n "$PICK_RESULT" ]] || return 0
     i18n_save "$PICK_RESULT" || saved=0
     i18n_load "$PICK_RESULT"
 
