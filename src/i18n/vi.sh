@@ -342,7 +342,7 @@ K_tm_last="Lần backup cuối"
 K_tm_none="Chưa thiết lập"
 K_tm_never="Không tìm thấy"
 K_tm_local="Snapshot trên máy"
-K_tm_note="Ngày được lấy từ danh sách Time Machine lưu trong cài đặt của nó, nên không cần cắm ổ backup. Để đọc được, app terminal cần quyền Full Disk Access."
+K_tm_note="Ngày được lấy từ danh sách Time Machine lưu trong cài đặt của nó, nên không cần cắm ổ backup. Nếu macOS không cho đọc cài đặt này, app terminal cần quyền Full Disk Access."
 K_fix_tm_none="Chưa có ổ backup Time Machine. Backup là cách duy nhất lấy lại dữ liệu khi ổ hỏng, mất máy hoặc lỡ tay xóa."
 K_fix_tm_old="Lần backup cuối cách đây %s ngày. Cắm ổ backup để Time Machine sao lưu bù."
 
