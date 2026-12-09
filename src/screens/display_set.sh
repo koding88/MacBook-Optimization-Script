@@ -252,7 +252,7 @@ rz_now() {
 # rz_run <id> <current> <new> <apply|undo> — setmode.js applies the new size
 # for itself only; y within RZ_WAIT seconds keeps it, anything else stops it.
 rz_run() {
-    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i key okey orig
+    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i key okey orig made=0
     [[ "$kind" == undo ]] && act=K_act_undo
     act_open ""
     dir=$(mktemp -d -t macopt) || { act_cancel "$(t K_rz_e_nostart)"; return 0; }
@@ -303,6 +303,17 @@ rz_run() {
                 okey="res.$id"
                 orig=$(saved_get "$okey") || { okey=$key; orig=""; }
             fi
+            # Recorded before the change can stay (the first time only), so
+            # it can be put back even if macopt stops or the reading below
+            # goes wrong.
+            if [[ "$kind" == apply && -z "$orig" ]]; then
+                if saved_set "$key" "${cur// /x}"; then
+                    made=1
+                else
+                    printf '\n'
+                    note "$(printf "$(t K_rz_e_nosave)" "$(tilde "$STATE_DIR")")"
+                fi
+            fi
             printf 'keep\n' > "$dir/control"
             rz_end 100
             st=$(cat "$dir/status" 2>/dev/null)
@@ -310,15 +321,9 @@ rz_run() {
             sleep 1
             now=$(rz_now "$id")
             if [[ "$st" == kept && "$now" == "$new" ]]; then
-                # The size from before macopt: kept only once a change stays,
-                # and only the first time; putting it back forgets it.
+                # Putting the size from before back forgets it.
                 if [[ "$kind" == undo || "$orig" == "${new// /x}" ]]; then
                     saved_del "$okey"
-                elif [[ -z "$orig" ]]; then
-                    if ! saved_set "$key" "${cur// /x}"; then
-                        printf '\n'
-                        note "$(printf "$(t K_rz_e_nosave)" "$(tilde "$STATE_DIR")")"
-                    fi
                 elif [[ "$okey" != "$key" ]]; then
                     # Moved from the id to the UUID, which outlives a restart.
                     saved_set "$key" "$orig" && saved_del "$okey"
@@ -327,6 +332,8 @@ rz_run() {
                 act_result 0 "$act" "$(printf "$(t K_rz_kept)" "$(rz_label $new)")"
                 return 0
             fi
+            # Forget only the record made just now, once the old size is back.
+            (( made == 1 )) && [[ "$now" == "$cur" ]] && saved_del "$key"
             printf 'setmode.js: %s\n' "${st:-no answer}" > "$TASK_ERR"
             printf '\n'
             if [[ -n "$now" ]]; then
