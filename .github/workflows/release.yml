@@ -175,6 +175,16 @@ jobs:
         with:
           subject-path: dist/nvme_smart
 
+      - name: Attest the install script
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6       # v4.2.2
+        with:
+          subject-path: dist/install.sh
+
+      - name: Attest the uninstall script
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6       # v4.2.2
+        with:
+          subject-path: dist/uninstall.sh
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
