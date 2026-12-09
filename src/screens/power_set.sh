@@ -653,7 +653,7 @@ screen_chglimit() {
                 act_open ""
                 printf '  %s ' "$(printf "$(t K_cl_ask)" "$CHG_MIN" "$CHG_MAX")"
                 read -r v || v=""
-                if [[ "$v" =~ ^[0-9]+$ ]] && (( 10#$v >= CHG_MIN && 10#$v <= CHG_MAX )); then
+                if [[ "$v" =~ ^[0123456789]+$ ]] && (( 10#$v >= CHG_MIN && 10#$v <= CHG_MAX )); then
                     chg_install "$(( 10#$v ))"
                 elif [[ -n "$v" ]]; then
                     act_cancel "$(printf "$(t K_cl_bad)" "$CHG_MIN" "$CHG_MAX")"

@@ -776,7 +776,7 @@ screen_uninstall() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#UN_P[@]} )); then
+        if [[ "$REPLY" =~ ^[0123456789]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#UN_P[@]} )); then
             bad=0
             un_app "$(( 10#$REPLY - 1 ))"
             cf_wait

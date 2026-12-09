@@ -185,7 +185,7 @@ tw_run() { # tw_run <set|default|restore> <id>...
 # already faster): to the kept original, else to the macOS default
 tw_pick() {
     local n="$1" id cur
-    [[ "$n" =~ ^[0-9]{1,3}$ ]] || return 0
+    [[ "$n" =~ ^[0123456789]{1,3}$ ]] || return 0
     n=$(( 10#$n ))
     (( n >= 1 && n <= ${#TW_SHOWN[@]} )) || return 0
     id="${TW_SHOWN[n - 1]}"
