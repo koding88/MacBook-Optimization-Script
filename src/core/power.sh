@@ -520,6 +520,7 @@ chg_is_normal() {
 # ---------------------------------------------------------------- keep awake
 CAFF_PID=""
 CAFF_LID=0
+CAFF_WRITING=0   # 1 while caff_run's disablesleep 1 write runs
 
 # sleep_disabled — 1 when sleep is off system-wide (pmset disablesleep)
 sleep_disabled() {
@@ -531,6 +532,9 @@ caff_end() {
     [[ -n "$CAFF_PID" ]] && kill "$CAFF_PID" 2>/dev/null
     CAFF_PID=""
     if (( CAFF_LID == 1 )); then
+        # A disablesleep 1 write cut short by Ctrl-C still runs: let it end
+        # before this one. Any other task is left to be stopped as before.
+        (( CAFF_WRITING == 1 )) && [[ -n "$TASK_PID" ]] && wait "$TASK_PID" 2>/dev/null
         sudo -n pmset -a disablesleep 0 2>/dev/null
         CAFF_LID=0
     fi
