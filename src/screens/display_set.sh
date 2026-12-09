@@ -163,7 +163,7 @@ rz_display() {
         for i in ${RZ_M[@]+"${!RZ_M[@]}"}; do
             # shellcheck disable=SC2086
             line=$(rz_label ${RZ_M[i]})
-            if [[ "${RZ_M[i]% *}" == "${cur% *}" ]]; then
+            if [[ "${RZ_M[i]}" == "$cur" ]]; then
                 printf '  %s%3s%s  %s%s%s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$C_GREEN" \
                     "$(trunc_text "$(( W - 7 ))" "$line  $G_DOT $(t K_rz_in_use)")" "$C_RESET"
             else
