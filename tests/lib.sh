@@ -31,6 +31,12 @@ drive() {
         grep OVER "$log.width" | head -5
         return 1
     fi
+    # A key with no text in the language shows as itself (t() gives the key);
+    # a colour code counts as a word break.
+    if LC_ALL=C sed 's/\x1b\[[0-9;?]*[A-Za-z]/ /g' "$log" | grep -aqE '(^|[^A-Za-z0-9_])K_[a-z]+_[A-Za-z0-9_]+'; then
+        LC_ALL=C sed 's/\x1b\[[0-9;?]*[A-Za-z]/ /g' "$log" | grep -aoE '(^|[^A-Za-z0-9_])K_[a-z]+_[A-Za-z0-9_]+' | sort -u | head -5
+        return 1
+    fi
     if grep -aqE 'unbound variable|command not found|syntax error|bad array subscript' "$log"; then
         grep -aE 'unbound variable|command not found|syntax error|bad array subscript' "$log" | head -5
         return 1
