@@ -11,6 +11,7 @@ HD_TOP=/Library          # HD_DIR's folders up to here must be root's
 HD_NAME="macopt HiDPI"   # DisplayProductName: the mark on the files macopt makes
 RZ_JS="$MACOPT_ROOT/src/jxa/setmode.js"
 RZ_WAIT=15               # seconds to answer before the old size comes back
+RZ_DIR=""                # the trial's folder; bin/macopt removes it on exit
 
 # ---------------------------------------------------------------- shared
 disp_wait() {
@@ -256,6 +257,7 @@ rz_run() {
     [[ "$kind" == undo ]] && act=K_act_undo
     act_open ""
     dir=$(mktemp -d -t macopt) || { act_cancel "$(t K_rz_e_nostart)"; return 0; }
+    RZ_DIR=$dir
 
     # Ctrl-Z would stop macopt and setmode.js together and hold the trial
     # size: both ignore it until rz_end (the helper inherits the ignore).
@@ -277,7 +279,7 @@ rz_run() {
     st=$(cat "$dir/status" 2>/dev/null)
     if [[ "$st" != applied ]]; then
         rz_end 0
-        rm -rf "$dir"
+        rm -rf "$dir"; RZ_DIR=""
         printf 'setmode.js: %s\n' "${st:-no answer}" > "$TASK_ERR"
         printf '\n'
         finding "$C_RED" "$(rz_err "$st")"
@@ -320,7 +322,7 @@ rz_run() {
             printf 'keep\n' > "$dir/control"
             rz_end 100
             st=$(cat "$dir/status" 2>/dev/null)
-            rm -rf "$dir"
+            rm -rf "$dir"; RZ_DIR=""
             sleep 1
             now=$(rz_now "$id")
             if [[ "$st" == kept && "$now" == "$new" ]]; then
@@ -353,7 +355,7 @@ rz_run() {
             note "$(printf "$(t K_rz_s_back)" "$(rz_label $cur)")"
             rz_end 30
             st=$(cat "$dir/status" 2>/dev/null)
-            rm -rf "$dir"
+            rm -rf "$dir"; RZ_DIR=""
             for (( i = 0; i < 5; i++ )); do
                 sleep 1
                 now=$(rz_now "$id")
