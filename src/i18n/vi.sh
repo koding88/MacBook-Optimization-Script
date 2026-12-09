@@ -721,6 +721,7 @@ K_caff_stop="Nhấn Enter để dừng"
 K_caff_left_on="Chế độ ngủ đang bị tắt cho toàn hệ thống (còn sót từ lần giữ máy thức trước?). Vào Nguồn & pin › Giữ máy thức để bật lại."
 
 K_cl_paused="Đang dừng ở giới hạn (macopt)"
+K_cl_stuck="Đang dừng, dịch vụ trục trặc"
 K_cl_body_service="Giữ pin dưới 100% khi máy cắm sạc liên tục giúp pin chai chậm hơn. macopt cài một dịch vụ nhỏ chạy quyền root mỗi phút một lần. Gỡ dịch vụ sẽ bật lại sạc bình thường và kiểm tra lại."
 K_cl_body_native="macOS này có sẵn Giới hạn sạc (80–100%). Đặt trong Cài đặt hệ thống › Pin: bấm (i) cạnh Sạc. Giới hạn vẫn giữ khi máy ngủ và sau khi khởi động lại (Apple 102338)."
 K_cl_body_nokeys="Firmware của máy này không có công tắc sạc nào macopt dùng được: firmware đi kèm macOS 15.8, 26.7 và 27 đã khóa chúng. Từ macOS 26.4, dùng Cài đặt hệ thống › Pin › Giới hạn sạc."
