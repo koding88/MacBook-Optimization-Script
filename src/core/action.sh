@@ -167,7 +167,7 @@ act_result() {
             [[ -n "$line" ]] || continue
             box_row "${C_MUTED}$(trunc_text "$(( W - 8 ))" "$line")${C_RESET}"
             n=$(( n + 1 ))
-        done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_ERR" | tail -n 3)
+        done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_ERR" | LC_ALL=C tr '\t' ' ' | tail -n 3)
         (( n == 0 )) && box_row "$(printf "$(t K_exit_code)" "$rc")"
     fi
     box_bottom
