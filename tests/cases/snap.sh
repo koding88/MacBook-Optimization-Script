@@ -51,7 +51,7 @@ if mkdir -p "$DEV" 2>/dev/null && ls "$BK" > /dev/null 2>&1; then
 EOF
     dd if=/dev/zero of="$DEV/data.bin" bs=1048576 count=2 2>/dev/null
 else
-    printf '     backup not seeded: %s cannot be written or read here\n' "$BK"
+    printf '     skip backup: %s cannot be written or read here\n' "$BK"
 fi
 
 steps="key 5
