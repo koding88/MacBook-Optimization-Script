@@ -83,10 +83,12 @@ cc_why() {
 }
 
 # cc_owner <name> — the bundle ID of the app that owns the entry. Plain names
-# of command-line tools (pip, go-build, pnpm…) belong to no app.
+# of command-line tools (pip, go-build, pnpm…) belong to no app. Google's
+# folder is shared (Chrome, Android Studio): any com.google.* app holds it,
+# and no app has that ID, so Quick optimize leaves it alone.
 cc_owner() {
     case "$1" in
-        Google)           printf com.google.Chrome ;;
+        Google)           printf com.google ;;
         Firefox)          printf org.mozilla.firefox ;;
         "Microsoft Edge") printf com.microsoft.edgemac ;;
         BraveSoftware)    printf com.brave.Browser ;;
