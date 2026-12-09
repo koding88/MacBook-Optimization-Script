@@ -116,7 +116,7 @@ TASK_LOG="$(mktemp -t macopt)" || exit 1
 TASK_ERR="$TASK_LOG.err"
 # The spinner hides the cursor; always give it back, even on Ctrl-C.
 # Keep awake must not outlive macopt: caff_end runs before sudo is forgotten.
-trap 'ui_restore_tty; caff_end; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"; [[ -z "$UPD_TMP" ]] || rm -rf "$UPD_TMP"' EXIT
+trap 'ui_restore_tty; caff_end; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"; [[ -z "$UPD_TMP" ]] || rm -rf "$UPD_TMP"; [[ -z "$RZ_DIR" ]] || rm -rf "$RZ_DIR"' EXIT
 trap 'exit 130' INT
 MACOPT_NO_CLEAR="${MACOPT_NO_CLEAR:-0}"
 
