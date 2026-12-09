@@ -29,10 +29,11 @@ theme_init() {
         C_MAGENTA=$'\033[38;5;176m'
         C_CYAN=$'\033[38;5;80m'
         C_ACCENT=$'\033[38;5;141m'
-        C_MUTED=$'\033[38;5;244m'
+        # Grey 243 is the one text grey with 4.5:1 on white and on black.
+        C_MUTED=$'\033[38;5;243m'
         C_BORDER=$'\033[38;5;239m'
         C_KBD=$'\033[48;5;237m\033[38;5;255m'
-        C_DIM=$'\033[38;5;240m'
+        C_DIM=$'\033[38;5;243m'
         # One hue per menu group, in MENU_GROUPS order.
         C_HUE=(
             $'\033[38;5;75m'
