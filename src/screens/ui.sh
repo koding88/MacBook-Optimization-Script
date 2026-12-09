@@ -160,6 +160,11 @@ tw_finish() {
         printf '\n'
         finding "$C_YELLOW" "$(t K_an_ua_fail)"
     fi
+    # A Failed card leaves out what the switches that did change still need.
+    if (( $1 != 0 )) && [[ -n "$TW_LATER" ]]; then
+        printf '\n'
+        note "$(tw_after_text)"
+    fi
     act_result "$1" "$2" "$(tw_after_text)"
 }
 
