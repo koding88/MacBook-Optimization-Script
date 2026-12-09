@@ -343,8 +343,10 @@ mon_therm_draw() {
         fi
     elif (( THERM_OK == 1 )); then
         mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
-    else
+    elif (( THERM_OK == 0 )); then
         mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(t K_th_warn)"
+    else
+        mon_row "$(t K_th_state)" "${C_MUTED}${G_DOT}${C_RESET} $(t K_th_unknown)"
     fi
 
     if (( ${#SENS_G[@]} > 0 )); then
