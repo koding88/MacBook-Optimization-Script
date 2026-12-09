@@ -73,19 +73,29 @@ sec_read() {
         printf -v "SEC_AU_$key" '%s' "$v"
     done
 
-    out=$(system_profiler SPHardwareDataType 2>/dev/null)
-    case "$(awk -F': ' '/Activation Lock Status:/ { print $2; exit }' <<< "$out")" in
-        Enabled)  SEC_ALOCK=on ;;
-        Disabled) SEC_ALOCK=off ;;
-        *)        SEC_ALOCK="" ;;
+    # system_profiler prints its text in the Mac's language ("Trạng thái của
+    # Khóa kích hoạt: Bị vô hiệu"); -json keeps the raw keys and, for these two,
+    # raw values (LOCAL 13.2). The English text is the fallback.
+    v=$(system_profiler -json SPHardwareDataType 2>/dev/null \
+        | sed -nE 's/.*"activation_lock_status" *: *"activation_lock_([a-z]+)".*/\1/p' | head -1)
+    [[ -n "$v" ]] || v=$(system_profiler SPHardwareDataType 2>/dev/null \
+        | awk -F': ' '/Activation Lock Status:/ { print $2; exit }')
+    case "$v" in
+        enabled|Enabled)   SEC_ALOCK=on ;;
+        disabled|Disabled) SEC_ALOCK=off ;;
+        *)                 SEC_ALOCK="" ;;
     esac
 
     # The security chip ("iBridge"): the startup security policy, readable
     # without sudo (LOCAL, Apple silicon 13.2), and whether an Intel Mac has a T2.
-    out=$(system_profiler SPiBridgeDataType 2>/dev/null)
-    SEC_BOOT=$(awk -F': *' '/Secure Boot:/ { print $2; exit }' <<< "$out")
+    SEC_BOOT=$(system_profiler -json SPiBridgeDataType 2>/dev/null \
+        | sed -nE 's/.*"ibridge_secure_boot" *: *"([^"]*)".*/\1/p' | head -1)
     SEC_T2=0
-    [[ "$PLAT_ARCH" == intel ]] && grep -q 'T2' <<< "$out" && SEC_T2=1
+    if [[ -z "$SEC_BOOT" || "$PLAT_ARCH" == intel ]]; then
+        out=$(system_profiler SPiBridgeDataType 2>/dev/null)
+        [[ -n "$SEC_BOOT" ]] || SEC_BOOT=$(awk -F': *' '/Secure Boot:/ { print $2; exit }' <<< "$out")
+        [[ "$PLAT_ARCH" == intel ]] && grep -q 'T2' <<< "$out" && SEC_T2=1
+    fi
     return 0
 }
 
