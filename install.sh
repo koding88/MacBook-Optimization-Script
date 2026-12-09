@@ -36,19 +36,28 @@ quote() { local q="'"; printf '%s' "$q${1//$q/$q\\$q$q}$q"; }
 
 # tag_for <beta 0|1> — the newest release with macopt.tar.gz, from the GitHub
 # API (the JSON is read with JavaScript for Automation: nothing to install).
+# The highest version wins, as in macopt's update check: GitHub does not
+# promise an order, and a stable hotfix can come after a higher beta. Tags
+# are untrusted: only a version's tag counts.
 tag_for() {
     local json
     json=$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases?per_page=30") \
         || die "cannot reach GitHub to find the release"
     osascript -l JavaScript - "$json" "$1" <<'EOF'
 function run(a) {
-    var list = JSON.parse(a[0]), beta = a[1] === "1";
+    var list = JSON.parse(a[0]), beta = a[1] === "1", best = "", top = null;
     for (var i = 0; i < list.length; i++) {
         var r = list[i];
         if (r.draft || (r.prerelease && !beta)) continue;
-        if (r.assets.some(function (x) { return x.name === "macopt.tar.gz"; })) return r.tag_name;
+        if (!r.assets.some(function (x) { return x.name === "macopt.tar.gz"; })) continue;
+        var m = /^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})(-beta\.(\d{1,6}))?$/.exec(r.tag_name);
+        if (!m || (m[5] !== undefined && !beta)) continue;
+        // X.Y.Z-beta.N comes before X.Y.Z; each part compares as a number.
+        var v = [+m[1], +m[2], +m[3], m[5] === undefined ? 9999999 : +m[5]], j = 0;
+        while (top && j < 3 && v[j] === top[j]) j++;
+        if (!top || v[j] > top[j]) { best = r.tag_name; top = v; }
     }
-    return "";
+    return best;
 }
 EOF
 }
