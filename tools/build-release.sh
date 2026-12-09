@@ -2,8 +2,8 @@
 # build-release.sh <version> <out dir> — the files of a release, from HEAD:
 #   macopt.tar.gz (+ .sha256)  macopt/ with the version written into
 #                              bin/macopt, the universal SMART helper, and
-#                              macos/ (Info.plist, icon, launcher) that
-#                              install.sh turns into macopt.app
+#                              macos/ (Info.plist, icon, universal launcher)
+#                              that install.sh turns into macopt.app
 #   install.sh, uninstall.sh   the release's copies; this install.sh names
 #                              the version (the one inside the tarball and
 #                              the app does not, so it installs the latest)
@@ -61,11 +61,12 @@ cat > "$m/macos/Info.plist" <<EOF
 EOF
 plutil -lint -s "$m/macos/Info.plist"
 # The app only opens Terminal on macopt.command, which runs the macopt
-# inside the app; Terminal needs no permission for that.
-cat > "$m/macos/launcher" <<'EOF'
-#!/bin/bash
-exec /usr/bin/open -a Terminal "$(cd "$(dirname "$0")/../Resources" && pwd)/macopt.command"
-EOF
+# inside the app; Terminal needs no permission for that. The launcher is a
+# program for both architectures, not a script: macOS records an app whose
+# program is a script as an Intel app, and may ask for Rosetta to open it.
+clang -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 -O2 -Wall -Werror \
+    "$root/helpers/launcher.c" -o "$m/macos/launcher"
+lipo -archs "$m/macos/launcher" | grep -q 'x86_64 arm64'
 cat > "$m/macos/macopt.command" <<'EOF'
 #!/bin/bash
 exec "$(cd "$(dirname "$0")" && pwd)/macopt/bin/macopt"
