@@ -388,11 +388,13 @@ sms_undo() {
 # ---------------------------------------------------------------- keep awake
 # caffeinate holds the assertions and ends with macopt (-w), even if macopt is
 # killed. The lid-closed variant turns sleep off system-wide (pmset
-# disablesleep), which nothing undoes on its own: the exit trap, and a check
-# at every start, put it back.
+# disablesleep), which nothing undoes on its own: the stop here or the exit
+# trap puts it back, a root watcher does when macopt is killed or its window
+# closed, and a check at every start says so after a power cut.
 CAFF_START=0
 CAFF_SECS=0
 CAFF_WANT_LID=0
+CAFF_GUARD=0   # PID of the root watcher of caff_run, 0 when none runs
 
 screen_caff() {
     local sd
@@ -448,7 +450,7 @@ caff_draw() {
 }
 
 caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
-    local secs="$1" lid="$2" rc=0 args
+    local secs="$1" lid="$2" rc=0 args pid
     # Sleep already off (another tool, or by hand): use it, never undo it.
     CAFF_WANT_LID="$lid"
     [[ "$lid" == 1 && "$(sleep_disabled)" == 1 ]] && lid=0
@@ -459,10 +461,22 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
         # (sleep was on, so 0 is always what it was).
         CAFF_LID=1
         CAFF_WRITING=1
-        task_run "$(t K_caff_s_off)" sudo -n pmset -a disablesleep 1
+        # The exit trap's sudo -n can fail once the Terminal window is closed
+        # (no terminal), and a killed macopt runs no trap: a root watcher
+        # gives sleep back within 5 s of macopt ending. It prints its PID and
+        # lives only while macopt holds sleep: caff_sleep_on stops it, and
+        # finds it by this script's first line: change both together.
+        task_run "$(t K_caff_s_off)" sudo -n /bin/sh -c '/usr/bin/pmset -a disablesleep 1 || exit 1
+            [ "$2" -gt 1 ] 2>/dev/null && /bin/kill -0 "$2" 2>/dev/null && exit 0
+            ( trap "" HUP INT
+              while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 5; done
+              /usr/bin/pmset -a disablesleep 0 ) </dev/null >/dev/null 2>&1 &
+            echo "$!"' sh "$MACOPT_PID" "$CAFF_GUARD"
         rc=$?
         CAFF_WRITING=0
         if (( rc == 0 )); then
+            pid=$(tail -n 1 "$TASK_LOG")
+            [[ "$pid" =~ ^[0-9]+$ ]] && CAFF_GUARD="$pid"
             task_run "$(t K_ds_s_verify)" caff_sd_is 1
             rc=$?
         fi
@@ -482,8 +496,10 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     CAFF_PID=""
     if (( CAFF_LID == 1 )); then
         act_open ""
-        task_run "$(t K_caff_s_on)" sudo -n pmset -a disablesleep 0
+        task_run "$(t K_caff_s_on)" caff_sleep_on
         rc=$?
+        # Forgotten only once gone: a watcher still running is not doubled.
+        /bin/ps -p "$CAFF_GUARD" >/dev/null 2>&1 || CAFF_GUARD=0
         if (( rc == 0 )); then
             task_run "$(t K_ds_s_verify)" caff_sd_is 0
             rc=$?
