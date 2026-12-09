@@ -568,10 +568,16 @@ screen_chglimit() {
         mon_row "$(t K_stat_batt)" "${pct:-?}%"
         if (( CHG_SVC == 1 )); then
             mon_row "$(t K_pw_limit_row)" "${CHG_SVC_LIMIT:-?}% ${C_MUTED}(macopt)${C_RESET}"
-        elif [[ "$CHG_BY" == native && -n "$CHG_LIMIT" ]]; then
-            mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}($(t K_pw_by_native))${C_RESET}"
-        elif [[ "$CHG_BY" == bclm ]]; then
-            mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}(BCLM)${C_RESET}"
+        elif [[ "$CHG_LIMIT" == "?" ]]; then
+            mon_row "$(t K_pw_limit_row)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+        elif [[ -n "$CHG_LIMIT" ]]; then
+            # As on the Battery screen (pw_batt_draw).
+            case "$CHG_BY" in
+                native) v="$(t K_pw_by_native)" ;;
+                bclm)   v="BCLM" ;;
+                *)      v="bclm" ;;
+            esac
+            mon_row "$(t K_pw_limit_row)" "$CHG_LIMIT% ${C_MUTED}($v)${C_RESET}"
         else
             mon_row "$(t K_pw_limit_row)" "$(t K_pw_limit_none)"
         fi
