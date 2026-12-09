@@ -29,7 +29,7 @@ um_month() { date -r "$1" '+%Y %m' 2>/dev/null | awk '{ print $1 * 12 + $2 }'; }
 um_my() { date -r "$1" '+%m/%Y' 2>/dev/null; }
 
 um_draw() {
-    local v tb fdw health="" model_lo="" model_hi="" start_m="" ser_m="" setup_m="" now_m newest
+    local v tb fdw health="" model_lo="" model_hi="" start_m="" ser_m="" setup_m="" now_m newest gap=0
 
     ADV=()
     now_m=$(um_month "$(date +%s)")
@@ -59,7 +59,7 @@ um_draw() {
     elif [[ "$MDM_ENROLLED" == no && "$MDM_DEP" == no ]]; then
         mon_row "MDM / DEP" "$(st "$C_GREEN" "$(t K_no)")"
     else
-        mon_row "MDM / DEP" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+        mon_row "MDM / DEP" "${C_MUTED}$(t K_st_unknown)${C_RESET}"; gap=1
     fi
     # The same markers Security › MDM reads: assigned in Apple Business
     # Manager but not enrolled yet, or what bypass tools leave behind.
@@ -118,7 +118,7 @@ um_draw() {
         if [[ -n "${BATT_COND:-}" && "$BATT_COND" != Normal ]] || [[ -n "$BA_PF" && "$BA_PF" != 0 ]]; then
             mon_row "$(t K_bat_cond)" "$(st "$C_YELLOW" "$v")"; adv "$C_YELLOW" "$(t K_um_f8)"
         elif [[ -z "${BATT_COND:-}" ]]; then
-            mon_row "$(t K_bat_cond)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+            mon_row "$(t K_bat_cond)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"; gap=1
         else
             mon_row "$(t K_bat_cond)" "$(st "$C_GREEN" "$v")"
         fi
@@ -172,6 +172,12 @@ um_draw() {
         newest="$start_m"
         [[ -n "$model_hi" ]] && (( model_hi > newest )) && newest=$model_hi
         (( setup_m > newest + UM_SETUP_GAP_MONTHS )) && adv "$C_BLUE" "$(t K_um_f6)"
+    fi
+    # F0: a check that could not run is not an all-clear. Activation Lock only
+    # counts on Apple silicon: an Intel Mac without a T2 has none.
+    if (( gap == 1 || SM_OK == 0 )) || [[ "$PLAT_ARCH" == as && -z "$SEC_ALOCK" ]] \
+        || { (( PLAT_BATT == 1 )) && [[ -z "$start_m$ser_m" ]]; }; then
+        adv "$C_BLUE" "$(t K_um_f0)"
     fi
     adv_dedupe
 
