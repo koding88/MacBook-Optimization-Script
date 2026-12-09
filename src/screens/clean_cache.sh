@@ -66,6 +66,8 @@ cc_state() {
     elif [[ "$lc" == homebrew ]]; then printf brew
     # renv's package store: R projects link their libraries into it
     elif [[ "$lc" == org.r-project.r && -d "$2/R/renv" ]]; then printf renv
+    # Poetry keeps its projects' virtual environments here by default
+    elif [[ "$lc" == pypoetry && -d "$2/virtualenvs" ]]; then printf venv
     fi
 }
 
@@ -78,6 +80,7 @@ cc_why() {
         llama)  t K_cc_r_llama ;;
         brew)   t K_cc_r_brew ;;
         renv)   t K_cc_r_renv ;;
+        venv)   t K_cc_r_venv ;;
         run)    t K_cc_r_run ;;
     esac
 }
