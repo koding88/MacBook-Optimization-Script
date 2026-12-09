@@ -24,7 +24,7 @@ rz_displays() {
     local tag id name b w h pw ph hz
     RZ_ID=(); RZ_NAME=(); RZ_CUR=()
     while IFS='|' read -r tag id name b w h pw ph hz; do
-        [[ "$tag" == D && "$id" =~ ^[0-9]+$ ]] || continue
+        [[ "$tag" == D && "$id" =~ ^[0-9]{1,10}$ ]] || continue
         [[ "$w $h $pw $ph $hz" =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] || continue
         RZ_ID[${#RZ_ID[@]}]=$id
         RZ_NAME[${#RZ_NAME[@]}]=$(LC_ALL=C tr -d '\000-\037\177' <<< "$name")
