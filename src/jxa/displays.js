@@ -2,7 +2,7 @@
 // Changes nothing. docs/research/verification/display_scaling.md §3.
 //
 //   osascript -l JavaScript displays.js
-//   D|id|name|builtin(1/0)|width|height|pixelWidth|pixelHeight|hz
+//   D|id|name|builtin(1/0)|width|height|pixelWidth|pixelHeight|hz|uuid
 //   M|id|width|height|pixelWidth|pixelHeight|hz     one per desktop mode, the
 //                                                   highest rate of each size
 // Modes include the HiDPI ones macOS hides by default: they only appear with
@@ -39,6 +39,22 @@ function hiddenModesKey() {
     return (a && a.count === 1) ? ObjC.unwrap(a.objectAtIndex(0)) : fallback;
 }
 
+// The display's UUID, empty when macOS gives none. It is meant to stay the
+// same across restarts, unlike the id, which Apple says "typically remains
+// constant until the machine is restarted". Asked only for ids NSScreen
+// returned: before NSScreen is read the call blocks (LOCAL, 13.2). Bound
+// here, so a macOS without it still lists the displays.
+function uuid(id) {
+    try {
+        ObjC.bindFunction('CGDisplayCreateUUIDFromDisplayID', ['id', ['unsigned int']]);
+        ObjC.bindFunction('CFUUIDCreateString', ['id', ['void *', 'id']]);
+        var u = $.CGDisplayCreateUUIDFromDisplayID(id);
+        return (u && !u.isNil()) ? ObjC.unwrap($.CFUUIDCreateString($(), u)) : '';
+    } catch (e) {
+        return '';
+    }
+}
+
 function hz(m) {
     var r = $.CGDisplayModeGetRefreshRate(m);
     return r > 0 ? Math.round(r) : 0;
@@ -54,7 +70,7 @@ function run() {
         name = ObjC.unwrap(s.localizedName) || '';
         out.push(['D', id, name.replace(/\|/g, '/'), $.CGDisplayIsBuiltin(id) ? 1 : 0,
                   $.CGDisplayModeGetWidth(cur), $.CGDisplayModeGetHeight(cur),
-                  $.CGDisplayModeGetPixelWidth(cur), $.CGDisplayModeGetPixelHeight(cur), hz(cur)].join('|'));
+                  $.CGDisplayModeGetPixelWidth(cur), $.CGDisplayModeGetPixelHeight(cur), hz(cur), uuid(id)].join('|'));
 
         modes = $.CGDisplayCopyAllDisplayModes(id, opts);
         best = {};
