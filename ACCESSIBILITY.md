@@ -16,6 +16,14 @@ tested, and how to tell us when something gets in your way.
   example `NO_COLOR=1 macopt`) and macopt prints plain text. Without colour,
   the spinner is not drawn and live screens (Monitoring) draw once instead of
   refreshing; press Enter to see new numbers.
+- **Plain symbols on request.** Set `MACOPT_ASCII=1` (for example
+  `MACOPT_ASCII=1 macopt`) and box lines, bullets, bars and the spinner are
+  drawn with ASCII characters such as `+`, `-`, `|`, `*` and `#`; About
+  leaves out its block-letter logo. Use it when your terminal draws East
+  Asian Ambiguous characters wide (Terminal › Settings › Profiles ›
+  Advanced, or the same setting in iTerm2): there each box line takes two
+  cells and every frame wraps. macopt does the same by itself when
+  `TERM=dumb`.
 - **No screen clearing.** `macopt --no-clear` adds output below the previous
   screen instead of clearing it, so everything stays in the scrollback and a
   screen reader does not lose its place. Live screens draw once here too.
@@ -33,8 +41,14 @@ tested, and how to tell us when something gets in your way.
   welcome.
 - Screens use Unicode symbols (box lines, `█░` bars, `›`, `·`, and a braille
   spinner when colour is on). A screen reader may read some of them aloud;
-  `NO_COLOR` and `--no-clear` cut down the noise but do not remove the
-  symbols.
+  `NO_COLOR` and `--no-clear` cut down the noise; `MACOPT_ASCII=1` replaces
+  the box lines, bullets and bars, but not the symbols inside the text.
+- With East Asian Ambiguous characters drawn wide, `MACOPT_ASCII=1` keeps the
+  boxes whole and ends a shortened line with `~`, but the `…` that starts a
+  shortened path in *Clean files*, the `—`, `·`, `×`, `→`, `°`, `–`, `≈`,
+  `≥` and quotation marks inside the text, and some Vietnamese letters
+  (`à`, `é`, `ê`, `đ` and others) still take two cells each, so a line that
+  fills the width can still wrap.
 - Below 50 columns macopt still draws at 50, so lines wrap.
 - The 15-second limit for a new display resolution cannot be made longer.
 - The demo GIF in the README has a text description, but no captions or

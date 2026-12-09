@@ -29,7 +29,8 @@ logo_sgr() {
 # about_logo — two grid rows per terminal line, with half blocks
 about_logo() {
     local r c t b line w="${#ABOUT_LOGO[0]}"
-    (( W >= w + 4 )) || return 0
+    # Half blocks are Ambiguous too: no wordmark in ASCII mode.
+    (( UI_ASCII == 0 && W >= w + 4 )) || return 0
     printf '\n'
     for (( r = 0; r < 7; r += 2 )); do
         line=""

@@ -69,12 +69,26 @@ theme_init() {
     G_INFO="i"
     G_PROMPT="❯"
     G_SEP="·"
+    G_ELL="…"
     G_CHEV="›"
     G_BRAND="◆"
     G_DOT="●"
     G_BAR_ON="█"
     G_BAR_OFF="░"
     G_SPIN=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+    # box lines: rule, section and box_*
+    G_H="─"; G_V="│"; G_TL="╭"; G_TR="╮"; G_BL="╰"; G_BR="╯"
+
+    # MACOPT_ASCII=1 (or TERM=dumb): one ASCII cell each, for a terminal that
+    # draws East Asian Ambiguous characters (─ ● █ ·) two cells wide.
+    UI_ASCII=0
+    if [[ ( -n "${MACOPT_ASCII:-}" && "${MACOPT_ASCII:-}" != 0 ) || "${TERM:-}" == dumb ]]; then
+        UI_ASCII=1
+        G_OK="+"; G_FAIL="x"; G_PROMPT=">"; G_SEP="|"; G_ELL="~"; G_CHEV=">"
+        G_BRAND="*"; G_DOT="*"; G_BAR_ON="#"; G_BAR_OFF="."
+        G_SPIN=("|" "/" "-" "\\")
+        G_H="-"; G_V="|"; G_TL="+"; G_TR="+"; G_BL="+"; G_BR="+"
+    fi
 
     theme_width
 }
@@ -142,7 +156,8 @@ disp_width() {
     printf '%s' "$w"
 }
 
-# trunc_text <width> <text> — fit plain text into <width> cells, ending in "…".
+# trunc_text <width> <text> — fit plain text into <width> cells, ending in "…"
+# ($G_ELL).
 trunc_text() {
     local width="$1" s="$2"
     if (( $(disp_width "$s") <= width )); then
@@ -154,7 +169,7 @@ trunc_text() {
     while [[ -n "$s" ]] && (( $(disp_width "$s") > width - 1 )); do
         s="${s%?}"
     done
-    printf '%s…' "$s"
+    printf '%s%s' "$s" "$G_ELL"
 }
 
 # strip_sgr <string> — the text without SGR color codes
