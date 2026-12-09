@@ -120,9 +120,11 @@ qc_draw() {
 
     if (( THERM_OK == 1 )); then
         mon_row "$(t K_th_state)" "$(st "$C_GREEN" "$(t K_th_ok)")"
-    else
+    elif (( THERM_OK == 0 )); then
         mon_row "$(t K_th_state)" "$(st "$C_YELLOW" "$(t K_th_warn)")"
         adv "$C_YELLOW" "$(t K_slow_hot)"
+    else
+        mon_row "$(t K_th_state)" "$(st "$C_MUTED" "$(t K_th_unknown)")"
     fi
 
     read -r d h m <<< "$(sys_uptime)"

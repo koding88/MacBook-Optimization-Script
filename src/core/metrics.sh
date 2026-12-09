@@ -209,16 +209,25 @@ net_read() {
 # ---------------------------------------------------------------- thermal
 # Intel reports a CPU speed limit (100 = full speed); Apple silicon only
 # prints notes. Neither gives a CPU temperature without sudo.
-# THERM_LIMIT: Intel speed limit or empty. THERM_OK: 1 when nothing is limited.
+# THERM_LIMIT: Intel speed limit or empty. THERM_OK: 1 when macOS reports
+# full speed or warning level 0 (normal), 0 when it reports a limit or a
+# higher level, 2 when it reports none ("No ... has been recorded", as on
+# Apple silicon, or no output): unknown, not normal.
 therm_read() {
-    local out
+    local out lvl
     out=$(pmset -g therm 2>/dev/null)
     THERM_LIMIT=$(awk -F'= *' '/CPU_Speed_Limit/ { print $2 + 0; exit }' <<< "$out")
-    THERM_OK=0
+    THERM_OK=2
     if [[ -n "$THERM_LIMIT" ]]; then
+        THERM_OK=0
         (( THERM_LIMIT >= 100 )) && THERM_OK=1
-    elif grep -q 'No thermal warning level has been recorded' <<< "$out"; then
-        THERM_OK=1
+    else
+        lvl=$(awk -F'= *' '/(Thermal|Performance) Warning Level =/ { seen = 1; if ($2 + 0 > m) m = $2 + 0 }
+            END { if (seen) print m + 0 }' <<< "$out")
+        if [[ -n "$lvl" ]]; then
+            THERM_OK=0
+            (( lvl == 0 )) && THERM_OK=1
+        fi
     fi
     return 0
 }
