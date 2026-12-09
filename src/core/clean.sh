@@ -45,10 +45,12 @@ cl_pick() {
     esac
     # read -a, not an unquoted $ans: "?" or "*" must not match file names.
     read -r -a toks <<< "$ans"
+    # Digits spelled out: in a UTF-8 locale [0-9] also takes ½, ¹, ² and ³,
+    # and 10# of those ends macopt.
     for tok in ${toks[@]+"${toks[@]}"}; do
-        if [[ "$tok" =~ ^([0-9]{1,4})-([0-9]{1,4})$ ]]; then
+        if [[ "$tok" =~ ^([0123456789]{1,4})-([0123456789]{1,4})$ ]]; then
             a=$(( 10#${BASH_REMATCH[1]} )); b=$(( 10#${BASH_REMATCH[2]} ))
-        elif [[ "$tok" =~ ^[0-9]{1,4}$ ]]; then
+        elif [[ "$tok" =~ ^[0123456789]{1,4}$ ]]; then
             a=$(( 10#$tok )); b=$a
         else
             CL_PICK=(); return 1

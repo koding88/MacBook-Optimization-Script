@@ -296,7 +296,7 @@ spa_browse() {
                 dir="${dir%/*}" ;;
             q|Q|__quit__) ui_quit ;;
             *)
-                if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#SPA_NAMES[@]} )); then
+                if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#SPA_NAMES[@]} )); then
                     i=$(( 10#$REPLY - 1 ))
                     case "${SPA_TYPES[i]}:${SPA_KBS[i]}" in
                         d:"?") SPA_MSG="$(t K_spa_cant)" ;;
@@ -636,7 +636,7 @@ screen_spot() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
             *)
-                if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]]; then
+                if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]]; then
                     i=$(( 10#$REPLY ))
                     if (( i == last )); then
                         spl_open
