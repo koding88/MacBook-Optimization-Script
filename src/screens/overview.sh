@@ -7,7 +7,8 @@ REPORT=0   # 1 while the report is drawn: names of disks are left out
 # ---------------------------------------------------------------- Time Machine
 tm_last_row() {
     local d
-    # tmutil answers without Full Disk Access; only the date needs it.
+    # tmutil answers without Full Disk Access; the date needs it only when
+    # cfprefsd does not give the preferences either (see tm_read).
     if (( ${#TM_DEST[@]} == 0 )); then
         mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_none)")"
         adv "$C_YELLOW" "$(t K_fix_tm_none)"

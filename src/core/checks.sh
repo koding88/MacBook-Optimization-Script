@@ -239,7 +239,8 @@ fmt_day() { date -r "$1" '+%d/%m/%Y' 2>/dev/null; }
 # ---------------------------------------------------------------- Time Machine
 # TM_DEST[] "kind|name" per destination; TM_AUTO 1/0/""; TM_RUNNING 1/0;
 # TM_FDA 0 when the preferences exist but macOS refuses to let us read them
-# (the terminal has no Full Disk Access): the last date is then unknown.
+# (the terminal has no Full Disk Access and cfprefsd did not give them either):
+# the last date is then unknown.
 # TM_PCT; TM_LAST epoch of the newest backup in SnapshotDates (the list
 # Time Machine keeps in its preferences), "" when none; TM_LOCAL local snapshots.
 # `tmutil latestbackup` is not used: it tries to mount the destination and
@@ -268,13 +269,18 @@ tm_read() {
     TM_PCT=$(awk -F' = ' '/ Percent = / { gsub(/[";]/, "", $2); if ($2 >= 0) printf "%d", $2 * 100; exit }' <<< "$out")
 
     # The preferences are readable by everyone, but macOS privacy protection
-    # refuses them to a terminal without Full Disk Access.
-    TM_FDA=1; TM_AUTO=""; TM_LAST=""
-    if [[ ! -e "$plist" ]]; then
-        :
-    elif ! xml=$(plutil -convert xml1 -o - "$plist" 2>/dev/null); then
-        TM_FDA=0
-    else
+    # refuses the file to a terminal without Full Disk Access. cfprefsd reads
+    # it for us (`defaults export`, LOCAL 13.2); plutil is the fallback when
+    # that fails or a destination exists but the dates did not come through.
+    TM_FDA=1; TM_AUTO=""; TM_LAST=""; xml=""
+    if [[ -e "$plist" ]]; then
+        xml=$(defaults export "${plist%.plist}" - 2>/dev/null)
+        if [[ "$xml" != *"<plist"* ]] \
+            || { (( ${#TM_DEST[@]} > 0 )) && [[ "$xml" != *"<key>SnapshotDates</key>"* ]]; }; then
+            xml=$(plutil -convert xml1 -o - "$plist" 2>/dev/null) || { xml=""; TM_FDA=0; }
+        fi
+    fi
+    if [[ -n "$xml" ]]; then
         TM_AUTO=$(awk '/<key>AutoBackup<\/key>/ { getline; if (/<true\/>/) print 1; else if (/<false\/>/) print 0; exit }' <<< "$xml")
         # Dates are ISO 8601 in UTC, so the largest string is the newest.
         d=$(awk '
