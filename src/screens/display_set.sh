@@ -666,11 +666,12 @@ hd_dirs() {
     return 0
 }
 
-# hd_install <new file> <vendor folder> <target> — as root, never over a file
+# hd_install <vendor folder> <target> <content> — as root, never over a
+# file; root_put keeps it 600 until it reads back equal to <content>
 hd_install() {
-    hd_dirs "$2" || return 1
-    [[ -e "$3" || -L "$3" ]] && { printf '%s\n' "$(t K_hd_e_exists)"; return 1; }
-    sudo -n /usr/bin/install -o root -g wheel -m 644 "$1" "$3"
+    hd_dirs "$1" || return 1
+    [[ -e "$2" || -L "$2" ]] && { printf '%s\n' "$(t K_hd_e_exists)"; return 1; }
+    root_put "$2" "$3"
 }
 
 # hd_verify <target> <content> — the installed file is exactly what macopt
@@ -699,17 +700,17 @@ hd_write() { # hd_write <index> <"w h">...
         act_cancel "$(t K_hd_e_gen)"
         return 0
     fi
+    # Only checked: what is installed comes from $want, not this file.
+    rm -f "$tmp"
     [[ -e "$d" || -L "$d" ]] || rec=dir
     # Recorded first, so a half-done write can still be removed from here.
     if ! saved_set "$(hd_key "$v" "$p")" "$rec"; then
-        rm -f "$tmp"
         act_cancel "$(printf "$(t K_rz_e_save)" "$(tilde "$STATE_DIR")")"
         return 0
     fi
-    task_run "$(t K_hd_s_write)" hd_install "$tmp" "$d" "$f" \
+    task_run "$(t K_hd_s_write)" hd_install "$d" "$f" "$want" \
         && task_run "$(t K_hd_s_check)" hd_verify "$f" "$want"
     rc=$?
-    rm -f "$tmp"
     if [[ ! -e "$f" ]]; then
         # Nothing stayed: forget it, and take out a folder macopt just made.
         saved_del "$(hd_key "$v" "$p")"
