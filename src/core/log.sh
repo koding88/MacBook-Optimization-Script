@@ -3,7 +3,7 @@
 # Every line starts with two spaces so the UI breathes inside a terminal.
 
 rule() {
-    local ch="${1:-─}"
+    local ch="${1:-$G_H}"
     printf '  %s%s%s\n' "$C_BORDER" "$(repeat_utf "$((W - 2))" "$ch")" "$C_RESET"
 }
 
@@ -16,7 +16,7 @@ section() { # section <title> [color] — a blank line, then a titled rule
     printf '\n  %s%s%s %s%s%s %s%s%s\n' \
         "$color" "$G_DOT" "$C_RESET" \
         "$C_BOLD" "$title" "$C_RESET" \
-        "$C_BORDER" "$(repeat_utf "$pad" '─')" "$C_RESET"
+        "$C_BORDER" "$(repeat_utf "$pad" "$G_H")" "$C_RESET"
 }
 
 # ---------------------------------------------------------------- inline bits
@@ -56,27 +56,27 @@ bar() {
 box_top() { # box_top [title] [color]
     local title="${1:-}" color="${2:-$C_BORDER}" fill=$(( W - 4 ))
     if [[ -z "$title" ]]; then
-        printf '  %s╭%s╮%s\n' "$C_BORDER" "$(repeat_utf "$fill" '─')" "$C_RESET"
+        printf '  %s%s%s%s%s\n' "$C_BORDER" "$G_TL" "$(repeat_utf "$fill" "$G_H")" "$G_TR" "$C_RESET"
         return 0
     fi
     fill=$(( fill - 3 - $(vis_width "$title") ))
     (( fill < 1 )) && fill=1
-    printf '  %s╭─%s %s%s%s %s%s╮%s\n' \
-        "$C_BORDER" "$C_RESET" \
+    printf '  %s%s%s%s %s%s%s %s%s%s%s\n' \
+        "$C_BORDER" "$G_TL" "$G_H" "$C_RESET" \
         "$color" "$title" "$C_RESET" \
-        "$C_BORDER" "$(repeat_utf "$fill" '─')" "$C_RESET"
+        "$C_BORDER" "$(repeat_utf "$fill" "$G_H")" "$G_TR" "$C_RESET"
 }
 
 box_row() { # box_row [left] [right]
     local left="${1:-}" right="${2:-}"
     local gap=$(( W - 8 - $(vis_width "$left") - $(vis_width "$right") ))
     (( gap < 0 )) && gap=0
-    printf '  %s│%s  %s%*s%s  %s│%s\n' \
-        "$C_BORDER" "$C_RESET" "$left" "$gap" '' "$right" "$C_BORDER" "$C_RESET"
+    printf '  %s%s%s  %s%*s%s  %s%s%s\n' \
+        "$C_BORDER" "$G_V" "$C_RESET" "$left" "$gap" '' "$right" "$C_BORDER" "$G_V" "$C_RESET"
 }
 
 box_bottom() {
-    printf '  %s╰%s╯%s\n' "$C_BORDER" "$(repeat_utf "$(( W - 4 ))" '─')" "$C_RESET"
+    printf '  %s%s%s%s%s\n' "$C_BORDER" "$G_BL" "$(repeat_utf "$(( W - 4 ))" "$G_H")" "$G_BR" "$C_RESET"
 }
 
 # ---------------------------------------------------------------- text
