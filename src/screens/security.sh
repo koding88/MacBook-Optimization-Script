@@ -55,7 +55,7 @@ view_static_ask() {
 # ---------------------------------------------------------------- status rows
 # sec_rows [full] — the short set is reused by the quick check.
 sec_rows() {
-    local full="${1:-}" d v
+    local full="${1:-}" d v on
 
     case "$SEC_FV" in
         on)  mon_row "$(t K_sec_fv)" "$(st "$C_GREEN" "$(t K_st_on)")" ;;
@@ -105,19 +105,22 @@ sec_rows() {
         fi
     fi
 
-    # Unset keys mean the macOS default, which is on.
+    # Unset keys mean the macOS default, which is on. macOS 27 no longer
+    # honours these settings, so there "on" is not shown as a good state.
+    on="$C_GREEN"
+    (( PLAT_OS >= 2700 )) && on="$C_MUTED"
     if [[ "$SEC_AU_ConfigDataInstall" == 0 || "$SEC_AU_CriticalUpdateInstall" == 0 ]]; then
         mon_row "$(t K_sec_data)" "$(st "$C_YELLOW" "$(t K_st_off)")"
         adv "$C_YELLOW" "$(t K_fix_data)"
     else
-        mon_row "$(t K_sec_data)" "$(st "$C_GREEN" "$(t K_st_auto)")"
+        mon_row "$(t K_sec_data)" "$(st "$on" "$(t K_st_auto)")"
     fi
 
     if [[ "$SEC_AU_AutomaticCheckEnabled" == 0 ]]; then
         mon_row "$(t K_sec_check)" "$(st "$C_YELLOW" "$(t K_st_off)")"
         adv "$C_YELLOW" "$(t K_fix_check)"
     else
-        mon_row "$(t K_sec_check)" "$(st "$C_GREEN" "$(t K_st_on)")"
+        mon_row "$(t K_sec_check)" "$(st "$on" "$(t K_st_on)")"
     fi
 
     if [[ -n "$full" ]]; then
@@ -143,6 +146,9 @@ sec_draw() {
     sec_rows full
     printf '\n'
     note "$(t K_sec_todo)"
+    # macOS 27 no longer honours the legacy Software Update settings (Apple
+    # 148830): the two rows read from them are for reference only.
+    (( PLAT_OS >= 2700 )) && note "$(t K_sec_au_ref)"
     adv_draw
 }
 
