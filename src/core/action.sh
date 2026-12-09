@@ -5,6 +5,8 @@
 SUDO_KEEPALIVE=""
 SUDO_ASKED=0
 TASK_PID=""
+# Ctrl-C during a step (see task_run): quit once the step has ended.
+TASK_INT=0
 # Put everything back runs several actions in a row: they share one screen
 # and do not wait for Enter. ACT_RC is the last one's result (cancel: stopped
 # before anything ran).
@@ -49,7 +51,17 @@ auth_sudo() {
 # auth_end — on exit: stop a task still running (Ctrl-C), stop the keep-alive,
 # and forget the admin rights macopt asked for, so they do not outlive it.
 auth_end() {
-    [[ -n "$TASK_PID" ]] && kill "$TASK_PID" 2>/dev/null
+    local kids
+    if [[ -n "$TASK_PID" ]]; then
+        # A step that is a shell function runs in a subshell: stop what it
+        # started too. Listed first, stopped after it, so it starts no more.
+        kids=$(pgrep -P "$TASK_PID" 2>/dev/null)
+        # Out of the job table, so stopping it prints no notice.
+        disown "$TASK_PID" 2>/dev/null
+        kill "$TASK_PID" 2>/dev/null
+        # shellcheck disable=SC2086
+        [[ -z "$kids" ]] || kill $kids 2>/dev/null
+    fi
     [[ -n "$SUDO_KEEPALIVE" ]] && kill "$SUDO_KEEPALIVE" 2>/dev/null
     (( SUDO_ASKED == 1 )) && sudo -k 2>/dev/null
     SUDO_KEEPALIVE=""
@@ -74,20 +86,32 @@ act_open() {
 # result. The output of the first step that fails is kept in TASK_ERR for the
 # result card.
 task_run() {
-    local text rc i=0
+    local text rc i=0 old_int stop=""
     # The status line holds a spinner and maybe an exit code: keep it one row.
     text=$(trunc_text "$(( W - 6 ))" "$1")
     shift
     : > "$TASK_LOG"
 
     if (( UI_COLOR == 1 )); then
+        # Ctrl-C does not reach a step run in the background (bash ignores
+        # it there), and stopping a delete or an install halfway is worse
+        # than finishing it: the step ends and shows its result, then
+        # macopt quits.
+        TASK_INT=0
+        old_int=$(trap -p INT)
+        trap 'TASK_INT=1' INT
         "$@" >> "$TASK_LOG" 2>&1 < /dev/null &
         TASK_PID=$!
         printf '\033[?25l'
         while kill -0 "$TASK_PID" 2>/dev/null; do
+            # Ctrl-C was heard: say so on the status line while the step ends.
+            if (( TASK_INT == 1 )) && [[ -z "$stop" ]]; then
+                stop=$(trunc_text "$(( W - 6 ))" "$(t K_task_int)")
+                printf '\r\033[K'
+            fi
             printf '\r  %s%s%s %s%s%s' \
                 "$C_ACCENT" "${G_SPIN[i % ${#G_SPIN[@]}]}" "$C_RESET" \
-                "$C_MUTED" "$text" "$C_RESET"
+                "$C_MUTED" "${stop:-$text}" "$C_RESET"
             sleep 0.08
             i=$(( i + 1 ))
         done
@@ -95,6 +119,7 @@ task_run() {
         rc=$?
         TASK_PID=""
         printf '\r\033[K\033[?25h'
+        if [[ -n "$old_int" ]]; then eval "$old_int"; else trap - INT; fi
     else
         "$@" >> "$TASK_LOG" 2>&1 < /dev/null
         rc=$?
@@ -107,6 +132,7 @@ task_run() {
         printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$G_FAIL" "$C_RESET" "$(trunc_text "$(( W - 22 ))" "$text")" \
             "$C_MUTED" "$(printf "$(t K_exit_code)" "$rc")" "$C_RESET"
     fi
+    (( TASK_INT == 1 )) && { TASK_INT=0; kill -INT $$; }
     return "$rc"
 }
 
