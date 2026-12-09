@@ -132,8 +132,8 @@ ra_left() {
         finding "$C_YELLOW" "$(printf "$(t K_ra_tid_odd)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
     fi
     printf '\n'
-    note "$(printf "$(t K_ra_untracked)" \
-        "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+    note "$(printf "$(t K_ra_untracked)" "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" \
+        "$(t K_g_cleanup) $G_CHEV $(t K_it_spot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
 }
 
 ra_box_text() { # ra_box_text <text> — wrapped inside a result box
