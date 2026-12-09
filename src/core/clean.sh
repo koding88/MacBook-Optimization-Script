@@ -9,11 +9,16 @@
 # the system log folders.
 
 # ---------------------------------------------------------------- sizes
-# cl_kb <path> — size in KB, without following symlinks; empty when unreadable
+# cl_kb <path> — size in KB, without following symlinks; empty (1) when
+# unreadable. 2 when du could not read all of it: the size is a minimum.
 cl_kb() {
-    local kb
-    kb=$(du -skP "$1" 2>/dev/null | awk 'NR == 1 { print $1 }')
-    [[ "$kb" =~ ^[0-9]+$ ]] && printf '%s' "$kb"
+    local out rc kb
+    out=$(du -skP "$1" 2>/dev/null)
+    rc=$?
+    kb="${out%%[!0-9]*}"
+    [[ -n "$kb" ]] || return 1
+    printf '%s' "$kb"
+    (( rc == 0 )) || return 2
 }
 
 # cl_size <KB> — "1.2 GB" in Finder's units (1000), like the disk rows; "?"

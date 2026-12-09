@@ -30,6 +30,11 @@ cc_sub() { # cc_sub <text> — muted, wrapped, lined up under an item's label
     done
 }
 
+cc_kb_size() { # cc_kb_size <KB> <1 when part could not be read> — "≥ 1.2 GB"
+    [[ "${2:-0}" == 1 ]] && printf '≥ '
+    cl_size "$1"
+}
+
 cc_hint() { printf '\n'; note "$(t K_cc_hint)"; }
 
 CC_BAD=0
@@ -159,22 +164,24 @@ cc_row_busy() {
 }
 
 cc_scan() {
-    local root="$HOME/Library/Caches" p n kb i
-    CC_P=(); CC_N=(); CC_K=(); CC_S=(); CC_ID=(); CC_PR=(); CC_ORD=()
-    CC_TOTAL=0; CC_ROOT=0; CC_RUNOK=1
+    local root="$HOME/Library/Caches" p n kb i pt
+    CC_P=(); CC_N=(); CC_K=(); CC_PT=(); CC_S=(); CC_ID=(); CC_PR=(); CC_ORD=()
+    CC_TOTAL=0; CC_TOTPT=0; CC_ROOT=0; CC_RUNOK=1
     [[ -d "$root" && ! -L "$root" ]] || return 0
     CC_ROOT=1
     cl_run_read || CC_RUNOK=0
     while IFS= read -r -d '' p; do
         n="${p##*/}"
         kb=$(cl_kb "$p")
+        pt=$(( $? == 2 ))
         i=${#CC_P[@]}
-        CC_P[i]="$p"; CC_N[i]="$n"; CC_K[i]="$kb"
+        CC_P[i]="$p"; CC_N[i]="$n"; CC_K[i]="$kb"; CC_PT[i]=$pt
         CC_S[i]=$(cc_state "$n" "$p")
         CC_ID[i]=$(cc_owner "$n")
         CC_PR[i]=""
         [[ -z "${CC_ID[i]}" ]] && CC_PR[i]=$(cc_procs "$n")
         [[ -n "$kb" ]] && CC_TOTAL=$(( CC_TOTAL + kb ))
+        (( pt == 1 )) && CC_TOTPT=1
         if [[ -z "${CC_S[i]}" ]] && cc_row_busy "$i"; then
             CC_S[i]=run
         fi
@@ -189,14 +196,14 @@ cc_scan() {
 
 # cc_draw — the list; CC_SEL[] maps the numbers shown to scan rows
 cc_draw() {
-    local i n kb shown=0 rest=0 restkb=0 unk=0 nw label
+    local i n kb shown=0 rest=0 restkb=0 restpt=0 unk=0 nw label ge
     CC_SEL=()
     act_open "$(t K_cc_body)"
     if (( CC_ROOT == 0 )); then
         note "$(t K_cc_noroot)"
         return 0
     fi
-    mon_row "$(t K_cc_total)" "$(cl_size "$CC_TOTAL")"
+    mon_row "$(t K_cc_total)" "$(cc_kb_size "$CC_TOTAL" "$CC_TOTPT")"
     printf '\n'
     nw=$(( W - 36 ))
     (( nw > 30 )) && nw=30
@@ -209,22 +216,25 @@ cc_draw() {
         fi
         if (( shown >= 30 || kb < 1024 )); then
             rest=$(( rest + 1 )); restkb=$(( restkb + kb ))
+            (( CC_PT[i] == 1 )) && restpt=1
             continue
         fi
         shown=$(( shown + 1 ))
+        # "≥ " goes left of the size, so the sizes stay in one column.
+        ge=0; (( CC_PT[i] == 1 )) && ge=2
         if [[ -z "${CC_S[i]}" ]]; then
             CC_SEL[${#CC_SEL[@]}]=$i
             # A two-digit key is one cell wider: the sizes stay in one column.
             n=${#CC_SEL[@]}
-            label="$(cc_pad "$(( nw + 1 - ${#n} ))" "$(cc_disp "${CC_N[i]}")")"
-            ui_item "$n" "$label" "$(cl_size "$kb")"
+            label="$(cc_pad "$(( nw + 1 - ${#n} - ge ))" "$(cc_disp "${CC_N[i]}")")"
+            ui_item "$n" "$label" "$(cc_kb_size "$kb" "${CC_PT[i]}")"
         else
-            label="$(cc_pad "$nw" "$(cc_disp "${CC_N[i]}")")"
-            ui_item_off "$G_SEP" "$label  $(cc_pad 8 "$(cl_size "$kb")")" "$(cc_why "${CC_S[i]}")"
+            label="$(cc_pad "$(( nw - ge ))" "$(cc_disp "${CC_N[i]}")")"
+            ui_item_off "$G_SEP" "$label  $(cc_pad "$(( 8 + ge ))" "$(cc_kb_size "$kb" "${CC_PT[i]}")")" "$(cc_why "${CC_S[i]}")"
         fi
     done
     (( shown == 0 )) && note "$(t K_cc_empty)"
-    (( rest > 0 )) && note "$(printf "$(t K_cc_more)" "$rest" "$(cl_size "$restkb")")"
+    (( rest > 0 )) && note "$(printf "$(t K_cc_more)" "$rest" "$(cc_kb_size "$restkb" "$restpt")")"
     (( unk > 0 )) && note "$(printf "$(t K_cc_unk)" "$unk")"
     printf '\n'
     note "$(t K_cc_apple)"
@@ -255,18 +265,19 @@ screen_cache() {
 }
 
 cc_delete() {
-    local i r kb=0 rc=0 before=0 after=0 b a left=() unk
+    local i r kb=0 pt=0 rc=0 before=0 after=0 b a left=() unk
     act_open ""
     section "$(t K_cc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
     for i in "${CL_PICK[@]}"; do
         r=${CC_SEL[i]}
         printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" \
-            "$(trunc_text "$(( W - 4 ))" "$(cc_disp "${CC_N[r]}") $G_SEP $(cl_size "${CC_K[r]}")")"
+            "$(trunc_text "$(( W - 4 ))" "$(cc_disp "${CC_N[r]}") $G_SEP $(cc_kb_size "${CC_K[r]}" "${CC_PT[r]}")")"
         kb=$(( kb + CC_K[r] ))
+        (( CC_PT[r] == 1 )) && pt=1
     done
     printf '\n'
-    note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cl_size "$kb")")"
+    note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cc_kb_size "$kb" "$pt")")"
     unk=0
     for i in "${CL_PICK[@]}"; do
         r=${CC_SEL[i]}
@@ -375,7 +386,7 @@ dc_xcode_busy() { # Xcode, Simulator or a build runs; unknown counts as running
 
 # dc_row <index> <command> <dc_tool status> <folder> — DC_WHY empty when usable
 dc_row() {
-    DC_P[$1]="$4"; DC_K[$1]=""; DC_WHY[$1]=""
+    DC_P[$1]="$4"; DC_K[$1]=""; DC_PT[$1]=0; DC_WHY[$1]=""
     case "$3" in
         1) DC_WHY[$1]="$(printf "$(t K_why_cmd)" "$2")" ;;
         2) DC_WHY[$1]="$(t K_dc_r_shim)" ;;
@@ -386,13 +397,16 @@ dc_row() {
                 DC_WHY[$1]="$(t K_dc_r_none)"
             fi ;;
     esac
-    [[ -z "${DC_WHY[$1]}" ]] && DC_K[$1]=$(cl_kb "$4")
+    if [[ -z "${DC_WHY[$1]}" ]]; then
+        DC_K[$1]=$(cl_kb "$4")
+        (( $? == 2 )) && DC_PT[$1]=1
+    fi
     return 0
 }
 
 dc_read() {
     local rc p
-    DC_P=(); DC_K=(); DC_WHY=()
+    DC_P=(); DC_K=(); DC_PT=(); DC_WHY=()
 
     dc_tool npm; rc=$?; p=""
     (( rc == 0 )) && p=$(dc_in env npm_config_update_notifier=false npm config get cache 2>/dev/null | tail -n 1)
@@ -418,7 +432,7 @@ dc_read() {
     [[ -z "${DC_WHY[4]}" ]] && dc_xcode_busy && DC_WHY[4]="$(t K_dc_r_xcode)"
 
     # xcrun is a Command Line Tools shim: without them it offers to install.
-    DC_P[5]="$HOME/Library/Developer/CoreSimulator/Devices"; DC_K[5]=""; DC_WHY[5]=""
+    DC_P[5]="$HOME/Library/Developer/CoreSimulator/Devices"; DC_K[5]=""; DC_PT[5]=0; DC_WHY[5]=""
     if ! [[ -d "$(xcode-select -p 2>/dev/null)" ]]; then
         DC_WHY[5]="$(t K_dc_r_xcode_no)"
     elif [[ ! -d "$HOME/Library/Developer/CoreSimulator" || -L "$HOME/Library/Developer/CoreSimulator" ]]; then
@@ -427,6 +441,7 @@ dc_read() {
         DC_WHY[5]="$(t K_dc_r_xcode_no)"
     else
         DC_K[5]=$(cl_kb "${DC_P[5]}")
+        (( $? == 2 )) && DC_PT[5]=1
     fi
 }
 
@@ -438,7 +453,7 @@ dc_draw() {
         id=${DC_IDS[i]}
         if [[ -z "${DC_WHY[i]}" ]]; then
             DC_SEL[${#DC_SEL[@]}]=$i
-            ui_item "${#DC_SEL[@]}" "$(dc_name "$id")" "$(cl_size "${DC_K[i]}") $G_SEP $(tilde "${DC_P[i]}")"
+            ui_item "${#DC_SEL[@]}" "$(dc_name "$id")" "$(cc_kb_size "${DC_K[i]}" "${DC_PT[i]}") $G_SEP $(tilde "${DC_P[i]}")"
             cc_sub "$(dc_cmd "$id")"
             cc_sub "$(dc_eff "$id")"
         else
@@ -472,19 +487,20 @@ screen_devcache() {
 }
 
 dc_clean() {
-    local j i id rc=0 r b a before=0 after=0 ran=0 kb=0
+    local j i id rc=0 r b a before=0 after=0 ran=0 kb=0 pt=0
     act_open ""
     section "$(t K_dc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
     for j in "${CL_PICK[@]}"; do
         i=${DC_SEL[j]}; id=${DC_IDS[i]}
         printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" \
-            "$(trunc_text "$(( W - 4 ))" "$(dc_name "$id") $G_SEP $(cl_size "${DC_K[i]}")")"
+            "$(trunc_text "$(( W - 4 ))" "$(dc_name "$id") $G_SEP $(cc_kb_size "${DC_K[i]}" "${DC_PT[i]}")")"
         cc_sub "$(dc_cmd "$id")"
         [[ "${DC_K[i]}" =~ ^[0-9]+$ ]] && kb=$(( kb + DC_K[i] ))
+        (( DC_PT[i] == 1 )) && pt=1
     done
     printf '\n'
-    note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cl_size "$kb")")"
+    note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cc_kb_size "$kb" "$pt")")"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     printf '\n'
 
