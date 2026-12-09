@@ -140,7 +140,7 @@ batt_age_read() {
     local io bd ser y top upd
     BA_START=""; BA_SER_Y=""; BA_SER_W=""; BA_QMAX_CYC=""; BA_PF=""
     BA_NOM=""; BA_DES=""; BA_CYC=""
-    io=$(ioreg -rn AppleSmartBattery -w0 2>/dev/null | sed 's/^[ |+-]*//')
+    io=$(batt_io -w0 | sed 's/^[ |+-]*//')
     [[ -n "$io" ]] || return 0
     BA_CYC=$(io_top "$io" CycleCount)
     BA_DES=$(io_top "$io" DesignCapacity)

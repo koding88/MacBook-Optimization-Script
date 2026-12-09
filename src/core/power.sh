@@ -9,6 +9,16 @@
 # battery text holds its serial number.
 io_top() { printf '%s\n' "$1" | awk -v k="\"$2\"" '$1 == k && $2 == "=" { print $3; exit }'; }
 
+# batt_io [ioreg option...] — the battery's ioreg text. macOS 27 moved
+# detail (cycle count, temperature, design capacity) to AppleSmartBatteryPack
+# (tools_defaults_monitoring.md: try both); its text comes after, so a key is
+# read from AppleSmartBattery while that still has it.
+batt_io() {
+    ioreg -rn AppleSmartBattery "$@" 2>/dev/null
+    (( PLAT_OS >= 2700 )) && ioreg -rc AppleSmartBatteryPack "$@" 2>/dev/null
+    return 0
+}
+
 # io_sub <ioreg text> <dict> <key> — a value inside a one-line dict
 io_sub() {
     awk -v d="\"$2\"" -v k="\"$3\"=" '$1 == d && $2 == "=" {
@@ -28,13 +38,14 @@ io_sub() {
 # and InstantAmperage are read at the moment.
 flow_read() {
     local io v a cur max
-    io=$(ioreg -rn AppleSmartBattery -w0 2>/dev/null | sed 's/^[ |+-]*//')
+    io=$(batt_io -w0 | sed 's/^[ |+-]*//')
     FL_EXT=0; FL_CHG=0
     [[ "$(io_top "$io" ExternalConnected)" == Yes ]] && FL_EXT=1
     [[ "$(io_top "$io" IsCharging)" == Yes ]] && FL_CHG=1
 
     cur=$(io_top "$io" AppleRawCurrentCapacity); max=$(io_top "$io" AppleRawMaxCapacity)
-    if [[ -z "$cur" ]]; then   # Intel: these are mAh
+    # Intel: these are mAh; on Apple silicon they are % (no hardware level).
+    if [[ -z "$cur" && "$PLAT_ARCH" == intel ]]; then
         cur=$(io_top "$io" CurrentCapacity); max=$(io_top "$io" MaxCapacity)
     fi
     FL_HW=""
