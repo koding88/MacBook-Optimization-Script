@@ -168,7 +168,11 @@ main() {
             "$MARK" "$APP/Contents/Resources/macopt/bin/macopt" > "$TMP/macopt.cmd" \
             && chmod 755 "$TMP/macopt.cmd" || die "cannot write the command"
         if [[ -d "$bin_dir" && -w "$bin_dir" ]]; then
-            cp "$TMP/macopt.cmd" "$cmd" || die "cannot write $cmd"
+            # Beside it, then renamed over it: the folder is enough, even when
+            # the old command belongs to root (an earlier install with sudo).
+            cp "$TMP/macopt.cmd" "$bin_dir/.macopt.$$" && chmod 755 "$bin_dir/.macopt.$$" \
+                && mv -f "$bin_dir/.macopt.$$" "$cmd" \
+                || { rm -f "$bin_dir/.macopt.$$"; die "cannot write $cmd; open macopt from the app instead"; }
         else
             say "Writing $cmd needs your password (once):"
             sudo mkdir -p "$bin_dir" && sudo cp "$TMP/macopt.cmd" "$cmd" && sudo chmod 755 "$cmd" \
