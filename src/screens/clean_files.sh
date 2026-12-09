@@ -708,7 +708,7 @@ un_recheck() { # right before the Trash: still not running
 }
 
 un_app() { # un_app <index in UN_P>
-    local k
+    local k j m
     UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"
     act_open ""
     if ! cl_run_read; then
@@ -721,6 +721,14 @@ un_app() { # un_app <index in UN_P>
     fi
     cf_wait
     un_collect "${UN_P[$1]}" "$UN_CUR_NAME" "$UN_CUR_ID"
+    # Another copy with the same bundle ID keeps using these files: mark them.
+    for j in "${!UN_ID[@]}"; do
+        if (( j != $1 )) && [[ "${UN_ID[j]}" == "$UN_CUR_ID" ]]; then
+            m="$(t K_un_shared)"
+            for (( k = 1; k < ${#CF_P[@]}; k++ )); do CF_M[k]="$m"; done
+            break
+        fi
+    done
     cf_choose un_head un_tail || return 0
     cf_confirm "" || return 0
     CF_APP=""
