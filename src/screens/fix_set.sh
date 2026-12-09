@@ -750,6 +750,8 @@ mf_apply() {
         task_run "$(t K_ds_s_verify)" mf_check "$s" "$h"
         rc=$?
     fi
+    # A failed step does not take back the ones before it: say so.
+    (( rc != 0 && changed == 1 )) && note "$(t K_mf_e_left)"
     act_result "$rc" K_act_apply "$(t K_mf_ok)"
 }
 
