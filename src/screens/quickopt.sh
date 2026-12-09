@@ -386,7 +386,7 @@ qo_run() { # qo_run <step>
             tcp_read
             v=${TCP_VAL[0]:-}
             # The boot it belongs to: a restart puts macOS's value back.
-            boot=$(tcp_boot)
+            boot=$(tcp_bootid)
             case "$v" in
                 0|1|2) qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$v" ${boot:+tcp.boot "$boot"} ;;
                 3)     qo_skip K_it_tcp K_ds_already ;;
