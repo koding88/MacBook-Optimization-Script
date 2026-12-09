@@ -11,8 +11,13 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 OUT="${TEST_OUT:-$ROOT/tests/out}"
+# The output folder is deleted first: never one that holds anything else.
+if [[ "$OUT" != "$ROOT/tests/out" && -e "$OUT" && ! -e "$OUT/.macopt-test-out" ]]; then
+    printf 'TEST_OUT %s exists and is not a test output folder\n' "$OUT"
+    exit 2
+fi
 rm -rf "$OUT"
-mkdir -p "$OUT"
+mkdir -p "$OUT" && : > "$OUT/.macopt-test-out"
 
 # A name with no case file is an error: a typo must not pass as "nothing ran".
 for n in "$@"; do
