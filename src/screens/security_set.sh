@@ -238,7 +238,7 @@ screen_touchid() {
 # (-k: the cached rights are neither used nor renewed). If that fails, the
 # rule comes out again while macopt still holds its admin rights.
 tid_enable() {
-    local rc text old_int
+    local rc text old_int made=0
     act_open ""
     tid_read
     note "$(printf "$(t K_tid_what)" "$TID_FILE")"
@@ -247,10 +247,21 @@ tid_enable() {
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
     if (( TID_MODERN == 1 )); then
+        saved_get tid.created > /dev/null || made=1
         task_run "$(t K_ds_s_save)" tid_save || { act_result 1 K_act_apply ""; return 0; }
     fi
     task_run "$(t K_ds_s_write)" tid_write_on
     rc=$?
+    # Nothing turned on: the record this run made goes again, or Put
+    # everything back would later take a sudo_local the user made for macopt's.
+    # It stays when the file macopt was to create is there all the same.
+    if (( rc != 0 && made == 1 )); then
+        tid_read
+        if (( TID_ON == 0 )) \
+            && [[ ! -e "$TID_FILE" || "$(saved_get tid.created)" == 0 ]]; then
+            saved_del tid.created || true
+        fi
+    fi
     if (( rc == 0 )); then
         task_run "$(t K_ds_s_verify)" tid_is 1
         rc=$?
