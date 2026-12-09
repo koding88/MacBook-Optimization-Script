@@ -527,6 +527,25 @@ sleep_disabled() {
     pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit }'
 }
 
+# caff_sleep_on — sleep back on, and the root watcher caff_run started
+# (CAFF_GUARD, its PID) stopped: left running, it would turn sleep back on
+# when macopt ends, over whoever turned it off since. Only an orphan /bin/sh
+# started with caff_run's script, as the watcher is, is taken for it: the
+# pattern below is that script's first line (power_set.sh), keep them equal.
+caff_sleep_on() {
+    sudo -n /bin/sh -c '/usr/bin/pmset -a disablesleep 0 || exit 1
+        [ "$1" -gt 1 ] 2>/dev/null || exit 0
+        p=$1; set -- $(/bin/ps -o ppid= -o comm= -p "$p" 2>/dev/null)
+        [ "${1:-} ${2:-}" = "1 /bin/sh" ] || exit 0
+        case "$(/bin/ps -o command= -p "$p" 2>/dev/null)" in
+            "/bin/sh -c /usr/bin/pmset -a disablesleep 1 "*) ;;
+            *) exit 0 ;;
+        esac
+        /bin/kill "$p" &&
+            for i in 1 2 3 4 5 6 7 8 9 10; do /bin/kill -0 "$p" 2>/dev/null || break; /bin/sleep 0.1; done
+        exit 0' sh "${CAFF_GUARD:-0}"
+}
+
 # caff_end — on exit: stop caffeinate and give sleep back if macopt took it
 caff_end() {
     [[ -n "$CAFF_PID" ]] && kill "$CAFF_PID" 2>/dev/null
@@ -535,7 +554,7 @@ caff_end() {
         # A disablesleep 1 write cut short by Ctrl-C still runs: let it end
         # before this one. Any other task is left to be stopped as before.
         (( CAFF_WRITING == 1 )) && [[ -n "$TASK_PID" ]] && wait "$TASK_PID" 2>/dev/null
-        sudo -n pmset -a disablesleep 0 2>/dev/null
+        caff_sleep_on 2>/dev/null
         CAFF_LID=0
     fi
     return 0
