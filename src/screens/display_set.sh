@@ -705,7 +705,7 @@ hd_write() { # hd_write <index> <"w h">...
     [[ -e "$d" || -L "$d" ]] || rec=dir
     # Recorded first, so a half-done write can still be removed from here.
     if ! saved_set "$(hd_key "$v" "$p")" "$rec"; then
-        act_cancel "$(printf "$(t K_rz_e_save)" "$(tilde "$STATE_DIR")")"
+        act_cancel "$(printf "$(t K_hd_e_save)" "$(tilde "$STATE_DIR")")"
         return 0
     fi
     task_run "$(t K_hd_s_write)" hd_install "$d" "$f" "$want" \
