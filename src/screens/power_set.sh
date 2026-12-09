@@ -455,10 +455,14 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     if (( lid == 1 )); then
         act_open "$(t K_caff_lid_body)"
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+        # Set first: a Ctrl-C while the write runs must still give sleep back
+        # (sleep was on, so 0 is always what it was).
+        CAFF_LID=1
+        CAFF_WRITING=1
         task_run "$(t K_caff_s_off)" sudo -n pmset -a disablesleep 1
         rc=$?
+        CAFF_WRITING=0
         if (( rc == 0 )); then
-            CAFF_LID=1
             task_run "$(t K_ds_s_verify)" caff_sd_is 1
             rc=$?
         fi
