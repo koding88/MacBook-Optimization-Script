@@ -1,0 +1,68 @@
+# kind: read
+# Which menu items a Mac gets (item_req, src/core/platform.sh), for the
+# macOS versions and chips CI has no runner for: 10.15, 12, 14, 26.4, 27,
+# Intel and Apple silicon, with and without a battery. The tokens are read
+# from the menu's own rows, so a row that changes is tested as it is; upto:15
+# is checked on its own, as no row uses it today.
+
+. tests/fake.sh
+
+# tok <label key> — the requirement tokens of that menu row
+tok() { sed -n "s/^ *\"[1-9]|$1|\\([^|]*\\)|.*/\\1/p" src/menu.sh; }
+# req <tokens> <arch> <os> [battery] — "<rc> <reason>"
+req() {
+    app "PLAT_ARCH=$2; PLAT_OS=$3; PLAT_BATT=${4:-1}; item_req '$1'; printf '%s %s' \$? \"\$REQ_WHY\"" < /dev/null
+}
+# each <tokens> <arch> <os>... — the rc for each macOS, in one line
+each() {
+    local t="$1" a="$2" o out=""
+    shift 2
+    for o in "$@"; do out+="$(req "$t" "$a" "$o" | cut -c1)"; done
+    printf '%s' "$out"
+}
+
+el=$(tok K_it_electron)
+check "Electron row: min:2600 upto:26" eq "$el" "min:2600 upto:26"
+check "Electron: 15.7 26 26.4 27 → off on on off" eq "$(each "$el" as 1507 2600 2604 2700)" 1001
+check "Electron on 27 says why" eq "$(req "$el" as 2700)" "1 macOS 26 and earlier only"
+check "Electron on 15 says why" eq "$(req "$el" as 1500)" "1 Needs macOS 26+"
+
+pd=$(tok K_it_periodic)
+check "Periodic row: upto:14 cmd:periodic" eq "$pd" "upto:14 cmd:periodic"
+fake periodic 'exit 0'
+check "Periodic: 10.15 14 14.7 15 → on on on off" eq "$(each "$pd" intel 1015 1400 1407 1500)" 0001
+check "Periodic on 15 says why" eq "$(req "$pd" as 1500)" "1 macOS 14 and earlier only"
+rm -f "$FAKE/periodic"
+check "a missing command says which" eq "$(req 'cmd:macopt-no-such-tool' as 1400)" "1 Missing command: macopt-no-such-tool"
+
+check "upto:15 (no row): 15.7 on, 26 off" eq "$(each upto:15 as 1507 2600)" 01
+check "Liquid Glass row: min:2600" eq "$(tok K_it_glass)" "min:2600"
+check "Liquid Glass: 15.7 26 27 → off on on" eq "$(each "$(tok K_it_glass)" as 1507 2600 2700)" 100
+nq=$(tok K_it_netq)
+check "Network quality row: min:1200 cmd:networkQuality" eq "$nq" "min:1200 cmd:networkQuality"
+fake networkQuality 'exit 0'
+check "Network quality: 11.7 12 → off on" eq "$(each "$nq" intel 1107 1200)" 10
+check "Network quality on 10.15 says 12" eq "$(req "$nq" intel 1015)" "1 Needs macOS 12+"
+rm -f "$FAKE/networkQuality"
+
+check "TRIM row: intel" eq "$(tok K_it_trim)" intel
+check "TRIM on Apple silicon: off" eq "$(req intel as 1500)" "1 Intel Macs only"
+check "TRIM on Intel 10.15: on" eq "$(req intel intel 1015)" "0 "
+check "Intel apps on Intel: off" eq "$(req "$(tok K_it_intelapps)" intel 1500)" "1 Apple silicon only"
+check "Battery screen without a battery: off" eq "$(req "$(tok K_it_batt)" as 2700 0)" "1 No battery"
+check "Battery screen with a battery: on" eq "$(req "$(tok K_it_batt)" as 2700 1)" "0 "
+
+# sms and lpm ask pmset once (PLAT_SMS, PLAT_LPM): a fake one answers.
+check "Hard drive protection row: sms" eq "$(tok K_it_sms)" sms
+printf ' sms\n' > "$CASE_OUT/pmset.cap"
+check "sms in pmset's list: on" eq "$(app 'unset PLAT_SMS; item_req sms; echo $?' < /dev/null)" 0
+: > "$CASE_OUT/pmset.cap"
+check "no sms: off, says why" \
+    eq "$(app 'unset PLAT_SMS; item_req sms; printf "%s %s" $? "$REQ_WHY"' < /dev/null)" "1 Only laptops with a hard drive"
+printf 'AC Power:\n powermode            0\n' > "$CASE_OUT/pmset.custom"
+check "powermode: Energy mode on" eq "$(app 'unset PLAT_LPM; item_req lpm; echo $?' < /dev/null)" 0
+printf 'Battery Power:\n lowpowermode         0\n' > "$CASE_OUT/pmset.custom"
+check "lowpowermode: Energy mode on" eq "$(app 'unset PLAT_LPM; item_req lpm; echo $?' < /dev/null)" 0
+check "every row's tokens are known" eval \
+    '! sed -n "s/^ *\"[1-9]|K_[a-z_]*|\\([^|]*\\)|.*/\\1/p" src/menu.sh | tr " " "\n" \
+        | grep -vE "^(as|intel|batt|min:[0-9]{4}|upto:[0-9]+|cmd:[A-Za-z0-9_-]+|autoboot|lpm|sms|todo)?$"'
