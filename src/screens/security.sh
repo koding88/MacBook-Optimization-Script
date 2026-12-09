@@ -250,6 +250,7 @@ lb_draw() {
                 ok)      color="$C_GREEN";  text="$(tilde "${LB_PROG[i]}")" ;;
                 off)     color="$C_MUTED";  text="$(t K_lb_off)" ;;
                 unknown) color="$C_MUTED";  text="$(tilde "${LB_PROG[i]}") $G_SEP $(t K_lb_unknown)" ;;
+                path)    color="$C_MUTED";  text="${LB_PROG[i]} $G_SEP $(t K_lb_path)" ;;
                 bad)     color="$C_YELLOW"; text="$(t K_lb_bad)" ;;
                 empty)   color="$C_MUTED";  text="$(t K_lb_empty)" ;;
                 missing) color="$C_YELLOW"; missing=$(( missing + 1 ))
