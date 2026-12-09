@@ -115,6 +115,8 @@ spa_scan_rows() {
     done
 
     tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 1
+    # Ctrl-C while du runs: this subshell has no trap of its own otherwise.
+    trap 'rm -f "$tmp"; exit 130' INT TERM HUP
     errs=""
     (( ${#ops[@]} > 0 )) && errs=$(du -skPx -- "${ops[@]}" 2>&1 > "$tmp")
     # Folders with something unreadable inside: the first part of each path.
