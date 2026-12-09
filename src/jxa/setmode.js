@@ -133,7 +133,10 @@ function nativeSize(id) {
 
 function numbers(argv, from) {
     var out = [], i;
-    for (i = from; i < from + 6; i++) {
+    // The display ID is a 32-bit CGDirectDisplayID; the sizes stay short.
+    if (!/^[0-9]{1,10}$/.test(argv[from] || '') || Number(argv[from]) > 4294967295) return null;
+    out.push(Number(argv[from]));
+    for (i = from + 1; i < from + 6; i++) {
         if (!/^[0-9]{1,6}$/.test(argv[i] || '')) return null;
         out.push(parseInt(argv[i], 10));
     }
