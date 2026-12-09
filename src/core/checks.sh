@@ -177,11 +177,16 @@ lb_prog_exists() {
 #            the job's own PATH) | empty (no keys) | bad (unreadable or not a
 #            plist)
 lb_read() {
-    local dom dir f label prog off off_sys off_gui state
+    local dom dir f label prog off on off_sys off_gui on_sys on_gui pd_sys pd_gui state
     LB_DOM=(); LB_LABEL=(); LB_PROG=(); LB_FILE=(); LB_STATE=()
-    # 13+ prints "=> disabled", 10.15–12 print "=> true".
-    off_sys=$(launchctl print-disabled system 2>/dev/null | sed -nE 's/^[[:space:]]*"(.*)" => (disabled|true)$/\1/p')
-    off_gui=$(launchctl print-disabled "gui/$(id -u)" 2>/dev/null | sed -nE 's/^[[:space:]]*"(.*)" => (disabled|true)$/\1/p')
+    # 13+ prints "=> disabled" / "=> enabled", 10.15–12 print "=> true" / "=> false".
+    pd_sys=$(launchctl print-disabled system 2>/dev/null)
+    pd_gui=$(launchctl print-disabled "gui/$(id -u)" 2>/dev/null)
+    off_sys=$(sed -nE 's/^[[:space:]]*"(.*)" => (disabled|true)$/\1/p' <<< "$pd_sys")
+    off_gui=$(sed -nE 's/^[[:space:]]*"(.*)" => (disabled|true)$/\1/p' <<< "$pd_gui")
+    # An override set by `launchctl enable` beats the plist's Disabled key.
+    on_sys=$(sed -nE 's/^[[:space:]]*"(.*)" => (enabled|false)$/\1/p' <<< "$pd_sys")
+    on_gui=$(sed -nE 's/^[[:space:]]*"(.*)" => (enabled|false)$/\1/p' <<< "$pd_gui")
 
     for dom in daemon agent user; do
         case "$dom" in
@@ -204,13 +209,14 @@ lb_read() {
             LB_LABEL[${#LB_LABEL[@]}]="$label"
             LB_PROG[${#LB_PROG[@]}]="$prog"
             LB_FILE[${#LB_FILE[@]}]="$f"
-            off="$off_gui"
-            [[ "$dom" == daemon ]] && off="$off_sys"
+            off="$off_gui"; on="$on_gui"
+            [[ "$dom" == daemon ]] && { off="$off_sys"; on="$on_sys"; }
             if [[ -z "$label" && -z "$prog" ]]; then
                 state=empty
             elif [[ -n "$label" ]] && grep -qxF -- "$label" <<< "$off"; then
                 state=off
-            elif [[ "$(/usr/libexec/PlistBuddy -c 'Print :Disabled' "$f" 2>/dev/null)" == true ]]; then
+            elif [[ "$(/usr/libexec/PlistBuddy -c 'Print :Disabled' "$f" 2>/dev/null)" == true ]] \
+                && ! { [[ -n "$label" ]] && grep -qxF -- "$label" <<< "$on"; }; then
                 state=off
             elif [[ -n "$prog" ]]; then
                 lb_prog_exists "$prog"
