@@ -725,7 +725,7 @@ hd_write() { # hd_write <index> <"w h">...
 # hd_rm <vendor> <product> — the file, then its folder when macopt made it
 # and it is empty (rmdir refuses otherwise)
 hd_rm() {
-    local f d rec
+    local f d rec other
     f=$(hd_file "$1" "$2"); d=$(hd_vdir "$1")
     rec=$(saved_get "$(hd_key "$1" "$2")")
     if [[ -L "$d" ]] || ! hd_ours "$1" "$2"; then
@@ -734,7 +734,19 @@ hd_rm() {
     fi
     sudo -n /bin/rm -f "$f" || return 1
     [[ -e "$f" ]] && return 1
-    [[ "$rec" == dir ]] && sudo -n /bin/rmdir "$d" 2>/dev/null
+    if [[ "$rec" == dir ]]; then
+        sudo -n /bin/rmdir "$d" 2>/dev/null
+        # Still there with another display's file in it: removing that one
+        # takes the folder (not a record whose file is gone already).
+        if [[ -d "$d" ]]; then
+            while read -r other; do
+                [[ -e "$d/DisplayProductID-${other##*.}" ]] || continue
+                saved_set "$other" dir
+                break
+            done < <(saved_others "$(hd_key "$1" "$2")" \
+                | awk -F '\t' -v p="hidpi.$(hd_hex "$1")." 'index($1, p) == 1 { print $1 }')
+        fi
+    fi
     return 0
 }
 
