@@ -45,6 +45,8 @@ app_load() {
         # shellcheck source=/dev/null
         . "src/$f.sh" || exit 3
     done
+    # The same glyphs on every terminal (TERM=dumb or MACOPT_ASCII give ASCII).
+    unset MACOPT_ASCII; TERM=xterm-256color
     theme_init > /dev/null
     i18n_load en
     TASK_LOG="$TMPDIR/task.log"; TASK_ERR="$TASK_LOG.err"
