@@ -220,9 +220,10 @@ menu_footer() {
 menu_dispatch() {
     local key entry k lkey fn n
 
-    # Letters work in either case; leading zeros are not octal.
+    # Letters work in either case; leading zeros are not octal. Digits are
+    # spelled out: in a UTF-8 locale [0-9] also takes ½, ¹, ² and ³.
     key=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
-    [[ "$key" =~ ^[0-9]+$ ]] && key=$(( 10#$key ))
+    [[ "$key" =~ ^[0123456789]+$ ]] && key=$(( 10#$key ))
 
     if (( MENU_AT == 0 )); then
         for entry in "${APP_KEYS[@]}"; do
@@ -231,7 +232,7 @@ menu_dispatch() {
             "$fn"
             return 0
         done
-        [[ "$key" =~ ^[0-9]+$ ]] && (( key >= 1 && key <= GROUP_COUNT )) || return 1
+        [[ "$key" =~ ^[0123456789]+$ ]] && (( key >= 1 && key <= GROUP_COUNT )) || return 1
         MENU_AT=$key
         return 0
     fi
@@ -240,7 +241,7 @@ menu_dispatch() {
         0|B) MENU_AT=0; return 0 ;;
     esac
     CUR_G=$(( MENU_AT - 1 ))
-    [[ "$key" =~ ^[0-9]+$ ]] && (( key >= 1 && key <= GROUP_N[CUR_G] )) || return 1
+    [[ "$key" =~ ^[0123456789]+$ ]] && (( key >= 1 && key <= GROUP_N[CUR_G] )) || return 1
 
     n=$(( GROUP_FIRST[CUR_G] + key - 1 ))
     CUR_ITEM="${ITEM_LABEL[n]}"

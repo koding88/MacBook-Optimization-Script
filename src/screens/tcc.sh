@@ -78,7 +78,7 @@ screen_tcc() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#TC_P[@]} )); then
+        if [[ "$REPLY" =~ ^[0123456789]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#TC_P[@]} )); then
             bad=0
             tc_app "$(( 10#$REPLY - 1 ))"
         else
@@ -106,7 +106,7 @@ tc_app() { # tc_app <index> — which permission to reset for that app
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]$ ]] && (( REPLY >= 1 && REPLY <= ${#TC_SVCS[@]} )); then
+        if [[ "$REPLY" =~ ^[0123456789]$ ]] && (( REPLY >= 1 && REPLY <= ${#TC_SVCS[@]} )); then
             tc_reset "$i" "$(( REPLY - 1 ))"
             return 0
         fi

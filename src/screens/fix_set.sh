@@ -89,7 +89,7 @@ screen_restart() {
         ui_prompt
 
         case "$REPLY" in
-            [1-7]) (( REPLY == 4 && PLAT_OS < 1100 )) || rs_run "$(( REPLY - 1 ))" ;;
+            [1234567]) (( REPLY == 4 && PLAT_OS < 1100 )) || rs_run "$(( REPLY - 1 ))" ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

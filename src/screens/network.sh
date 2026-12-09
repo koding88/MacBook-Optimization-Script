@@ -202,7 +202,7 @@ screen_dhcp() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
             *)
-                [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#DH_DEV[@]} )) \
+                [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#DH_DEV[@]} )) \
                     && dh_renew "${DH_DEV[10#$REPLY - 1]}" ;;
         esac
     done

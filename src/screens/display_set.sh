@@ -129,7 +129,7 @@ screen_res() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#RZ_ID[@]} )); then
+        if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#RZ_ID[@]} )); then
             bad=0
             n=$(( 10#$REPLY - 1 ))
             rz_display "${RZ_ID[n]}"
@@ -188,7 +188,7 @@ rz_display() {
             q|Q|__quit__) ui_quit ;;
             r|R) bad=0; [[ -n "$prev" ]] && rz_try "$id" "$name" "$cur" "$prev" undo; continue ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#RZ_M[@]} )); then
+        if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#RZ_M[@]} )); then
             bad=0
             n=$(( 10#$REPLY - 1 ))
             rz_try "$id" "$name" "$cur" "${RZ_M[n]}" apply
@@ -527,7 +527,7 @@ screen_hidpi() {
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
-        if [[ "$REPLY" =~ ^[0-9]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#HD_V[@]} )) \
+        if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#HD_V[@]} )) \
             && [[ "${HD_B[10#$REPLY - 1]}" == 0 ]]; then
             bad=0
             n=$(( 10#$REPLY - 1 ))
