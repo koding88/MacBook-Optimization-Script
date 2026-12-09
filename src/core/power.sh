@@ -255,6 +255,32 @@ pm_save() {
     return 0
 }
 
+# pm_kept <key>... — the pm.<section>.<key> records kept now, for pm_forget
+pm_kept() {
+    local s k
+    for s in b c; do
+        for k in "$@"; do saved_get "pm.$s.$k" > /dev/null && printf ' pm.%s.%s' "$s" "$k"; done
+    done
+    return 0
+}
+
+# pm_forget <records kept before> <key>... — after a change that failed:
+# what this very change kept goes again where the setting still reads as
+# kept, so Undo and Put everything back offer no change that never happened.
+pm_forget() {
+    local had="$1" s k v
+    shift
+    pm_read
+    for s in $PM_SECS; do
+        for k in "$@"; do
+            [[ " $had " == *" pm.$s.$k "* ]] && continue
+            v=$(saved_get "pm.$s.$k") || continue
+            [[ "$(pm_val "$s" "$k")" == "$v" ]] && saved_del "pm.$s.$k"
+        done
+    done
+    return 0
+}
+
 # pm_unsaved <key>... — after pm_read: "key value, …" for the keys pm_save
 # would not keep (a value pm_ok refuses, nothing kept yet), so the screen can
 # say first that the change cannot be undone. Absent keys are left out.

@@ -77,7 +77,7 @@ screen_pmode() {
 
 # pm_mode_apply <0|1|2> — always both power sources (-a), as decided.
 pm_mode_apply() {
-    local want="$1" rc text="" bad
+    local want="$1" rc text="" bad had
     act_open ""
     if pm_are mode "$want"; then
         act_cancel "$(t K_ds_already)"
@@ -90,7 +90,8 @@ pm_mode_apply() {
     fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
-    task_run "$(t K_ds_s_save)" pm_save mode || { act_result 1 K_act_apply ""; return 0; }
+    had=$(pm_kept mode)
+    task_run "$(t K_ds_s_save)" pm_save mode || { pm_forget "$had" mode; act_result 1 K_act_apply ""; return 0; }
     if (( want == 2 )); then
         task_run "$(t K_pm_s_write)" pm_set_high
     else
@@ -105,6 +106,7 @@ pm_mode_apply() {
         fi
         rc=$?
     fi
+    (( rc == 0 )) || pm_forget "$had" mode
     (( rc == 0 && want == 2 )) && ! pm_are mode 2 && text="$(t K_pm_ac_only)"
     act_result "$rc" K_act_apply "$text"
 }
@@ -231,7 +233,7 @@ screen_sleep() {
 }
 
 sl_apply() {
-    local preset="$1" pairs rc bad
+    local preset="$1" pairs rc bad had
     act_open ""
     pairs=$(sl_preset "$preset")
     # shellcheck disable=SC2086
@@ -251,8 +253,9 @@ sl_apply() {
     fi
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
+    had=$(pm_kept hibernatemode standby autopoweroff)
     task_run "$(t K_ds_s_save)" pm_save hibernatemode standby autopoweroff \
-        || { act_result 1 K_act_apply ""; return 0; }
+        || { pm_forget "$had" hibernatemode standby autopoweroff; act_result 1 K_act_apply ""; return 0; }
     # shellcheck disable=SC2086
     task_run "$(t K_ds_s_write)" sudo -n pmset -a $pairs
     rc=$?
@@ -266,6 +269,7 @@ sl_apply() {
         task_run "$(t K_sl_s_rm)" sudo -n /bin/rm -f /var/vm/sleepimage
         rc=$?
     fi
+    (( rc == 0 )) || pm_forget "$had" hibernatemode standby autopoweroff
     act_result "$rc" K_act_apply ""
 }
 
@@ -675,12 +679,29 @@ chg_save() {
     return 0
 }
 
+# chg_forget <keys kept before> — Intel, after an install that failed and
+# left nothing behind: what this very install kept goes again where the SMC
+# still reads it as kept, so Put everything back offers no change that never
+# happened.
+chg_forget() {
+    local k v
+    [[ "$PLAT_ARCH" == intel ]] || return 0
+    smc_read BCLM BFCL
+    for k in BCLM BFCL; do
+        [[ " $1 " == *" $k "* ]] && continue
+        v=$(saved_get "chg.$k") || continue
+        [[ "$(smc_get "$k")" == "$v" ]] && saved_del "chg.$k"
+    done
+    return 0
+}
+
 chg_install() { # chg_install <limit>
-    local limit="$1" rc copied=0
+    local limit="$1" rc copied=0 had="" k
     act_open "$(t K_cl_install)"
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
-    task_run "$(t K_ds_s_save)" chg_save || { act_result 1 K_act_apply ""; return 0; }
+    for k in BCLM BFCL; do saved_get "chg.$k" > /dev/null && had+=" $k"; done
+    task_run "$(t K_ds_s_save)" chg_save || { chg_forget "$had"; act_result 1 K_act_apply ""; return 0; }
     task_run "$(t K_cl_s_copy)" chg_copy "$limit"
     rc=$?
     (( rc == 0 )) && copied=1
@@ -697,9 +718,14 @@ chg_install() { # chg_install <limit>
     if (( rc != 0 && copied == 1 )); then
         # The card shows the first failure; this one is added to it.
         # shellcheck disable=SC2046
-        task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args) \
-            || printf '%s\n' "$(t K_cl_e_normal)" >> "$TASK_ERR"
+        if task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args); then
+            copied=0
+        else
+            printf '%s\n' "$(t K_cl_e_normal)" >> "$TASK_ERR"
+        fi
     fi
+    # Nothing of this install left behind.
+    (( rc != 0 && copied == 0 )) && chg_forget "$had"
     act_result "$rc" K_act_apply "$(printf "$(t "K_cl_ok_$PLAT_ARCH")" "$limit" "$(( limit - 5 ))")"
 }
 

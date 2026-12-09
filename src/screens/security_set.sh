@@ -147,14 +147,15 @@ fw_toggle() {
 
 # fw_run <key> <value>... — one step per switch that changes
 fw_run() {
-    local rc=0 k v i
+    local rc=0 k v i had=""
     # An unknown value would be kept for undo as macopt's own, later.
     for (( i = 1; i < $#; i += 2 )); do
         [[ -n "$(fw_val "${!i}")" ]] || { act_cancel "$(printf "$(t K_fw_unknown)" "$(fw_name "${!i}")")"; return 0; }
     done
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fw_read
-    task_run "$(t K_ds_s_save)" fw_save "$@" || { act_result 1 K_act_apply ""; return 0; }
+    for k in $FW_KEYS; do saved_get "fw.$k" > /dev/null && had+=" $k"; done
+    task_run "$(t K_ds_s_save)" fw_save "$@" || { fw_forget "$had"; act_result 1 K_act_apply ""; return 0; }
     while (( $# >= 2 )); do
         k="$1"; v="$2"; shift 2
         [[ "$(fw_val "$k")" == "$v" ]] && continue
@@ -162,6 +163,7 @@ fw_run() {
         rc=$?
         (( rc == 0 )) || break
     done
+    (( rc == 0 )) || fw_forget "$had"
     if (( rc == 3 )); then
         printf '\n'
         finding "$C_YELLOW" "$(t K_fw_managed)"

@@ -144,6 +144,29 @@ fw_saved() {
     return 1
 }
 
+# fw_forget <switches kept before> — after a change that failed: what this
+# very change kept goes again where the switch still reads as kept, so Undo
+# and Put everything back offer no change that never happened. The main
+# switch and block all stay as the pair fw_save keeps.
+fw_forget() {
+    local k v keep=""
+    fw_read
+    for k in $FW_KEYS; do
+        [[ " $1 " == *" $k "* ]] && continue
+        v=$(saved_get "fw.$k") || continue
+        [[ "$(fw_val "$k")" == "$v" ]] && continue
+        case "$k" in
+            global|block) keep+=" global block" ;;
+            *)            keep+=" $k" ;;
+        esac
+    done
+    for k in $FW_KEYS; do
+        [[ " $1 $keep " == *" $k "* ]] && continue
+        saved_get "fw.$k" > /dev/null && saved_del "fw.$k"
+    done
+    return 0
+}
+
 # fw_restore — write back the kept values, check them, forget them. Same
 # order as fw_preset: the firewall on first and off last, block all off
 # early and on last.
