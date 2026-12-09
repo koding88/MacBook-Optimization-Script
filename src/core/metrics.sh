@@ -201,8 +201,9 @@ net_read() {
         | awk -v d="$NET_IF" '/^Hardware Port:/ { p = substr($0, 16) } $0 == "Device: " d { print p; exit }')
     NET_SSID=$(ipconfig getsummary "$NET_IF" 2>/dev/null | awk -F' : ' '/^ *SSID :/ { print $2; exit }')
     [[ "$NET_SSID" == *redacted* ]] && NET_SSID=""
+    # Count from the end: a VPN (utun) has no Address column.
     read -r NET_RX NET_TX <<< "$(netstat -ibn -I "$NET_IF" 2>/dev/null \
-        | awk '$3 ~ /^<Link#/ { print $7, $10; exit }')"
+        | awk '$3 ~ /^<Link#/ { print $(NF-4), $(NF-1); exit }')"
 }
 
 # ---------------------------------------------------------------- thermal
