@@ -1030,6 +1030,7 @@ K_un_run_unk="macopt could not tell which apps are running, so nothing is remove
 K_un_pick_body="Row 1 is the app itself. Pick what goes to the Trash."
 K_un_found="%s · %s"
 K_un_app="the app itself"
+K_un_shared="also used by another copy"
 K_un_noleft="No other files found under its exact names."
 K_un_q_note="? = not measured: macOS asks before a terminal reads inside another app's container."
 K_un_sys="Remove by hand with admin rights"

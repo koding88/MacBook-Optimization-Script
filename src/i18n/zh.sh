@@ -1030,6 +1030,7 @@ K_un_run_unk="macopt 无法判断哪些应用正在运行，因此不会移除�
 K_un_pick_body="第 1 行是应用本身。选择要移到废纸篓的内容。"
 K_un_found="%s · %s"
 K_un_app="应用本身"
+K_un_shared="该应用的另一个副本也在使用"
 K_un_noleft="没有找到使用其确切名称的其他文件。"
 K_un_q_note="? = 未测量：终端读取其他应用的容器内容前，macOS 会先询问。"
 K_un_sys="需管理员权限手动移除"
