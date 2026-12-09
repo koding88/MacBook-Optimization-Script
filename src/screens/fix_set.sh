@@ -606,7 +606,7 @@ screen_maxfiles() {
                 finding "$C_YELLOW" "$(printf "$(t K_mf_ours_diff)" "$MF_ES" "$MF_EH")"
             fi
         elif (( MF_OURS == 2 )); then
-            finding "$C_YELLOW" "$(printf "$(t K_mf_ours_odd)" "$MF_LABEL.plist")"
+            finding "$C_YELLOW" "$(printf "$(t K_mf_ours_odd)" "$MF_LABEL.plist" "$(tilde "$STATE_DIR")")"
         fi
         for e in ${MF_F[@]+"${MF_F[@]}"}; do
             IFS='|' read -r name kind s h <<< "$e"
@@ -646,7 +646,7 @@ screen_maxfiles() {
         else
             ui_item_off 1 "$(printf "$(t K_mf_o_set)" "$MF_S" "$MF_H")" "$why"
         fi
-        if mf_saved || (( MF_OURS == 1 )); then
+        if mf_saved || (( MF_OURS != 0 )); then
             ok_undo=1; ui_item 2 "$(t K_ds_opt_undo)"
         else
             ui_item_off 2 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
@@ -684,6 +684,9 @@ mf_save() {
 }
 
 mf_rm() { sudo -n /bin/rm -f "$MF_DAEMONS/$1" && [[ ! -e "$MF_DAEMONS/$1" ]]; }
+
+# mf_copy <dest> — the file at macopt's path, kept before it is removed
+mf_copy() { file_write "$1" < "$MF_DAEMONS/$MF_LABEL.plist" && cmp -s "$MF_DAEMONS/$MF_LABEL.plist" "$1"; }
 
 # mf_install <content> <basename> — a root daemon from the text macopt
 # generated, linted first, then put in place by root_put.
@@ -784,8 +787,16 @@ mf_undo() {
     act_open ""
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     if [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]]; then
-        task_run "$(printf "$(t K_mf_s_rm)" "$MF_LABEL.plist")" mf_rm "$MF_LABEL.plist"
-        rc=$?
+        # Not what macopt writes (edited by hand?): a copy first.
+        if ! mf_is_ours "$MF_DAEMONS/$MF_LABEL.plist"; then
+            task_run "$(printf "$(t K_mf_s_copy)" "$(tilde "$STATE_DIR")")" \
+                mf_copy "$STATE_DIR/maxfiles-$(date +%Y%m%d-%H%M%S).plist"
+            rc=$?
+        fi
+        if (( rc == 0 )); then
+            task_run "$(printf "$(t K_mf_s_rm)" "$MF_LABEL.plist")" mf_rm "$MF_LABEL.plist"
+            rc=$?
+        fi
     fi
     if (( rc == 0 )) && name=$(saved_get mf.f.name); then
         task_run "$(printf "$(t K_mf_s_back)" "$name")" mf_restore_foreign
