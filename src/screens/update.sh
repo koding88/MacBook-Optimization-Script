@@ -65,9 +65,18 @@ upd_screen() {
     printf '\n'
     : > "$TASK_ERR"
     UPD_TMP=$(mktemp -d -t macopt-update) || UPD_TMP=""
-    if [[ -z "$UPD_TMP" ]] || ! task_run "$(t K_upd_check)" upd_fetch_to 15 "$UPD_TMP/newest"; then
+    rc=1
+    if [[ -n "$UPD_TMP" ]]; then
+        task_run "$(t K_upd_check)" upd_fetch_to 15 "$UPD_TMP/newest"
+        rc=$?
+    fi
+    if (( rc != 0 )); then
         printf '\n'
-        note "$(t K_upd_check_fail)"
+        if (( rc == 3 )); then
+            note "$(t K_upd_check_refused)"
+        else
+            note "$(t K_upd_check_fail)"
+        fi
         pause "$(t K_press_enter)"
         return 0
     fi

@@ -96,13 +96,17 @@ upd_pick() {
 
 # upd_fetch <seconds> — ask GitHub now; prints the newest version this copy
 # may update to, or "-". 1 when GitHub could not be reached or answered
-# something unreadable.
+# something unreadable; 3 when it answered with an HTTP error (curl -f: 22),
+# e.g. 403 once a network has used up its requests for the hour.
 upd_fetch() {
-    local tmp out newest
+    local tmp out newest rc
     tmp=$(mktemp -t macopt-releases) || return 1
-    if ! curl -fsSL --max-time "$1" --max-filesize 5000000 \
-            -H 'Accept: application/vnd.github+json' -o "$tmp" "$UPD_API"; then
+    curl -fsSL --max-time "$1" --max-filesize 5000000 \
+        -H 'Accept: application/vnd.github+json' -o "$tmp" "$UPD_API"
+    rc=$?
+    if (( rc != 0 )); then
         rm -f "$tmp"
+        (( rc == 22 )) && return 3
         return 1
     fi
     out=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/releases.js" "$tmp" 2>/dev/null) || { rm -f "$tmp"; return 1; }
