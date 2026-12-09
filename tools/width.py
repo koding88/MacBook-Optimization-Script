@@ -10,6 +10,12 @@ bad = 0
 data = open(sys.argv[2], encoding='utf-8', errors='replace').read()
 data = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', data)
 data = re.sub(r'<<[^<>\n]*>>', '', data)   # markers tests/drive.py adds
+# A byte that is not UTF-8 (a character cut in half) fails the run too.
+for line in re.split(r'[\r\n]', data):
+    if '�' in line:
+        bad += 1
+        print('OVER not UTF-8', repr(line[:90]))
+
 for line in re.split(r'[\r\n]', data):
     # Combining marks (a decomposed Vietnamese "á") take no column of their own.
     n = sum(0 if unicodedata.combining(c) else

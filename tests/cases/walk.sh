@@ -66,3 +66,13 @@ for lang in ${WALK_LANGS:-en vi zh}; do
 done
 # Right after the loop: it waits for and checks the last batch.
 walk_end
+
+# Without a UTF-8 locale (LANG=C, or SSH from Linux with C.UTF-8) text cut to
+# fit must still end on whole characters: tools/width.py fails on a broken
+# one. The groups and About, in Vietnamese at 50 columns.
+c_steps() {
+    printf 'timeout 180\n'
+    printf 'key %s\nhome\n' 1 2 3 4 5 6 7 8 9 a
+    printf 'key q\n'
+}
+LC_ALL=C check "walk vi 50 under LC_ALL=C" drive vi 50 < <(c_steps)
