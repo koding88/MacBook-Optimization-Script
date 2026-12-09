@@ -19,14 +19,17 @@ disp_wait() {
     printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
 }
 
-# rz_displays — RZ_ID, RZ_NAME, RZ_CUR ("w h pw ph hz") from DISP_OUT
+# rz_displays — RZ_ID, RZ_NAME, RZ_CUR ("w h pw ph hz"), RZ_UID (UUID or
+# empty) from DISP_OUT
 rz_displays() {
-    local tag id name b w h pw ph hz
-    RZ_ID=(); RZ_NAME=(); RZ_CUR=()
-    while IFS='|' read -r tag id name b w h pw ph hz; do
+    local tag id name b w h pw ph hz uid
+    RZ_ID=(); RZ_NAME=(); RZ_CUR=(); RZ_UID=()
+    while IFS='|' read -r tag id name b w h pw ph hz uid; do
         [[ "$tag" == D && "$id" =~ ^[0-9]{1,10}$ ]] || continue
         [[ "$w $h $pw $ph $hz" =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]] || continue
+        [[ "$uid" =~ ^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$ ]] || uid=""
         RZ_ID[${#RZ_ID[@]}]=$id
+        RZ_UID[${#RZ_UID[@]}]=$uid
         RZ_NAME[${#RZ_NAME[@]}]=$(LC_ALL=C tr -d '\000-\037\177' <<< "$name")
         RZ_CUR[${#RZ_CUR[@]}]="$w $h $pw $ph $hz"
     done <<< "$DISP_OUT"
@@ -40,6 +43,24 @@ rz_find() { # rz_find <id> — RZ_I: its index in RZ_ID; 1 when not connected
         [[ "${RZ_ID[i]}" == "$1" ]] && { RZ_I=$i; return 0; }
     done
     return 1
+}
+
+# rz_key <id> — the saved.tsv key of its size from before macopt:
+# res.<UUID without dashes>, which outlives a restart; res.<id> when it has
+# no UUID, or one another connected display reports too (2.0.0 kept every
+# display under its id)
+rz_key() {
+    local j n=0
+    if rz_find "$1" && [[ -n "${RZ_UID[RZ_I]}" ]]; then
+        for j in "${!RZ_UID[@]}"; do
+            [[ "${RZ_UID[j]}" == "${RZ_UID[RZ_I]}" ]] && n=$(( n + 1 ))
+        done
+    fi
+    if (( n == 1 )); then
+        printf 'res.%s' "${RZ_UID[RZ_I]//-/}"
+    else
+        printf 'res.%s' "$1"
+    fi
 }
 
 rz_label() { # rz_label <w> <h> <pw> <ph> <hz> — "1920×1080 · HiDPI · 100 Hz"
@@ -66,7 +87,7 @@ rz_modes() {
 # display's mode list; empty otherwise
 rz_prev() {
     local v
-    v=$(saved_get "res.$1") || return 0
+    v=$(saved_get "$(rz_key "$1")") || v=$(saved_get "res.$1") || return 0
     [[ "$v" =~ ^[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,3}$ ]] || return 0
     v="${v//x/ }"
     [[ "$v" == "$2" ]] && return 0
@@ -229,7 +250,7 @@ rz_now() {
 # rz_run <id> <current> <new> <apply|undo> — setmode.js applies the new size
 # for itself only; y within RZ_WAIT seconds keeps it, anything else stops it.
 rz_run() {
-    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i
+    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i key okey orig
     [[ "$kind" == undo ]] && act=K_act_undo
     act_open ""
     dir=$(mktemp -d -t macopt) || { act_cancel "$(t K_rz_e_nostart)"; return 0; }
@@ -272,6 +293,14 @@ rz_run() {
 
     case "$ans" in
         y|Y|yes|YES|"$(t K_confirm_yes)")
+            # The record of the size from before macopt (okey): under the
+            # UUID key, else one 2.0.0 made under the id.
+            key=$(rz_key "$id")
+            okey=$key
+            if ! orig=$(saved_get "$key"); then
+                okey="res.$id"
+                orig=$(saved_get "$okey") || { okey=$key; orig=""; }
+            fi
             printf 'keep\n' > "$dir/control"
             rz_end 100
             st=$(cat "$dir/status" 2>/dev/null)
@@ -281,11 +310,16 @@ rz_run() {
             if [[ "$st" == kept && "$now" == "$new" ]]; then
                 # The size from before macopt: kept only once a change stays,
                 # and only the first time; putting it back forgets it.
-                if [[ "$kind" == undo || "$(saved_get "res.$id")" == "${new// /x}" ]]; then
-                    saved_del "res.$id"
-                elif ! saved_get "res.$id" > /dev/null && ! saved_set "res.$id" "${cur// /x}"; then
-                    printf '\n'
-                    note "$(printf "$(t K_rz_e_nosave)" "$(tilde "$STATE_DIR")")"
+                if [[ "$kind" == undo || "$orig" == "${new// /x}" ]]; then
+                    saved_del "$okey"
+                elif [[ -z "$orig" ]]; then
+                    if ! saved_set "$key" "${cur// /x}"; then
+                        printf '\n'
+                        note "$(printf "$(t K_rz_e_nosave)" "$(tilde "$STATE_DIR")")"
+                    fi
+                elif [[ "$okey" != "$key" ]]; then
+                    # Moved from the id to the UUID, which outlives a restart.
+                    saved_set "$key" "$orig" && saved_del "$okey"
                 fi
                 # shellcheck disable=SC2086
                 act_result 0 "$act" "$(printf "$(t K_rz_kept)" "$(rz_label $new)")"

@@ -32,7 +32,7 @@ disp_list_row() { # disp_list_row <label> <sizes>
 
 disp_draw() {
     local tag id name builtin w h pw ph hz cur n=0
-    while IFS='|' read -r tag id name builtin w h pw ph hz; do
+    while IFS='|' read -r tag id name builtin w h pw ph hz _; do
         [[ "$tag" == D ]] || continue
         n=$(( n + 1 ))
         section "$name" "${C_HUE[CUR_G]}"
