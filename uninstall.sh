@@ -126,6 +126,7 @@ fi
 say ""
 say "macopt keeps no record of these, so check them yourself in macopt first:"
 say "  • Power & battery › Start up on lid open"
+say "  • Cleanup › Spotlight, when turned on or off on its own screen"
 say "  • Security › Touch ID for sudo, on macOS 13 and older"
 if (( purge )); then
     say ""
