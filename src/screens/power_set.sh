@@ -395,6 +395,7 @@ CAFF_START=0
 CAFF_SECS=0
 CAFF_WANT_LID=0
 CAFF_GUARD=0   # PID of the root watcher of caff_run, 0 when none runs
+CAFF_SD=""     # SleepDisabled as the live screen last read it
 
 screen_caff() {
     local sd
@@ -428,7 +429,13 @@ screen_caff() {
 
 caff_hms() { printf '%d:%02d:%02d' "$(( $1 / 3600 ))" "$(( $1 % 3600 / 60 ))" "$(( $1 % 60 ))"; }
 
-caff_collect() { CAFF_NOW=$(date +%s); }
+# Sleep can be turned back on elsewhere (another macopt's Put everything
+# back, another tool): the lid-closed warning follows the real state.
+caff_collect() {
+    CAFF_NOW=$(date +%s)
+    (( CAFF_WANT_LID == 1 )) && CAFF_SD=$(sleep_disabled)
+    return 0
+}
 
 caff_draw() {
     local gone=$(( CAFF_NOW - CAFF_START ))
@@ -442,7 +449,11 @@ caff_draw() {
         fi
         if (( CAFF_WANT_LID == 1 )); then
             printf '\n'
-            finding "$C_YELLOW" "$(t K_caff_lid_warn)"
+            if [[ "$CAFF_SD" == 0 ]]; then
+                finding "$C_YELLOW" "$(t K_caff_lid_gone)"
+            else
+                finding "$C_YELLOW" "$(t K_caff_lid_warn)"
+            fi
         fi
     else
         note "$(t K_caff_over)"
