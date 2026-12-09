@@ -84,13 +84,15 @@ rz_modes() {
 
 # rz_prev <id> <current> — the saved size from before macopt changed it, as
 # "w h pw ph hz", when it is well formed, not in use, and still in the
-# display's mode list; empty otherwise
+# display's mode list; empty otherwise. A record of the size in use is
+# forgotten: the display is back to it already (in System Settings, say).
 rz_prev() {
-    local v
-    v=$(saved_get "$(rz_key "$1")") || v=$(saved_get "res.$1") || return 0
+    local k v
+    k=$(rz_key "$1")
+    v=$(saved_get "$k") || { k="res.$1"; v=$(saved_get "$k"); } || return 0
     [[ "$v" =~ ^[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,3}$ ]] || return 0
     v="${v//x/ }"
-    [[ "$v" == "$2" ]] && return 0
+    [[ "$v" == "$2" ]] && { saved_del "$k" || true; return 0; }
     # shellcheck disable=SC2086
     [[ "$(osascript -l JavaScript "$RZ_JS" check "$1" $v 2>/dev/null)" == found ]] || return 0
     printf '%s' "$v"
