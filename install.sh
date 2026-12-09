@@ -67,10 +67,10 @@ main() {
     while (( $# > 0 )); do
         case "$1" in
             --beta) beta=1 ;;
-            --version) want="${2:-}"; shift ;;
-            --from) from="${2:-}"; shift ;;
-            --app-dir) app_dir="${2:-}"; app_dir_set=1; shift ;;
-            --bin-dir) bin_dir="${2:-}"; shift ;;
+            --version) [[ -n "${2:-}" ]] || die "--version needs a version"; want="$2"; shift ;;
+            --from) [[ -n "${2:-}" ]] || die "--from needs a file"; from="$2"; shift ;;
+            --app-dir) [[ -n "${2:-}" ]] || die "--app-dir needs a folder"; app_dir="$2"; app_dir_set=1; shift ;;
+            --bin-dir) [[ -n "${2:-}" ]] || die "--bin-dir needs a folder"; bin_dir="$2"; shift ;;
             --no-command) no_cmd=1 ;;
             -h|--help) say "usage: install.sh [--beta] [--version X] [--from FILE] [--app-dir DIR] [--bin-dir DIR] [--no-command]"; exit 0 ;;
             *) die "unknown option: $1 (see --help)" ;;
