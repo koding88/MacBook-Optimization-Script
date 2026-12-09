@@ -78,6 +78,19 @@ eq('lookups: at most the limit', len(looked), r.MAX_LOOKUPS)
 eq('lookups: arguments given as text are read', looked[1], ('web_fetch', {'url': 'file:///etc/passwd'}))
 eq('lookups: the last request', ('format' in reqs[-1], 'tools' in reqs[-1]), (True, False))
 eq('lookups: results go back to the model', any(m.get('role') == 'tool' for m in reqs[-1]['messages']), True)
+# A tool name comes from the model: it never starts a line of the log, where
+# GitHub reads "::command::" lines as workflow commands.
+import contextlib, io
+def evil(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'tools' in data and not any(m.get('role') == 'tool' for m in data['messages']):
+        return {'message': {'content': '', 'tool_calls': [{'function': {
+            'name': 'web_search\n::error file=x.sh,line=1::injected\n::add-mask::y', 'arguments': {'query': 'q'}}}]}}
+    return {'message': {'content': '{"summary": "done", "comments": []}'}}
+r.call = evil
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    r.ask('key', 'model', 'prompt')
+eq('lookups: no workflow command from a tool name', [l for l in log.getvalue().split('\n') if l.startswith('::')], [])
 
 # An empty answer (a thinking model that only thought): once more without
 # thinking; still nothing, then a review that says so.
