@@ -1,0 +1,78 @@
+# kind: read
+# Put everything back (key R) for the kinds of change the write cases do not
+# take through it, on fake commands (tests/fake.sh): Energy mode and sleep
+# (pmset), Hard drive protection, the charge limit service on Intel (BCLM),
+# Touch ID for sudo, the open files daemon and its limits, a HiDPI file and
+# an animation switch. Each comes back, is read back and recorded; a new
+# resolution is only named; then nothing is left to put back.
+
+. tests/fake.sh
+R="$CASE_OUT/root"
+mkdir -p "$R/pam.d" "$R/LaunchDaemons" "$R/PrivilegedHelperTools" "$R/Overrides/DisplayVendorID-610" \
+    "$R/Overrides/DisplayVendorID-611"
+LABEL=com.github.koding88.macopt
+
+# What macopt changed, and the originals it kept.
+pmset_now() {
+    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n' \
+        "Battery Power" "$@"
+    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n' \
+        "AC Power" "$@"
+}
+pmset_now 1 0 0 0 1 > "$CASE_OUT/pmset.custom"
+before=$(pmset_now 0 3 1 1 0)
+echo 'BCLM ui8 80' > "$CASE_OUT/smc"
+: > "$R/LaunchDaemons/$LABEL.charge.plist"; : > "$R/PrivilegedHelperTools/$LABEL.charge.js"
+printf '%s\n' '# sudo' 'auth       include        sudo_local' 'account    required       pam_permit.so' > "$R/pam.d/sudo"
+printf '%s\n' '# sudo_local' 'auth       sufficient     pam_tid.so' > "$R/pam.d/sudo_local"
+: > "$R/pam_tid.so.2"
+app 'mf_plist_ours' < /dev/null > "$R/LaunchDaemons/$LABEL.maxfiles.plist"
+echo '65536 200000' > "$CASE_OUT/maxfiles"
+HD="$R/Overrides/DisplayVendorID-610/DisplayProductID-a050"
+cat > "$HD" <<'EOP'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>DisplayProductName</key>
+    <string>macopt HiDPI</string>
+</dict>
+</plist>
+EOP
+: > "$R/Overrides/DisplayVendorID-610/DisplayProductID-b000"   # another display's, not macopt's
+cp "$HD" "$R/Overrides/DisplayVendorID-611/DisplayProductID-a050"   # alone in a folder macopt made
+mkdir -p "$CASE_OUT/defaults/com.apple.universalaccess"
+printf 1 > "$CASE_OUT/defaults/com.apple.universalaccess/reduceMotion"
+for s in b c; do
+    printf 'pm.%s.mode\t0\npm.%s.hibernatemode\t3\npm.%s.standby\t1\npm.%s.autopoweroff\t1\n' "$s" "$s" "$s" "$s"
+done > "$MACOPT_STATE_DIR/saved.tsv"
+printf '%s\t%s\n' sms.value 0 chg.BCLM 100 tid.created 1 mf.rt.soft 10240 mf.rt.hard 30720 \
+    hidpi.610.a050 dir hidpi.611.a050 dir tw.ua.reduceMotion 0 res.1 1920x1080 >> "$MACOPT_STATE_DIR/saved.tsv"
+chmod 600 "$MACOPT_STATE_DIR/saved.tsv"
+
+ra() { app "PLAT_ARCH=intel; PLAT_OS=1500; screen_restore_all; echo \"RA_RC=\$RA_RC\""; }
+ra_rc() { awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_ra" { rc = $4 } END { print rc }' \
+    "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null; }
+
+out=$(ra <<< $'y\n\n')
+check "listed and done (RA_RC 0)" eval 'grep -q "RA_RC=0$" <<< "$out"'
+for it in K_it_pmode K_it_sleep K_it_chglim K_it_sms K_it_touchid K_it_maxfiles K_it_hidpi K_it_anim; do
+    check "history: $it put back, rc 0" eq "$(ra_rc "$it")" 0
+done
+check "pmset: energy mode, sleep and sms as they were" eq "$(cat "$CASE_OUT/pmset.custom")" "$before"
+check "charge limit: BCLM back to 100" eq "$(cat "$CASE_OUT/smc")" "BCLM ui8 100"
+check "charge limit: service files gone" \
+    eval '[[ ! -e "$R/LaunchDaemons/$LABEL.charge.plist" && ! -e "$R/PrivilegedHelperTools/$LABEL.charge.js" ]]'
+check "Touch ID: the sudo_local macopt made is gone" eval '[[ ! -e "$R/pam.d/sudo_local" ]]'
+check "open files: macopt's daemon gone" eval '[[ ! -e "$R/LaunchDaemons/$LABEL.maxfiles.plist" ]]'
+check "open files: limits as they were" eq "$(cat "$CASE_OUT/maxfiles")" "10240 30720"
+check "HiDPI: macopt's file gone, the other display's kept" \
+    eval '[[ ! -e "$HD" && -e "$R/Overrides/DisplayVendorID-610/DisplayProductID-b000" ]]'
+check "HiDPI: a folder macopt made, left empty, gone" eval '[[ ! -e "$R/Overrides/DisplayVendorID-611" ]]'
+check "animation switch as it was" eq "$(cat "$CASE_OUT/defaults/com.apple.universalaccess/reduceMotion")" 0
+check "the new resolution only named" eval 'grep -q "resolution is not done here" <<< "$out"'
+check "only the resolution is still kept" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv")" res.1
+check "sudo refused nothing" eval '! called "fake sudo: refused"'
+
+out=$(ra <<< $'\n')
+check "then nothing left" eval 'grep -qF "$(app "t K_ra_none" < /dev/null)" <<< "$out"'

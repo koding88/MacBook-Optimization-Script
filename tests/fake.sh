@@ -77,7 +77,7 @@ export FAKE_READY=1
 # $CASE_OUT/sudo-k.rc when that file exists. A command with a fake of its
 # name runs the fake; rm, rmdir, cat, chmod, mkdir and mv run only on paths
 # inside CASE_OUT; "/bin/sh -c" runs with the fakes in place of the absolute
-# paths it names. Anything else is refused (exit 97).
+# paths it names. Anything else is refused (exit 97), and so logged.
 fake sudo '
 k=0
 while (( $# )); do
@@ -92,10 +92,11 @@ done
 (( $# > 0 )) || exit 1
 if (( k == 1 )) && [[ -f "$CASE_OUT/sudo-k.rc" ]]; then exit "$(cat "$CASE_OUT/sudo-k.rc")"; fi
 inside() { [[ "$1" == "$CASE_OUT"/* && "$1" != *../* ]]; }
+no() { echo "fake sudo: refused $*" | tee -a "$CALLS" >&2; exit 97; }
 cmd="$1"; shift
 if [[ "$cmd" == /bin/sh && "${1:-}" == -c ]]; then
     s="$2"; shift 2
-    for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || { echo "fake sudo: refused $a" >&2; exit 97; }; done
+    for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || no "$a"; done
     for f in "$FAKE"/*; do
         for d in /usr/sbin /usr/bin /sbin /bin; do p="$d/${f##*/}"; s=${s//$p/$f}; done
     done
@@ -105,11 +106,10 @@ fi
 [[ -x "$FAKE/${cmd##*/}" ]] && exec "$FAKE/${cmd##*/}" "$@"
 case "$cmd" in
     /bin/rm|/bin/rmdir|/bin/cat|/bin/chmod|/bin/mkdir|/bin/mv)
-        for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || { echo "fake sudo: refused $cmd $a" >&2; exit 97; }; done
+        for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || no "$cmd $a"; done
         exec "$cmd" "$@" ;;
 esac
-echo "fake sudo: refused $cmd" >&2
-exit 97'
+no "$cmd"'
 
 # chown — as the user it could only fail; files stay the user's
 fake chown 'exit 0'
