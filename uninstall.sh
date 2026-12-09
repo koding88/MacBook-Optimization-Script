@@ -21,6 +21,8 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/macopt"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'uninstall.sh: %s\n' "$*" >&2; exit 1; }
+# quote <text> — in single quotes, for a line to copy (%q garbles accents)
+quote() { local q="'"; printf '%s' "$q${1//$q/$q\\$q$q}$q"; }
 
 purge=0 yes=0 yes_purge=0 app_dir="""" bin_dir=/usr/local/bin
 while (( $# > 0 )); do
@@ -43,6 +45,15 @@ dirs=(/Applications "$HOME/Applications")
 for d in "${dirs[@]}"; do
     if [[ -d "$d/macopt.app" ]] && ours "$d/macopt.app"; then app="$d/macopt.app"; break; fi
 done
+# An old app install.sh could not remove completely stays beside it (and
+# install.sh said so): it goes with the app.
+olds=()
+if [[ -n "$app" ]]; then
+    for f in "${app%/macopt.app}"/.macopt.app.old.[0-9]*; do
+        case "${f##*/.macopt.app.old.}" in *[!0-9]*) continue ;; esac   # install.sh's .<pid> only
+        [[ -d "$f" ]] && olds[${#olds[@]}]="$f"
+    done
+fi
 cmd="$bin_dir/macopt"
 grep -qF "$MARK" "$cmd" 2>/dev/null || cmd=""
 
@@ -125,6 +136,7 @@ if [[ -z "$app" && -z "$cmd" ]]; then
 else
     say "This removes:"
     [[ -n "$app" ]] && say "  $app"
+    for f in ${olds[@]+"${olds[@]}"}; do say "  $f"; done
     [[ -n "$cmd" ]] && say "  $cmd"
 fi
 if (( ${#left[@]} > 0 )); then
@@ -194,6 +206,10 @@ rm_path() {
 }
 [[ -n "$app" ]] && { rm_path "$app" || die "cannot remove $app"; }
 [[ -n "$cmd" ]] && { rm_path "$cmd" || die "cannot remove $cmd"; }
+# A leftover that stays does not keep the command.
+for f in ${olds[@]+"${olds[@]}"}; do
+    rm_path "$f" || { say "Could not remove $f"; say "Remove it with: sudo rm -rf $(quote "$f")"; }
+done
 if (( purge )); then
     rm -rf "$STATE_DIR" "$CONFIG_DIR" || die "cannot remove macopt's data"
 fi
