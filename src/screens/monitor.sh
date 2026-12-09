@@ -136,6 +136,17 @@ mon_keys() {
                 fi ;;
             $'\004')
                 [[ -z "$MON_KEY" ]] && { MON_KEY="__quit__"; return 0; } ;;
+            $'\033')
+                # Arrow and function keys send ESC [ <digits, ";"> <final> or
+                # ESC O <final>: drop the whole sequence, not only the ESC.
+                # ":<=>?" are parameter bytes too (mouse reports, private modes).
+                if IFS= read -s -t 1 -n 1 -r key; then
+                    case "$key" in
+                        "") return 0 ;;
+                        "[") while IFS= read -s -t 1 -n 1 -r key && [[ "$key" == [0-9:\;\<=\>?] ]]; do :; done ;;
+                        O) IFS= read -s -t 1 -n 1 -r key ;;
+                    esac
+                fi ;;
             [[:cntrl:]]|" ")
                 ;;
             *)
