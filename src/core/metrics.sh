@@ -145,7 +145,7 @@ batt_read() {
     BATT_AC=0
     pmset -g batt 2>/dev/null | head -1 | grep -q "AC Power" && BATT_AC=1
 
-    io=$(ioreg -rn AppleSmartBattery -d1 2>/dev/null)
+    io=$(batt_io -d1)
     BATT_CYCLES=$(awk -F' = ' '/"CycleCount" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
     BATT_CYCLES_MAX=$(awk -F' = ' '/"DesignCycleCount9C" =/ { print $2; exit }' < <(printf '%s\n' "$io"))
     BATT_TEMP=$(awk -F' = ' '/"Temperature" =/ { printf "%.1f", $2 / 100; exit }' < <(printf '%s\n' "$io"))
