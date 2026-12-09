@@ -117,6 +117,8 @@ um_draw() {
         [[ "$v" == Normal ]] && v="$(t K_bat_normal)"
         if [[ -n "${BATT_COND:-}" && "$BATT_COND" != Normal ]] || [[ -n "$BA_PF" && "$BA_PF" != 0 ]]; then
             mon_row "$(t K_bat_cond)" "$(st "$C_YELLOW" "$v")"; adv "$C_YELLOW" "$(t K_um_f8)"
+        elif [[ -z "${BATT_COND:-}" ]]; then
+            mon_row "$(t K_bat_cond)" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
         else
             mon_row "$(t K_bat_cond)" "$(st "$C_GREEN" "$v")"
         fi
