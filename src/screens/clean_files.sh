@@ -14,10 +14,17 @@ cf_show() { tilde "$1" | LC_ALL=C tr -d '\000-\037\177'; }
 
 # cf_tail <width> <text> — cut from the left, so a path keeps its file name
 cf_tail() {
-    local s="$2"
+    local s="$2" n=$(( $1 - 1 )) k
     (( $(disp_width "$s") <= $1 )) && { printf '%s' "$s"; return 0; }
-    (( ${#s} > $1 - 1 )) && s="${s:${#s}-($1 - 1)}"
-    while [[ -n "$s" ]] && (( $(disp_width "$s") > $1 - 1 )); do s="${s#?}"; done
+    (( ${#s} > n )) && s="${s:${#s}-n}"
+    # Marks (a decomposed "ệ") take no cell: take more while there is room.
+    while k=$(disp_width "$s"); (( k < $1 - 1 && n < ${#2} )); do
+        n=$(( n + $1 - 1 - k )); (( n > ${#2} )) && n=${#2}
+        s="${2:${#2}-n}"
+    done
+    while [[ -n "$s" ]] && (( k > $1 - 1 )); do s="${s#?}"; k=$(disp_width "$s"); done
+    # A mark left without its letter goes too.
+    while [[ "${s:0:1}" == [![:ascii:]] ]] && (( $(disp_width "${s:0:1}") == 0 )); do s="${s#?}"; done
     printf '…%s' "$s"
 }
 
