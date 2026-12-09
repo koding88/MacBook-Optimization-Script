@@ -64,6 +64,8 @@ cc_state() {
     elif [[ "$lc" == *fontregistry* || "$lc" == *spotlight* ]]; then printf sys
     elif [[ "$lc" == llama.cpp* ]]; then printf llama
     elif [[ "$lc" == homebrew ]]; then printf brew
+    # renv's package store: R projects link their libraries into it
+    elif [[ "$lc" == org.r-project.r && -d "$2/R/renv" ]]; then printf renv
     fi
 }
 
@@ -75,6 +77,7 @@ cc_why() {
         sys)    t K_cc_r_sys ;;
         llama)  t K_cc_r_llama ;;
         brew)   t K_cc_r_brew ;;
+        renv)   t K_cc_r_renv ;;
         run)    t K_cc_r_run ;;
     esac
 }
