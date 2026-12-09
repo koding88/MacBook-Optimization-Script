@@ -45,6 +45,7 @@ dev=""
 junk_cleanup() {
     [[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
     rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$BD"
+    rm -f macopttest-ran "$HOME/macopttest-ran"
 }
 trap junk_cleanup EXIT
 
@@ -54,6 +55,9 @@ blob "$D/macopttest-sub/macopttest-b.pkg" 2
 blob "$DT/macopttest-keep.iso" 1
 blob "$D/macopttest-notes.txt" 1
 blob "$D/macopttest-deep/x/y/macopttest-deep.dmg" 1
+# c goes too: a space, a decomposed Vietnamese name and a command in its name.
+ODD=$'macopttest-c ba\xcc\x89n ca\xcc\x80i $(touch macopttest-ran).dmg'
+blob "$D/$ODD" 1
 # An image that is attached: shown, not numbered.
 if hdiutil create -quiet -size 2m -fs HFS+ -volname macopttest -layout NONE "$D/macopttest-attached.dmg"; then
     dev=$(hdiutil attach -nobrowse -noautoopen -noverify "$D/macopttest-attached.dmg" 2>/dev/null | awk 'NR == 1 { print $1 }')
@@ -85,8 +89,10 @@ EOF
 na=$(row_no en 78 '~/Downloads/macopttest-a\.dmg')
 nb=$(row_no en 78 '~/Downloads/macopttest-sub/macopttest-b\.pkg')
 nk=$(row_no en 78 '~/Desktop/macopttest-keep\.iso')
-printf '     numbers: a=%s b=%s keep=%s\n' "$na" "$nb" "$nk"
+nc=$(row_no en 78 '~/Downloads/macopttest-c ')
+printf '     numbers: a=%s b=%s keep=%s c=%s\n' "$na" "$nb" "$nk" "$nc"
 check "dmg numbered" test -n "$na"
+check "odd name numbered" test -n "$nc"
 check "pkg two folders deep numbered" test -n "$nb"
 check "iso on the Desktop numbered" test -n "$nk"
 check "not an installer: not listed" eval '! has en 78 macopttest-notes'
@@ -99,15 +105,15 @@ fi
 # Steps 2 and 3 go through Finder (see finder_trash_ok in tests/lib.sh).
 need_finder_trash "to the Trash and empty it"
 
-# 2. Two installers, then two build folders, to the Trash, in Vietnamese.
-if [[ -n "$na" && -n "$nb" ]]; then
+# 2. Three installers, then two build folders, to the Trash, in Vietnamese.
+if [[ -n "$na" && -n "$nb" && -n "$nc" ]]; then
     check "to the Trash" drive vi 50 <<EOF
 timeout 150
 key 5
 key 5
 key 2
-key $na $nb
-expect Vào Thùng rác: 2 mục
+key $na $nb $nc
+expect Vào Thùng rác: 3 mục
 key y
 expect Hoàn tất
 key
@@ -131,6 +137,9 @@ check "dmg moved" test ! -e "$D/macopttest-a.dmg"
 check "pkg moved" test ! -e "$D/macopttest-sub/macopttest-b.pkg"
 check "dmg in the Trash" in_trash macopttest-a.dmg
 check "pkg in the Trash" in_trash macopttest-b.pkg
+check "odd name moved" test ! -e "$D/$ODD"
+check "odd name in the Trash" in_trash "$ODD"
+check "no command run from a name" test ! -e macopttest-ran -a ! -e "$HOME/macopttest-ran"
 check "iso kept" test -f "$DT/macopttest-keep.iso"
 check "notes kept" test -f "$D/macopttest-notes.txt"
 check "deep dmg kept" test -f "$D/macopttest-deep/x/y/macopttest-deep.dmg"
