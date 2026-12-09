@@ -1223,6 +1223,7 @@ K_mf_e_read="Không đọc được giới hạn hiện tại nên chưa đổi 
 K_root_e_owner="File không thuộc root với quyền 644."
 K_root_e_back="File đọc lại không giống file macopt đã ghi."
 K_mf_what="Giới hạn sẽ thành %s / %s ngay bây giờ, và macopt thêm một daemon khởi động để giữ nó ít nhất ở mức này: com.github.koding88.macopt.maxfiles.plist trong /Library/LaunchDaemons."
+K_mf_what_boot="Giới hạn sẽ thành %s / %s ngay bây giờ, và macopt thêm một daemon khởi động: com.github.koding88.macopt.maxfiles.plist trong /Library/LaunchDaemons. Sau khi khởi động lại, nó đặt %s / %s, tức giá trị của macOS cho máy này, nâng lên ít nhất 65536 mỗi app."
 K_mf_what_repl="%s đang hạ giới hạn nên sẽ bị gỡ. Hoàn tác sẽ đặt nó lại."
 K_mf_s_rm="Đang gỡ %s"
 K_mf_s_copy="Đang giữ một bản sao trong %s"
