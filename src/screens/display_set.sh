@@ -514,6 +514,9 @@ screen_hidpi() {
             return 0
         fi
         [[ "$PLAT_ARCH" == intel ]] && (( PLAT_OS >= 1500 )) && note "$(t K_hd_intel)"
+        # Unconfirmed there: 11 likely not, 12 unknown, 13 only indirectly
+        # (display_scaling.md §2.3).
+        [[ "$PLAT_ARCH" == as ]] && (( PLAT_OS < 1400 )) && note "$(t K_hd_as_old)"
         (( bad == 1 )) && note "$(t K_jk_bad)"
         note "$(t K_hd_ask)"
         ui_item 0 "$(t K_menu_back)"
