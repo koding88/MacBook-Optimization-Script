@@ -326,10 +326,30 @@ qo_do() {
     return 0
 }
 
+# qo_still <key>... — 0 when every setting kept under these keys still reads
+# as kept (tcp.boot goes with tcp.delayed_ack); 1 when one changed or cannot
+# be read
+qo_still() {
+    local k v
+    for k in "$@"; do
+        v=$(saved_get "$k") || continue
+        case "$k" in
+            spl.root)        spl_read; [[ "$SPL_ROOT" == "$v" ]] ;;
+            spl.data)        spl_read; [[ "$SPL_DST" == "$v" ]] ;;
+            tcp.delayed_ack) [[ "$(sysctl -n net.inet.tcp.delayed_ack 2>/dev/null)" == "$v" ]] ;;
+            tcp.boot)        true ;;
+            sms.value)       pm_are sms "$v" ;;
+            *)               false ;;
+        esac || return 1
+    done
+    return 0
+}
+
 # qo_keep <command> <key> <value>... — keep what a setting was before Quick
 # optimize changes it (first change only), so Put everything back can return
 # it through the screen's undo, then run the screen's own write. A record
-# made here goes again when the write did not run at all.
+# made here goes again when the write did not run at all, or failed and left
+# the setting as it was.
 qo_keep() {
     local cmd="$1" made=() k
     shift
@@ -346,7 +366,7 @@ qo_keep() {
         shift 2
     done
     $cmd
-    if [[ "$ACT_RC" == cancel ]]; then
+    if [[ "$ACT_RC" == cancel ]] || { [[ "$ACT_RC" != 0 ]] && qo_still ${made[@]+"${made[@]}"}; }; then
         for k in ${made[@]+"${made[@]}"}; do saved_del "$k" || true; done
     fi
     return 0

@@ -54,7 +54,7 @@ screen_dsstore() {
 }
 
 ds_apply() {
-    local cur rc
+    local cur rc new=0
 
     act_open ""
     cur=$(ds_current)
@@ -68,6 +68,7 @@ ds_apply() {
         task_run "$(t K_ds_s_save)" saved_set "$DS_SAVED" "$cur"
         rc=$?
         (( rc == 0 )) || { act_result "$rc" K_act_apply ""; return 0; }
+        new=1
     fi
 
     task_run "$(t K_ds_s_write)" defaults write "$DS_DOMAIN" "$DS_KEY" -bool true
@@ -76,6 +77,8 @@ ds_apply() {
         task_run "$(t K_ds_s_verify)" ds_is 1
         rc=$?
     fi
+    # Refused and still as it was: nothing to undo.
+    (( rc != 0 && new == 1 )) && ds_is "$cur" && saved_del "$DS_SAVED"
     act_result "$rc" K_act_apply "$(t K_ds_relogin)"
 }
 
