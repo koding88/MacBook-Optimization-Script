@@ -114,10 +114,22 @@ fw_are() {
     return 0
 }
 
-# fw_save — keep each switch's value the first time macopt changes it
+# fw_save <key> <value>... — keep each switch's value the first time macopt
+# changes it; only the switches this run changes, so Undo never writes back
+# one the user changed later outside macopt. Up to 14 block all is State 2 of
+# the main switch: the two are kept as a pair.
 fw_save() {
-    local k v
-    for k in $FW_KEYS; do
+    local k v keys=""
+    while (( $# >= 2 )); do
+        if [[ "$(fw_val "$1")" != "$2" ]]; then
+            case "$1" in
+                global|block) keys+=" global block" ;;
+                *)            keys+=" $1" ;;
+            esac
+        fi
+        shift 2
+    done
+    for k in $keys; do
         saved_get "fw.$k" > /dev/null && continue
         v=$(fw_val "$k")
         fw_ok "$k" "$v" || continue
