@@ -120,10 +120,12 @@ pm_set_high() {
 # pm_reset — every power setting back to Apple's defaults (pmset restoredefaults).
 # The values kept for undo no longer describe "before macopt", so they go.
 pm_reset() {
-    local rc s k
+    local rc s k v sms_was
     act_open "$(t K_pm_reset_warn)"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    pm_read
+    sms_was=$(pm_val "${PM_SECS%% *}" sms)
     task_run "$(t K_pm_s_reset)" sudo -n pmset restoredefaults
     rc=$?
     # The energy mode is the one value whose default is known everywhere.
@@ -137,6 +139,16 @@ pm_reset() {
                 saved_del "pm.$s.$k" || { note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; break 2; }
             done
         done
+        # Hard drive protection (kept by Quick optimize) goes too when the
+        # reset leaves nothing to undo: back at the kept value, or changed by
+        # the reset itself. Unchanged at 1, it cannot tell: R still offers it.
+        if v=$(saved_get sms.value); then
+            pm_read
+            s=$(pm_val "${PM_SECS%% *}" sms)
+            if [[ -n "$s" ]] && [[ "$s" == "$v" || ( -n "$sms_was" && "$s" != "$sms_was" ) ]]; then
+                saved_del sms.value || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+            fi
+        fi
     fi
     act_result "$rc" K_act_reset "$(t K_pm_reset_ok)"
 }
