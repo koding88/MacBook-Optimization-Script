@@ -56,8 +56,19 @@ um_draw() {
     esac
     if [[ "$MDM_ENROLLED" == yes || "$MDM_DEP" == yes ]]; then
         mon_row "MDM / DEP" "$(st "$C_RED" "$(t K_yes)")"; adv "$C_RED" "$(t K_um_f9_mdm)"
-    else
+    elif [[ "$MDM_ENROLLED" == no && "$MDM_DEP" == no ]]; then
         mon_row "MDM / DEP" "$(st "$C_GREEN" "$(t K_no)")"
+    else
+        mon_row "MDM / DEP" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
+    fi
+    # The same markers Security › MDM reads: assigned in Apple Business
+    # Manager but not enrolled yet, or what bypass tools leave behind.
+    if mdm_has_trace .cloudConfigHasActivationRecord || mdm_has_trace .cloudConfigRecordFound; then
+        [[ "$MDM_DEP" == yes ]] || adv "$C_YELLOW" "$(t K_fix_mdm_record)"
+    fi
+    if (( MDM_HOSTS > 0 )) && [[ "$MDM_DEP" != yes ]] \
+        && mdm_has_trace .cloudConfigRecordNotFound && mdm_has_trace .cloudConfigProfileInstalled; then
+        adv "$C_YELLOW" "$(t K_fix_mdm_bypass)"
     fi
     if (( MDM_HOSTS > 0 )); then
         mon_row "/etc/hosts" "$(st "$C_YELLOW" "$(printf "$(t K_mdm_hosts_n)" "$MDM_HOSTS")")"
