@@ -61,6 +61,7 @@ MacBook-Optimization-Script/
 │       ├── display_set.sh      Displays: change resolution (15 s auto-revert), HiDPI overrides
 │       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags
 ├── helpers/
+│   ├── launcher.c              macopt.app's program: opens Terminal on macopt (built by the release)
 │   └── nvme_smart.c            read-only SSD SMART reader (public IOKit API); built on demand
 ├── install.sh                  installs macopt.app (it holds macopt) and /usr/local/bin/macopt
 ├── uninstall.sh                removes them; lists changes not put back yet and offers Put everything back
