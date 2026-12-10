@@ -32,6 +32,9 @@
 #   after   Dock | Finder | SystemUIServer (restarted) | apps | logout | ua
 #   rec     q: recommended here and in Quick optimize; s: on its screen only
 # The original is saved as tw.<id>: absent, or the value as tw_get prints it.
+# A domain written host:<domain> is that domain for this Mac only (ByHost),
+# read and written with `defaults -currentHost`. Such a value is tied to the
+# Mac's hardware UUID, so it never belongs in a file made for another Mac.
 TW_ROWS=(
     "anim|dock.expose-animation-duration|com.apple.dock|expose-animation-duration|float|0.1||upto:15|Dock|-|K_an_expose"
     "anim|dock.springboard-show-duration|com.apple.dock|springboard-show-duration|float|0.1||upto:15|Dock|q|K_an_lp_show"
@@ -80,6 +83,14 @@ TW_ROWS=(
     "windows|wm.EnableTiledWindowMargins|com.apple.WindowManager|EnableTiledWindowMargins|bool|0||min:1500|ua|-|K_wn_margins"
     "windows|dock.expose-group-apps|com.apple.dock|expose-group-apps|bool|1||min:1100|Dock|-|K_wn_group"
     "windows|dock.mru-spaces|com.apple.dock|mru-spaces|bool|0|||Dock|-|K_wn_mru"
+    # Menu bar icon spacing: undocumented, per host, read at login. Gated to
+    # macOS 14, the only version a source names for these two keys; on 27
+    # (menu bar rewritten) the apps that used them say they no longer work.
+    # Smaller is tighter, so a
+    # value at or under 8 counts as done. Research:
+    # docs/research/verification/menubar_spacing.md.
+    "menubar|host.NSStatusItemSpacing|host:NSGlobalDomain|NSStatusItemSpacing|int|8|0 16|min:1400 upto:14|logout|-|K_wn_mb_space"
+    "menubar|host.NSStatusItemSelectionPadding|host:NSGlobalDomain|NSStatusItemSelectionPadding|int|8|0 16|min:1400 upto:14|logout|-|K_wn_mb_pad"
 )
 
 TW_PENDING=""
@@ -151,17 +162,28 @@ tw_norm() {
     esac
 }
 
+# tw_defaults <verb> <domain> [args...] — `defaults`, with -currentHost for
+# a host: domain
+tw_defaults() {
+    local verb="$1" dom="$2"
+    shift 2
+    case "$dom" in
+        host:*) defaults -currentHost "$verb" "${dom#host:}" "$@" ;;
+        *)      defaults "$verb" "$dom" "$@" ;;
+    esac
+}
+
 tw_get() { # tw_get <id>
     local out rc
     tw_row "$1" || { printf '?'; return 0; }
-    out=$(defaults read "$TW_DOM" "$TW_KEY" 2>&1)
+    out=$(tw_defaults read "$TW_DOM" "$TW_KEY" 2>&1)
     rc=$?
     if (( rc == 0 )); then
         tw_norm "$out"
         return 0
     fi
     # A key never set, or a domain macOS would not let macopt read.
-    if [[ "$out" == *"does not exist"* ]] || defaults read "$TW_DOM" > /dev/null 2>&1; then
+    if [[ "$out" == *"does not exist"* ]] || tw_defaults read "$TW_DOM" > /dev/null 2>&1; then
         printf 'absent'
     else
         printf '?'
@@ -185,7 +207,7 @@ tw_snap() {
         for id in "$@"; do
             tw_row "$id" && [[ "$TW_DOM" == "$d" ]] && keys+="$TW_KEY "
         done
-        out=$(defaults read "$d" 2>/dev/null) || continue
+        out=$(tw_defaults read "$d" 2>/dev/null) || continue
         # Top-level entries only (4 spaces in); a dict or array becomes "{".
         TW_SNAP+=$(printf '%s\n' "$out" | awk -v d="$d" -v want="$keys" '
             /^    [^ }]/ {
@@ -251,9 +273,9 @@ tw_is() { # tw_is <id> <value>
 # tw_good <value> — already as good as macopt's value for the current row.
 # Floats and ints are durations (ints: KeyRepeat, InitialKeyRepeat): anything
 # at or under the wanted value is at least as fast, so it is never made
-# slower. Absent always counts as not good: the macOS defaults known here
-# (autohide-delay 0.2, autohide-time-modifier 0.5) are slower, and the others
-# are not known.
+# slower; the menu bar spacing ints the same way (smaller is tighter). Absent
+# always counts as not good: the macOS defaults known here (autohide-delay
+# 0.2, autohide-time-modifier 0.5) are slower, and the others are not known.
 tw_good() {
     tw_same "$1" "$TW_WANT" && return 0
     # Screenshot type JPG is jpg. Only here: a write and its undo stay exact.
@@ -280,12 +302,12 @@ tw_saved() { saved_get "tw.$1" > /dev/null; }
 
 tw_write() { # tw_write <value> — for the current row, value already checked
     case "$1:$TW_TYPE" in
-        absent:*)  defaults delete "$TW_DOM" "$TW_KEY" ;;
-        1:bool)    defaults write "$TW_DOM" "$TW_KEY" -bool true ;;
-        0:bool)    defaults write "$TW_DOM" "$TW_KEY" -bool false ;;
-        *:float)   defaults write "$TW_DOM" "$TW_KEY" -float "$1" ;;
-        *:int)     defaults write "$TW_DOM" "$TW_KEY" -int "$1" ;;
-        *:string)  defaults write "$TW_DOM" "$TW_KEY" -string "$1" ;;
+        absent:*)  tw_defaults delete "$TW_DOM" "$TW_KEY" ;;
+        1:bool)    tw_defaults write "$TW_DOM" "$TW_KEY" -bool true ;;
+        0:bool)    tw_defaults write "$TW_DOM" "$TW_KEY" -bool false ;;
+        *:float)   tw_defaults write "$TW_DOM" "$TW_KEY" -float "$1" ;;
+        *:int)     tw_defaults write "$TW_DOM" "$TW_KEY" -int "$1" ;;
+        *:string)  tw_defaults write "$TW_DOM" "$TW_KEY" -string "$1" ;;
     esac
 }
 
