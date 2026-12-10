@@ -112,15 +112,9 @@ jobs:
         if: needs.changes.outputs.code != 'false'
         with:
           persist-credentials: false
-      - name: Syntax with the bash macOS ships (3.2)
+      - name: Syntax and no bash 4 features, under the bash macOS ships (3.2)
         if: needs.changes.outputs.code != 'false'
-        run: |
-          /bin/bash --version | head -1
-          fail=0
-          for f in bin/macopt src/*.sh src/core/*.sh src/screens/*.sh src/i18n/*.sh tools/*.sh tests/*.sh tests/cases/*.sh install.sh uninstall.sh; do
-            /bin/bash -n "$f" || { echo "::error file=$f::syntax"; fail=1; }
-          done
-          exit $fail
+        run: /bin/bash tools/check-bash32.sh
       - name: Translations
         if: needs.changes.outputs.code != 'false'
         run: bash tools/check-i18n.sh
