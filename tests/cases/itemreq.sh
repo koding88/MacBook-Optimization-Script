@@ -63,6 +63,13 @@ check "TRIM row: intel" eq "$(tok K_it_trim)" intel
 check "TRIM on Apple silicon: off" eq "$(req intel as 1500)" "1 Intel Macs only"
 check "TRIM on Intel 10.15: on" eq "$(req intel intel 1015)" "0 "
 check "Intel apps on Intel: off" eq "$(req "$(tok K_it_intelapps)" intel 1500)" "1 Apple silicon only"
+check "Intel apps row: as" eq "$(tok K_it_intelapps)" as
+check "Intel apps on Apple silicon 11 and 28: on" eq "$(each "$(tok K_it_intelapps)" as 1100 2800)" 00
+# Install Rosetta, under the list (ia_offer): its tokens as the screen has them
+ro=$(sed -n 's/.*item_req "\(as upto:27[^"]*\)".*/\1/p' src/screens/overview.sh)
+check "Install Rosetta: as upto:27 cmd:softwareupdate" eq "$ro" "as upto:27 cmd:softwareupdate"
+check "Install Rosetta: 11 27 on, 28 off" eq "$(each "$ro" as 1100 2700 2800)" 001
+check "Install Rosetta on 28 says why" eq "$(req "$ro" as 2800)" "1 macOS 27 and earlier only"
 check "Battery screen without a battery: off" eq "$(req "$(tok K_it_batt)" as 2700 0)" "1 No battery"
 check "Battery screen with a battery: on" eq "$(req "$(tok K_it_batt)" as 2700 1)" "0 "
 # Sleep history has no token: its screen says when no log holds a line it

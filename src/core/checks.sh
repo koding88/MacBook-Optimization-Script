@@ -311,30 +311,111 @@ tm_read() {
 }
 
 # ---------------------------------------------------------------- app architectures
+# Research: docs/research/verification/rosetta_readiness.md.
+# arch_kind <file> — uni | arm | intel | old, or nothing when it is not a
+# Mach-O program; 1 when `file` printed nothing at all (it failed). `file -bL` follows a link (Homebrew links into its
+# Cellar). `file` is used, not `lipo`: lipo is an xcrun shim that asks to
+# install the Command Line Tools on a Mac without them.
+arch_kind() {
+    local desc
+    desc=$(file -bL "$1" 2>/dev/null | head -1)
+    [[ -n "$desc" ]] || return 1
+    case "$desc" in
+        Mach-O*arm64*x86_64*|Mach-O*x86_64*arm64*) printf uni ;;
+        Mach-O*arm64*)                             printf arm ;;
+        Mach-O*x86_64*)                            printf intel ;;
+        Mach-O*i386*|Mach-O*ppc*)                  printf old ;;
+    esac
+}
+
 # apps_scan [dir...] — APP_INTEL[] apps with Intel code only, APP_OLD[] 32-bit
 # apps that cannot run since 10.15, APP_UNI / APP_ARM counts. Bundles are not
-# descended into. `file` is used, not `lipo`: lipo is an xcrun shim that asks
-# to install the Command Line Tools on a Mac without them.
+# descended into.
 apps_scan() {
-    local app exe desc dirs=("$@")
+    local app exe k dirs=("$@")
     (( ${#dirs[@]} > 0 )) || dirs=(/Applications "$HOME/Applications")
     APP_INTEL=(); APP_OLD=(); APP_UNI=0; APP_ARM=0
     while IFS= read -r app; do
         exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)
         [[ -n "$exe" && -f "$app/Contents/MacOS/$exe" ]] || continue
-        desc=$(file -b "$app/Contents/MacOS/$exe" 2>/dev/null | head -1)
-        case "$desc" in
-            *arm64*x86_64*|*x86_64*arm64*) APP_UNI=$(( APP_UNI + 1 )) ;;
-            *arm64*)                       APP_ARM=$(( APP_ARM + 1 )) ;;
-            *x86_64*)                      APP_INTEL[${#APP_INTEL[@]}]="$app" ;;
-            *i386*|*ppc*)                  APP_OLD[${#APP_OLD[@]}]="$app" ;;
+        k=$(arch_kind "$app/Contents/MacOS/$exe") || SCAN_NOREAD=$(( SCAN_NOREAD + 1 ))
+        case "$k" in
+            uni)   APP_UNI=$(( APP_UNI + 1 )) ;;
+            arm)   APP_ARM=$(( APP_ARM + 1 )) ;;
+            intel) APP_INTEL[${#APP_INTEL[@]}]="$app" ;;
+            old)   APP_OLD[${#APP_OLD[@]}]="$app" ;;
         esac
     done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
     return 0
 }
 
+# A folder with more entries than this is not read to the end (SCAN_CUT).
+# SCAN_NOREAD counts programs whose architecture `file` could not tell.
+SCAN_MAX=2000
+SCAN_DENIED=(); SCAN_CUT=0; SCAN_NOREAD=0
+
+# scan_dir_ok <dir> — 0 when the folder can be listed or is truly missing;
+# 1 when it is there but cannot be read (permissions, privacy settings), or
+# when a folder above it cannot be searched, so whether it is there is not
+# known.
+scan_dir_ok() {
+    local p="$1"
+    [[ -e "$p" ]] && { ls "$p" > /dev/null 2>&1; return; }
+    while [[ "$p" == */* && ! -e "$p" ]]; do p="${p%/*}"; done
+    [[ -z "$p" || ! -d "$p" || -x "$p" ]]
+}
+
+# plugins_scan <dir...> — the bundles in each folder and in its sub-folders
+# one level down (a maker's folder, as in VST3/<maker>/x.vst3), links
+# followed (a plug-in folder moved to another disk): PLUG_INTEL[] those
+# with Intel code only, PLUG_N how many have a program. SCAN_DENIED[]
+# folders that could not be read, SCAN_CUT=1 when one held more than
+# SCAN_MAX entries. A bundle's own Contents is not descended into.
+plugins_scan() {
+    local d b exe k n
+    PLUG_INTEL=(); PLUG_N=0
+    for d in "$@"; do
+        scan_dir_ok "$d" || { SCAN_DENIED[${#SCAN_DENIED[@]}]="$d"; continue; }
+        n=0
+        while IFS= read -r -d '' b; do
+            n=$(( n + 1 ))
+            (( n > SCAN_MAX )) && { SCAN_CUT=1; break; }
+            if [[ ! -e "$b/Contents" ]]; then
+                scan_dir_ok "$b" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$b"
+                continue
+            fi
+            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist" 2>/dev/null)
+            [[ -n "$exe" && "$exe" != */* && -f "$b/Contents/MacOS/$exe" ]] || continue
+            PLUG_N=$(( PLUG_N + 1 ))
+            k=$(arch_kind "$b/Contents/MacOS/$exe") || SCAN_NOREAD=$(( SCAN_NOREAD + 1 ))
+            [[ "$k" == intel ]] && PLUG_INTEL[${#PLUG_INTEL[@]}]="$b"
+        done < <(find -L "$d" -mindepth 1 -maxdepth 2 -type d -name Contents -prune -o -type d -print0 2>/dev/null)
+    done
+    return 0
+}
+
+# tools_scan <dir> — the programs directly in a folder such as
+# /usr/local/bin, links followed (the folder itself too): TOOL_INTEL[] those with Intel code only,
+# TOOL_N how many are Mach-O programs. Shares SCAN_DENIED and SCAN_CUT.
+tools_scan() {
+    local p k n=0
+    TOOL_INTEL=(); TOOL_N=0
+    scan_dir_ok "$1" || { SCAN_DENIED[${#SCAN_DENIED[@]}]="$1"; return 0; }
+    while IFS= read -r -d '' p; do
+        n=$(( n + 1 ))
+        (( n > SCAN_MAX )) && { SCAN_CUT=1; break; }
+        [[ -f "$p" && -x "$p" ]] || continue
+        k=$(arch_kind "$p") || { SCAN_NOREAD=$(( SCAN_NOREAD + 1 )); continue; }
+        [[ -n "$k" ]] || continue
+        TOOL_N=$(( TOOL_N + 1 ))
+        [[ "$k" == intel ]] && TOOL_INTEL[${#TOOL_INTEL[@]}]="$p"
+    done < <(find -H "$1" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) -print0 2>/dev/null)
+    return 0
+}
+
 # rosetta_installed — 0 when Rosetta 2 is installed (Apple silicon)
-rosetta_installed() { [[ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ]]; }
+ROSETTA_LIB=/Library/Apple/usr/libexec/oah/libRosettaRuntime
+rosetta_installed() { [[ -e "$ROSETTA_LIB" ]]; }
 
 # ---------------------------------------------------------------- network details
 # ni_read — after net_read. NI_DNS[] the servers macOS uses for the main
