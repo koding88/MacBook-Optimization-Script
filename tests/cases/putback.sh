@@ -3,9 +3,11 @@
 # take through it, on fake commands (tests/fake.sh): Energy mode, sleep and
 # wake settings (pmset), Hard drive protection, the charge limit service on
 # Intel (BCLM), Touch ID for sudo, the open files daemon and its limits, a
-# HiDPI file, an animation switch, a typing switch, two window switches and
-# a build folder left out of Time Machine. Each comes back, is read back and
-# recorded; a new resolution is only named; then nothing is left to put back.
+# HiDPI file, an animation switch, a typing switch, two window switches, a
+# menu bar spacing switch (per host, put back on 15 where the row is greyed)
+# and a build folder left out of Time Machine. Each comes back, is read back
+# and recorded; a new resolution is only named; then nothing is left to put
+# back.
 
 . tests/fake.sh
 R="$CASE_OUT/root"
@@ -55,13 +57,16 @@ mkdir -p "$CASE_OUT/defaults/NSGlobalDomain" "$CASE_OUT/defaults/com.apple.dock"
 printf 0 > "$CASE_OUT/defaults/NSGlobalDomain/NSAutomaticQuoteSubstitutionEnabled"
 printf 0 > "$CASE_OUT/defaults/com.apple.dock/mru-spaces"
 printf 0 > "$CASE_OUT/defaults/com.apple.WindowManager/EnableTiledWindowMargins"
+mkdir -p "$CASE_OUT/defaults/host:NSGlobalDomain"
+printf 8 > "$CASE_OUT/defaults/host:NSGlobalDomain/NSStatusItemSpacing"
 for s in b c; do
     printf 'pm.%s.mode\t0\npm.%s.hibernatemode\t3\npm.%s.standby\t1\npm.%s.autopoweroff\t1\n' "$s" "$s" "$s" "$s"
 done > "$MACOPT_STATE_DIR/saved.tsv"
 printf 'pm.b.womp\t0\npm.c.womp\t1\npm.b.powernap\t1\npm.c.tcpkeepalive\t0\n' >> "$MACOPT_STATE_DIR/saved.tsv"
 printf '%s\t%s\n' sms.value 0 chg.BCLM 100 tid.created 1 mf.rt.soft 10240 mf.rt.hard 30720 \
     hidpi.610.a050 dir hidpi.611.a050 dir tw.ua.reduceMotion 0 tw.g.NSAutomaticQuoteSubstitutionEnabled absent \
-    tw.dock.mru-spaces 1 tw.wm.EnableTiledWindowMargins absent res.1 1920x1080 >> "$MACOPT_STATE_DIR/saved.tsv"
+    tw.dock.mru-spaces 1 tw.wm.EnableTiledWindowMargins absent tw.host.NSStatusItemSpacing 12 \
+    res.1 1920x1080 >> "$MACOPT_STATE_DIR/saved.tsv"
 chmod 600 "$MACOPT_STATE_DIR/saved.tsv"
 # A build folder macopt left out of Time Machine (fake tmutil and xattr).
 TX="$HOME/dev/web/node_modules"
@@ -95,6 +100,8 @@ check "animation switch as it was" eq "$(cat "$CASE_OUT/defaults/com.apple.unive
 check "typing switch: key deleted again" eval '[[ ! -e "$CASE_OUT/defaults/NSGlobalDomain/NSAutomaticQuoteSubstitutionEnabled" ]]'
 check "Spaces order as it was" eq "$(cat "$CASE_OUT/defaults/com.apple.dock/mru-spaces")" 1
 check "tiling margins: key deleted again" eval '[[ ! -e "$CASE_OUT/defaults/com.apple.WindowManager/EnableTiledWindowMargins" ]]'
+check "menu bar spacing: 12 back, per host" eq "$(cat "$CASE_OUT/defaults/host:NSGlobalDomain/NSStatusItemSpacing")" 12
+check "menu bar spacing: written with -currentHost" called '^defaults -currentHost write NSGlobalDomain NSStatusItemSpacing -int 12$'
 check "the new resolution only named" eval 'grep -q "resolution is not done here" <<< "$out"'
 check "only the resolution is still kept" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv")" res.1
 check "sudo refused nothing" eval '! called "fake sudo: refused"'

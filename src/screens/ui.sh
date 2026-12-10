@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # ui.sh — Interface group: animations, Dock, Liquid Glass, Finder (with
-# typing), windows and Mission Control. Each
+# typing), windows, Mission Control and menu bar spacing. Each
 # screen lists its switches (core/tweak.sh) with their current value. A
 # number changes one switch, or puts it back when it is already set; r
 # applies the recommended set; u puts back everything macopt changed here.
@@ -282,7 +282,8 @@ tw_notes() {
             note "$(t K_fd_note)"
             note "$(t K_tx_note)" ;;
         windows)
-            note "$(t K_wn_note)" ;;
+            note "$(t K_wn_note)"
+            note "$(t K_wn_mb_note)" ;;
     esac
 }
 
@@ -304,7 +305,7 @@ tw_open_ua() {
 screen_anim()   { tw_screen anim K_an_body anim; }
 screen_dock()   { tw_screen dock K_dk_body dock; }
 screen_finder() { tw_screen finder K_fd_body finder shot kb text; }
-screen_windows() { tw_screen windows K_wn_body windows; }
+screen_windows() { tw_screen windows K_wn_body windows menubar; }
 
 # Liquid Glass: Apple's own control is in Appearance (26.1+). The debug flag
 # is unsupported, so it is never part of a recommended set.

@@ -24,8 +24,8 @@ each() {
 el=$(tok K_it_electron)
 check "Electron row: min:2600 upto:26" eq "$el" "min:2600 upto:26"
 check "Electron: 15.7 26 26.4 27 → off on on off" eq "$(each "$el" as 1507 2600 2604 2700)" 1001
-check "Electron on 27 says why" eq "$(req "$el" as 2700)" "1 macOS 26 and earlier only"
-check "Electron on 15 says why" eq "$(req "$el" as 1500)" "1 Needs macOS 26+"
+check "Electron on 27 says why" eq "$(req "$el" as 2700)" "1 macOS 26 only"
+check "Electron on 15 says why" eq "$(req "$el" as 1500)" "1 macOS 26 only"
 
 pd=$(tok K_it_periodic)
 check "Periodic row: upto:14 cmd:periodic" eq "$pd" "upto:14 cmd:periodic"
@@ -38,6 +38,18 @@ check "a missing command says which" eq "$(req 'cmd:macopt-no-such-tool' as 1400
 check "upto:15 (no row): 15.7 on, 26 off" eq "$(each upto:15 as 1507 2600)" 01
 check "Windows row: no token (its tiling rows are gated one by one)" eq "$(tok K_it_windows)" ""
 check "Windows: 10.15 Intel, 13 Apple silicon → on" eq "$(each "$(tok K_it_windows)" intel 1015)$(each "$(tok K_it_windows)" as 1300)" 00
+# Interface rows are gated one by one (core/tweak.sh, column requires).
+mb=$(app 'tw_row host.NSStatusItemSpacing && printf %s "$TW_REQ"' < /dev/null)
+check "Menu bar spacing rows: min:1400 upto:14" eq "$mb" "min:1400 upto:14"
+check "Menu bar spacing: 13.7 14 14.7 15 26 27 → off on on off off off" eq "$(each "$mb" as 1307 1400 1407 1500 2600 2700)" 100111
+check "Menu bar spacing: Intel 14 on, 10.15 off" eq "$(each "$mb" intel 1400 1015)" 01
+check "Menu bar spacing on 26 says why" eq "$(req "$mb" as 2600)" "1 macOS 14 only"
+check "Menu bar spacing on 13 says why" eq "$(req "$mb" intel 1302)" "1 macOS 14 only"
+check "Menu bar spacing on 13.2 Apple silicon says why" eq "$(req "$mb" as 1302)" "1 macOS 14 only"
+check "Menu bar spacing on 15 says why" eq "$(req "$mb" as 1500)" "1 macOS 14 only"
+# Not one version: each bound keeps its own reason.
+check "min:1400 upto:15 on 13: Needs macOS 14+" eq "$(req 'min:1400 upto:15' as 1302)" "1 Needs macOS 14+"
+check "min:1400 upto:15 on 26: 15 and earlier" eq "$(req 'min:1400 upto:15' as 2600)" "1 macOS 15 and earlier only"
 check "Liquid Glass row: min:2600" eq "$(tok K_it_glass)" "min:2600"
 check "Liquid Glass: 15.7 26 27 → off on on" eq "$(each "$(tok K_it_glass)" as 1507 2600 2700)" 100
 nq=$(tok K_it_netq)
@@ -78,6 +90,9 @@ printf 'AC Power:\n powermode            0\n' > "$CASE_OUT/pmset.custom"
 check "powermode: Energy mode on" eq "$(app 'unset PLAT_LPM; item_req lpm; echo $?' < /dev/null)" 0
 printf 'Battery Power:\n lowpowermode         0\n' > "$CASE_OUT/pmset.custom"
 check "lowpowermode: Energy mode on" eq "$(app 'unset PLAT_LPM; item_req lpm; echo $?' < /dev/null)" 0
+check "every Interface switch's tokens are known" eval \
+    '! app '"'"'for r in "${TW_ROWS[@]}"; do IFS="|" read -r _ _ _ _ _ _ _ q _ <<< "$r"; printf "%s\n" $q; done'"'"' < /dev/null \
+        | grep -vE "^(as|intel|batt|min:[0-9]{4}|upto:[0-9]+|cmd:[A-Za-z0-9_-]+|autoboot|lpm|sms|todo)?$"'
 check "every row's tokens are known" eval \
     '! sed -n "s/^ *\"[1-9]|K_[a-z_]*|\\([^|]*\\)|.*/\\1/p" src/menu.sh | tr " " "\n" \
         | grep -vE "^(as|intel|batt|min:[0-9]{4}|upto:[0-9]+|cmd:[A-Za-z0-9_-]+|autoboot|lpm|sms|todo)?$"'
