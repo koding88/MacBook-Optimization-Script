@@ -119,14 +119,8 @@ qc_draw() {
         *)        mon_row "SMART" "$(st "$C_MUTED" "$DISK_SMART")" ;;
     esac
 
-    if (( THERM_OK == 1 )); then
-        mon_row "$(t K_th_state)" "$(st "$C_GREEN" "$(t K_th_ok)")"
-    elif (( THERM_OK == 0 )); then
-        mon_row "$(t K_th_state)" "$(st "$C_YELLOW" "$(t K_th_warn)")"
-        adv "$C_YELLOW" "$(t K_slow_hot)"
-    else
-        mon_row "$(t K_th_state)" "$(st "$C_MUTED" "$(t K_th_unknown)")"
-    fi
+    therm_rows
+    (( THERM_OK == 0 )) && adv "$C_YELLOW" "$(t K_slow_hot)"
 
     read -r d h m <<< "$(sys_uptime)"
     if [[ "${d:-}" =~ ^[0-9]+$ ]]; then
