@@ -21,6 +21,21 @@ cl_kb() {
     (( rc == 0 )) || return 2
 }
 
+# cl_kb_vol <path>... — the same for several paths, summed, and without
+# crossing into another volume mounted inside one of them (du -x). One du
+# per path: a name with a newline in it would read as another line of sizes.
+cl_kb_vol() {
+    local p out kb sum="" part=0
+    for p in "$@"; do
+        out=$(du -skPx -- "$p" 2>/dev/null) || part=1
+        kb="${out%%[!0-9]*}"
+        if [[ -n "$kb" ]]; then sum=$(( ${sum:-0} + kb )); else part=1; fi
+    done
+    [[ -n "$sum" ]] || return 1
+    printf '%s' "$sum"
+    (( part == 0 )) || return 2
+}
+
 # cl_size <KB> — "1.2 GB" in Finder's units (1000), like the disk rows; "?"
 # when unknown. du's KB are 1024 bytes.
 cl_size() {

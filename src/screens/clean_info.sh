@@ -59,6 +59,7 @@ screen_space() {
         ui_item 1 "$(t K_spa_o_home)" "~"
         ui_item 2 "$(t K_spa_o_apps)" "/Applications"
         ui_item 3 "$(t K_spa_o_lib)" "~/Library"
+        ui_item 4 "$(t K_sd_o)" "$(t K_sd_o_d)"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
 
@@ -66,6 +67,7 @@ screen_space() {
             1) spa_browse "$home" ;;
             2) spa_browse /Applications ;;
             3) spa_browse "$home/Library" ;;
+            4) view_static sd_collect sd_draw ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
@@ -310,6 +312,205 @@ spa_browse() {
                 fi ;;
         esac
     done
+}
+
+# ================================================================ outside your folders
+# Disk usage › Outside your folders: big parts of the disk outside the
+# user's own folders, with the screen that deals with each. Read only, no
+# sudo: what the user cannot read shows "?" or "≥", never 0. Apple's System
+# Data cannot be rebuilt from these, so there is no total.
+# docs/research/verification/system_data.md
+SD_ROOT=""   # the system paths start here (a test moves them)
+SD_VOK=0     # 1 when diskutil named the volumes of the container holding /
+SD_VOLS=()   # "<role>|<bytes or ?>"
+SD_ROWS=()   # "<label key>|<KB or ?>|<1 when part could not be read>"
+SD_VMIN=0    # 1 when the sleep image lives on the VM volume (counted there)
+
+# sd_vols — SD_VOK, SD_VOLS from diskutil's plist: its text form leaves out
+# the Update volume on 13.2. Other containers (iSCPreboot, xART, Hardware on
+# Apple silicon) are not counted by Storage settings' System Data.
+sd_vols() {
+    local pb=/usr/libexec/PlistBuddy tmp ref j role cap dev root="" ns=0 nd=0
+    SD_VOK=0; SD_VOLS=()
+    command -v diskutil > /dev/null 2>&1 && [[ -x "$pb" ]] || return 0
+    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    if diskutil info -plist / > "$tmp" 2>/dev/null \
+        && ref=$("$pb" -c 'Print :APFSContainerReference' "$tmp" 2>/dev/null < /dev/null) \
+        && [[ "$ref" =~ ^disk[0123456789]+$ ]] \
+        && { root=$("$pb" -c 'Print :DeviceIdentifier' "$tmp" 2>/dev/null < /dev/null); :; } \
+        && diskutil apfs list -plist "$ref" > "$tmp" 2>/dev/null \
+        && [[ "$("$pb" -c 'Print :Containers:0:ContainerReference' "$tmp" 2>/dev/null < /dev/null)" == "$ref" ]]; then
+        SD_VOK=1
+        for (( j = 0; j < 100; j++ )); do
+            "$pb" -c "Print :Containers:0:Volumes:$j" "$tmp" > /dev/null 2>&1 < /dev/null || break
+            role=$("$pb" -c "Print :Containers:0:Volumes:$j:Roles:0" "$tmp" 2>/dev/null < /dev/null) || continue
+            case "$role" in
+                System|Preboot|Recovery|VM|Update|Data) ;;
+                *) continue ;;
+            esac
+            cap=$("$pb" -c "Print :Containers:0:Volumes:$j:CapacityInUse" "$tmp" 2>/dev/null < /dev/null)
+            [[ "$cap" =~ ^[0123456789]+$ ]] || cap="?"
+            dev=$("$pb" -c "Print :Containers:0:Volumes:$j:DeviceIdentifier" "$tmp" 2>/dev/null < /dev/null)
+            [[ "$role" == System ]] && ns=$(( ns + 1 ))
+            [[ "$role" == Data ]] && nd=$(( nd + 1 ))
+            SD_VOLS[${#SD_VOLS[@]}]="$role|$cap|$dev"
+        done
+        # A second macOS in the same container (a beta, say) has its own
+        # System and Data: keep the running one's. / is a snapshot of its
+        # System volume (disk7s1s1 of disk7s1) from macOS 11, the volume itself
+        # on 10.15. When nothing matches, every volume stays.
+        if (( ns > 1 )) && [[ "$root" =~ ^(disk[0123456789]+s[0123456789]+) ]]; then
+            sd_keep System "${BASH_REMATCH[1]}"
+        fi
+        if (( nd > 1 )) && diskutil info -plist /System/Volumes/Data > "$tmp" 2>/dev/null; then
+            sd_keep Data "$("$pb" -c 'Print :DeviceIdentifier' "$tmp" 2>/dev/null < /dev/null)"
+        fi
+    fi
+    rm -f "$tmp"
+}
+
+# sd_keep <role> <device> — SD_VOLS[] without the other volumes of that role,
+# when one of them is <device>
+sd_keep() {
+    local v found=0 keep=()
+    [[ "$2" =~ ^disk[0123456789]+s[0123456789]+$ ]] || return 0
+    for v in "${SD_VOLS[@]}"; do
+        [[ "$v" == "$1|"*"|$2" ]] && found=1
+    done
+    (( found == 1 )) || return 0
+    for v in "${SD_VOLS[@]}"; do
+        [[ "$v" == "$1|"* && "$v" != "$1|"*"|$2" ]] || keep[${#keep[@]}]="$v"
+    done
+    SD_VOLS=("${keep[@]}")
+}
+
+# sd_add <label key> [path]... — one row for the paths that exist; none, or
+# all of them read and empty, no row
+sd_add() {
+    local key="$1" p kb rc have=()
+    shift
+    for p in "$@"; do
+        [[ -e "$p" ]] && have[${#have[@]}]="$p"
+    done
+    (( ${#have[@]} > 0 )) || return 0
+    kb=$(cl_kb_vol "${have[@]}")
+    rc=$?
+    (( rc == 1 )) && kb="?"
+    # Partly read and nothing counted: unknown, never "≥ 0 B".
+    [[ "$rc:$kb" == 2:0 ]] && { kb="?"; rc=1; }
+    [[ "$rc:$kb" == 0:0 ]] && return 0
+    SD_ROWS[${#SD_ROWS[@]}]="$key|$kb|$(( rc == 2 ))"
+}
+
+# sd_dirs <glob prefix> <glob suffix> — SD_DIRS[] the folders that match
+sd_dirs() {
+    local p
+    SD_DIRS=()
+    for p in "$1"*"$2"; do
+        [[ -d "$p" && ! -L "$p" ]] && SD_DIRS[${#SD_DIRS[@]}]="$p"
+    done
+}
+
+sd_collect() {
+    local r="$SD_ROOT" h="${HOME%/}" a vm="$SD_ROOT/private/var/vm"
+    sd_vols
+    SD_ROWS=(); SD_VMIN=0
+    sd_add K_sd_f_sleep "$vm/sleepimage"
+    # Before macOS 11 (UNKNOWN which) the VM volume may be mounted there.
+    [[ -e "$vm/sleepimage" && "$(stat -f %d "$vm" 2>/dev/null)" != "$(stat -f %d "$vm/.." 2>/dev/null)" ]] && SD_VMIN=1
+    sd_add K_sd_f_log "$r/private/var/db/diagnostics" "$r/private/var/db/uuidtext"
+    a="$r/System/Volumes/Data/System/Library/AssetsV2"
+    [[ -d "$a" ]] || a="$r/System/Library/AssetsV2"
+    sd_add K_sd_f_assets "$a"
+    # The model folders' names come from a community source (see the note).
+    sd_dirs "$a/com_apple_MobileAsset_UAF_FM_" ""
+    sd_add K_sd_f_ai ${SD_DIRS[@]+"${SD_DIRS[@]}"}
+    sd_add K_sd_f_tmp "$r/private/var/folders"
+    sd_add K_sd_f_spot "$r/System/Volumes/Data/.Spotlight-V100"
+    sd_dirs "$h/Library/iTunes/" " Software Updates"
+    sd_add K_sd_f_ipsw ${SD_DIRS[@]+"${SD_DIRS[@]}"}
+    sd_dirs "$h/Library/Developer/Xcode/" " DeviceSupport"
+    sd_add K_sd_f_dev ${SD_DIRS[@]+"${SD_DIRS[@]}"}
+}
+
+sd_draw() {
+    local v role cap key kb pt size unk=0 vm=0 have=" "
+    printf '  %s%s%s\n\n' "$C_BOLD" "$(trunc_text "$(( W - 4 ))" "$(t K_sd_o)")" "$C_RESET"
+    note "$(t K_sd_body)"
+
+    section "$(t K_sd_vols)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    if (( SD_VOK == 0 || ${#SD_VOLS[@]} == 0 )); then
+        snp_list "$C_MUTED" "$(t K_st_unknown)"
+    else
+        # macOS's own volumes first; Data, which holds the user's files too,
+        # last and muted: it is context, never part of anything summed.
+        for role in System Preboot Recovery VM Update Data; do
+            for v in "${SD_VOLS[@]}"; do
+                [[ "${v%%|*}" == "$role" ]] || continue
+                cap="${v#*|}"; cap="${cap%%|*}"
+                size="?"
+                [[ "$cap" == "?" ]] || size=$(fmt_bytes "$cap" 1000)
+                case "$role" in
+                    System)   key=K_sd_v_sys ;;
+                    Preboot)  key=K_sd_v_pre ;;
+                    Recovery) key=K_sd_v_rec ;;
+                    VM)       key=K_sd_v_vm; vm=1 ;;
+                    Update)   key=K_sd_v_upd ;;
+                    *)        key=K_sd_v_data ;;
+                esac
+                if [[ "$role" == Data ]]; then
+                    mon_row "$role" "$C_MUTED$size $G_SEP $(t "$key")$C_RESET"
+                else
+                    mon_row "$role" "$size $C_MUTED$G_SEP $(t "$key")$C_RESET"
+                fi
+            done
+        done
+        printf '\n'
+        note "$(t K_sd_vols_n)"
+    fi
+
+    section "$(t K_sd_dirs)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    if (( ${#SD_ROWS[@]} == 0 )); then
+        snp_list "$C_MUTED" "$(t K_st_unknown)"
+    fi
+    for v in ${SD_ROWS[@]+"${SD_ROWS[@]}"}; do
+        IFS='|' read -r key kb pt <<< "$v"
+        have+="$key "
+        if [[ "$kb" == "?" ]]; then
+            size="?"; unk=1
+        else
+            size=$(cc_kb_size "$kb" "$pt")
+            [[ "$pt" == 1 ]] && unk=1
+        fi
+        [[ "$key" == K_sd_f_sleep ]] && (( SD_VMIN == 1 )) && size+=" $C_MUTED$G_SEP $(t K_sd_in_vm)$C_RESET"
+        mon_row "$(t "$key")" "$size"
+    done
+    if (( unk == 1 )); then
+        printf '\n'
+        note "$(t K_sd_part)"
+    fi
+
+    section "$(t K_sd_what)" "${C_HUE[CUR_G]}"
+    printf '\n'
+    [[ "$have" == *" K_sd_f_sleep "* ]] && finding "$C_BLUE" "$(printf "$(t K_sd_a_sleep)" "$(t K_g_power)" "$(t K_it_sleep)")"
+    (( vm == 1 )) && finding "$C_BLUE" "$(t K_sd_a_vm)"
+    [[ "$have" == *" K_sd_f_log "* ]] && finding "$C_BLUE" "$(t K_sd_a_log)"
+    [[ "$have" == *" K_sd_f_assets "* ]] && finding "$C_BLUE" "$(t K_sd_a_assets)"
+    if [[ "$have" == *" K_sd_f_ai "* ]]; then
+        # macOS 27 removed the switch (MacRumors, 23/09/2026): never suggest it.
+        v="$(printf "$(t K_sd_a_ai)" "$(t K_it_ai)")"
+        (( PLAT_OS >= 2700 )) && v+=" $(t K_sd_a_ai27)"
+        finding "$C_BLUE" "$v"
+    fi
+    [[ "$have" == *" K_sd_f_tmp "* ]] && finding "$C_BLUE" "$(t K_sd_a_tmp)"
+    [[ "$have" == *" K_sd_f_spot "* ]] && finding "$C_BLUE" "$(printf "$(t K_sd_a_spot)" "$(t K_it_spot)")"
+    [[ "$have" == *" K_sd_f_ipsw "* ]] && finding "$C_BLUE" "$(t K_sd_a_ipsw)"
+    [[ "$have" == *" K_sd_f_dev "* ]] && finding "$C_BLUE" "$(printf "$(t K_sd_a_dev)" "$(t K_it_devcache)" "$(t K_dc_xe)")"
+    finding "$C_BLUE" "$(printf "$(t K_sd_a_snap)" "$(t K_it_snap)")"
+    printf '\n'
+    note "$(t K_sd_note)"
 }
 
 # ================================================================ snapshots, backups
