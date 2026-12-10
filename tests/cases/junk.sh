@@ -1,11 +1,13 @@
 # kind: write
-# Cleanup › Trash, installers, builds: seed fake installers in Downloads and
-# Desktop and fake build folders, move the picked ones to the Trash through
-# the TUI (Finder), check exactly those moved, then empty the Trash.
+# Cleanup › Trash, large and old files: seed fake installers in Downloads and
+# Desktop and fake build folders, and a large file in Movies, move the picked
+# ones to the Trash through the TUI (Finder), check exactly those moved, then
+# empty the Trash.
 
 D="$HOME/Downloads"
 DT="$HOME/Desktop"
 BD="$HOME/macopttest-builds"
+MV="$HOME/Movies"
 TR="$HOME/.Trash"
 
 scr() { perl -pe 's/\e\[[0-9;?]*[A-Za-z]//g; s/\r/\n/g' "$CASE_OUT/drive$DRIVE_N.$1.$2.log" 2>/dev/null; }
@@ -24,7 +26,7 @@ trash_clean() { # ~/.Trash has nothing but .DS_Store
     [[ -z "$(find "$TR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null)" ]]
 }
 
-if ls "$D" "$DT" "$BD" 2>/dev/null | grep -q macopttest || [[ -e "$BD" ]]; then
+if ls "$D" "$DT" "$BD" "$MV" 2>/dev/null | grep -q macopttest || [[ -e "$BD" ]]; then
     skip "macopttest files already exist on this runner"
 fi
 mkdir -p "$D" "$DT"
@@ -44,7 +46,7 @@ fi
 dev=""
 junk_cleanup() {
     [[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
-    rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$BD"
+    rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$MV"/macopttest-* "$BD"
     rm -f macopttest-ran "$HOME/macopttest-ran"
 }
 trap junk_cleanup EXIT
@@ -149,6 +151,52 @@ check "proj4 node_modules kept" test -f "$BD/proj4/node_modules/x/data.bin"
 check "proj3 node_modules kept" test -f "$BD/proj3/node_modules/data.bin"
 check "manifests kept" test -f "$BD/proj1/package.json" -a -f "$BD/proj2/Cargo.toml"
 check "history: to the Trash rc 0" eq "$(last_rc K_it_junk)" 0
+
+# 2b. Large files: a file outside Downloads and Desktop, found by size
+# anywhere in the home folder. Not sparse: a sparse file sorts last and can
+# fall past the 30 rows. When the runner has 30 larger files it is not
+# numbered, and the step says so.
+blob "$MV/macopttest-big.bin" 120
+t0=$(date +%s)
+check "large files list" drive en 78 <<'EOF'
+timeout 300
+key 5
+key 5
+key 4
+key 2
+key 100
+expect Files over 100 MB
+key 0
+home
+key q
+EOF
+printf '     large file search: %s s\n' "$(( $(date +%s) - t0 ))"
+nl=$(row_no en 78 '~/Movies/macopttest-big\.bin')
+printf '     large file number: %s\n' "${nl:-none}"
+if [[ -n "$nl" ]]; then
+    check "large file to the Trash" drive en 78 <<EOF
+timeout 300
+key 5
+key 5
+key 4
+key 2
+key 100
+expect Files over 100 MB
+key $nl
+expect To the Trash: 1 picked
+key y
+expect Done
+key
+home
+key q
+EOF
+    check "large file moved" test ! -e "$MV/macopttest-big.bin"
+    check "large file in the Trash" in_trash macopttest-big.bin
+    check "history: large file rc 0" eq "$(last_rc K_it_junk)" 0
+else
+    printf '::warning::%s: step 2b skipped, ~/Movies/macopttest-big.bin not among the 30 largest\n' "$CASE" >> "$CASE_OUT/warnings"
+    printf '     skip large file to the Trash: not among the 30 largest here\n'
+fi
 
 # 3. Empty the Trash, in Chinese at 50 columns: only when it held nothing
 # before this case (Finder empties all of it).
