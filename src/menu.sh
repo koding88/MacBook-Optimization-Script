@@ -69,6 +69,7 @@ ITEMS=(
     "6|K_it_glass|min:2600|K_it_glass_d|screen_glass"
     "6|K_it_finder||K_it_finder_d|screen_finder"
     "6|K_it_windows||K_it_windows_d|screen_windows"
+    "6|K_it_profile||K_it_profile_d|screen_profile"
 
     "7|K_it_cpu||K_it_cpu_d|screen_mon_cpu"
     "7|K_it_gpu||K_it_gpu_d|screen_mon_gpu"

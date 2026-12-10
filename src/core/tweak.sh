@@ -22,13 +22,15 @@
 #                        also window tiling, whose effect is not known)
 #   TW_REC               the recommended ids: Dock and animation speed-ups
 #   tw_ids <part>...     the ids of those parts, in screen order
-# Changes are run through screens/ui.sh: tw_steps <set|default|restore>
+# Changes are run through screens/ui.sh: tw_steps <set|default|restore|to>
 # <id>... runs one task_run step per switch, then each TW_PENDING restart
 # (killall) once, also as a task_run step. Nothing here restarts anything.
 #
 # Each row: part|id|domain|key|type|wanted|allow|requires|after|rec|label
 #   type    bool | float (seconds) | int | string
-#   allow   int: "min max"; string: every value understood
+#   allow   int: "min max [from-min from-max]"; float: "from-min from-max";
+#           string: every value understood. from-: the narrower range a
+#           value from a settings profile must keep to (tw_valid_from)
 #   after   Dock | Finder | SystemUIServer (restarted) | apps | logout | ua
 #   rec     q: recommended here and in Quick optimize; s: on its screen only
 # The original is saved as tw.<id>: absent, or the value as tw_get prints it.
@@ -36,17 +38,17 @@
 # read and written with `defaults -currentHost`. Such a value is tied to the
 # Mac's hardware UUID, so it never belongs in a file made for another Mac.
 TW_ROWS=(
-    "anim|dock.expose-animation-duration|com.apple.dock|expose-animation-duration|float|0.1||upto:15|Dock|-|K_an_expose"
-    "anim|dock.springboard-show-duration|com.apple.dock|springboard-show-duration|float|0.1||upto:15|Dock|q|K_an_lp_show"
-    "anim|dock.springboard-hide-duration|com.apple.dock|springboard-hide-duration|float|0.1||upto:15|Dock|q|K_an_lp_hide"
+    "anim|dock.expose-animation-duration|com.apple.dock|expose-animation-duration|float|0.1|0 5|upto:15|Dock|-|K_an_expose"
+    "anim|dock.springboard-show-duration|com.apple.dock|springboard-show-duration|float|0.1|0 5|upto:15|Dock|q|K_an_lp_show"
+    "anim|dock.springboard-hide-duration|com.apple.dock|springboard-hide-duration|float|0.1|0 5|upto:15|Dock|q|K_an_lp_hide"
     "anim|g.NSAutomaticWindowAnimationsEnabled|NSGlobalDomain|NSAutomaticWindowAnimationsEnabled|bool|0||upto:15|apps|q|K_an_win"
-    "anim|g.NSWindowResizeTime|NSGlobalDomain|NSWindowResizeTime|float|0.001||upto:15|apps|q|K_an_resize"
+    "anim|g.NSWindowResizeTime|NSGlobalDomain|NSWindowResizeTime|float|0.001|0 5|upto:15|apps|q|K_an_resize"
     "anim|ua.reduceMotion|com.apple.universalaccess|reduceMotion|bool|1|||ua|-|K_an_motion"
     "anim|ua.reduceTransparency|com.apple.universalaccess|reduceTransparency|bool|1|||ua|-|K_an_transp"
 
     "dock|dock.autohide|com.apple.dock|autohide|bool|1|||Dock|-|K_dk_autohide"
-    "dock|dock.autohide-delay|com.apple.dock|autohide-delay|float|0|||Dock|q|K_dk_delay"
-    "dock|dock.autohide-time-modifier|com.apple.dock|autohide-time-modifier|float|0.15|||Dock|q|K_dk_speed"
+    "dock|dock.autohide-delay|com.apple.dock|autohide-delay|float|0|0 5||Dock|q|K_dk_delay"
+    "dock|dock.autohide-time-modifier|com.apple.dock|autohide-time-modifier|float|0.15|0 5||Dock|q|K_dk_speed"
     "dock|dock.mineffect|com.apple.dock|mineffect|string|scale|genie scale suck||Dock|q|K_dk_min"
     "dock|dock.launchanim|com.apple.dock|launchanim|bool|0|||Dock|q|K_dk_launch"
     "dock|dock.show-recents|com.apple.dock|show-recents|bool|0|||Dock|-|K_dk_recents"
@@ -63,8 +65,8 @@ TW_ROWS=(
     "shot|shot.disable-shadow|com.apple.screencapture|disable-shadow|bool|1|||SystemUIServer|-|K_fd_shadow"
     "shot|shot.show-thumbnail|com.apple.screencapture|show-thumbnail|bool|0|||SystemUIServer|-|K_fd_thumb"
     "shot|shot.type|com.apple.screencapture|type|string|jpg|png jpg jpeg pdf tiff gif heic bmp PNG JPG JPEG||SystemUIServer|-|K_fd_jpg"
-    "kb|g.KeyRepeat|NSGlobalDomain|KeyRepeat|int|2|0 300||logout|-|K_fd_repeat"
-    "kb|g.InitialKeyRepeat|NSGlobalDomain|InitialKeyRepeat|int|15|0 300||logout|-|K_fd_delay"
+    "kb|g.KeyRepeat|NSGlobalDomain|KeyRepeat|int|2|0 300 2 120||logout|-|K_fd_repeat"
+    "kb|g.InitialKeyRepeat|NSGlobalDomain|InitialKeyRepeat|int|15|0 300 15 120||logout|-|K_fd_delay"
     "kb|g.ApplePressAndHoldEnabled|NSGlobalDomain|ApplePressAndHoldEnabled|bool|0|||logout|-|K_fd_hold"
     # Typing and windows: preferences, never recommended. Research:
     # docs/research/verification/text_windows.md. Absent = on, except
@@ -248,12 +250,34 @@ tw_valid() {
         bool)  [[ "$v" == 0 || "$v" == 1 ]] ;;
         float) [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ && ${#v} -le 16 ]] ;;
         int)
-            read -r lo hi <<< "$TW_ALLOW"
-            [[ "$v" =~ ^[0-9]{1,6}$ ]] && (( 10#$v >= lo && 10#$v <= hi )) ;;
+            read -r lo hi _ <<< "$TW_ALLOW"
+            # Only as tw_norm prints it: tw_norm reads any int back without
+            # leading zeros, so "0005" would never compare equal to what was
+            # written (a hand-edited profile; docs/research/verification/
+            # settings_profile.md).
+            [[ "$v" =~ ^[0-9]{1,6}$ ]] && (( 10#$v >= lo && 10#$v <= hi )) && [[ "$(( 10#$v ))" == "$v" ]] ;;
         string)
             for w in $TW_ALLOW; do [[ "$v" == "$w" ]] && return 0; done
             return 1 ;;
         *) return 1 ;;
+    esac
+}
+
+# tw_valid_from <value> — a value macopt may take from a settings profile,
+# a file from anywhere, for the current row: tw_valid, and a number inside
+# the row's from- range (the System Settings sliders for the key rows, 0 to
+# 5 s for the durations). An original kept for undo needs only tw_valid, so
+# a Dock hidden behind a long delay still goes back as it was. Research:
+# docs/research/verification/settings_profile.md.
+tw_valid_from() {
+    local v="$1" a b c d
+    tw_valid "$v" || return 1
+    [[ "$v" == absent ]] && return 0
+    read -r a b c d <<< "$TW_ALLOW"
+    case "$TW_TYPE" in
+        float) [[ -n "$b" ]] && awk -v v="$v" -v lo="$a" -v hi="$b" 'BEGIN { exit !(v + 0 >= lo + 0 && v + 0 <= hi + 0) }' ;;
+        int)   [[ -z "$d" ]] || (( 10#$v >= c && 10#$v <= d )) ;;
+        *)     return 0 ;;
     esac
 }
 
