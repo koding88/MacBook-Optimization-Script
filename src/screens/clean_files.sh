@@ -136,7 +136,9 @@ cf_picked_marked() {
     return 1
 }
 
-# cf_confirm [warning] — what goes to the Trash, then y. 1 when cancelled.
+# cf_confirm [warning] [colour] — what goes to the Trash, then y. 1 when
+# cancelled. The warning is a note, or a finding in <colour> when a colour is
+# passed (even an empty one, as without colours: the dot still sets it apart).
 cf_confirm() {
     local k
     act_open ""
@@ -145,7 +147,11 @@ cf_confirm() {
     printf '\n'
     for k in "${CL_PICK[@]}"; do cf_row "$k" "$(( k + 1 ))"; done
     printf '\n'
-    [[ -n "${1:-}" ]] && note "$1"
+    if [[ -n "${1:-}" ]] && (( $# >= 2 )); then
+        finding "$2" "$1"
+    elif [[ -n "${1:-}" ]]; then
+        note "$1"
+    fi
     note "$(t K_jk_conf_note)"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 1; }
 }
