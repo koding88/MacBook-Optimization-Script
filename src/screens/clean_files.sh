@@ -106,8 +106,9 @@ cf_row() { # cf_row <index> <number shown>
     printf '       %s%s%s\n' "$c" "$(trunc_text "$(( W - 9 ))" "$d")" "$C_RESET"
 }
 
-# cf_choose <head fn> [tail fn] — the numbered list, then the picks. 0 with
-# CL_PICK set; 1 to go back. A wrong answer changes nothing and redraws.
+# cf_choose <head fn> [tail fn] [what typing does] — the numbered list, then
+# the picks. 0 with CL_PICK set; 1 to go back. A wrong answer changes
+# nothing and redraws.
 cf_choose() {
     local bad=0 i
     while :; do
@@ -117,7 +118,7 @@ cf_choose() {
         [[ -n "${2:-}" ]] && "$2"
         printf '\n'
         (( bad == 1 )) && note "$(t K_jk_bad)"
-        note "$(t K_jk_pick)"
+        note "${3:-$(t K_jk_pick)}"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
@@ -531,7 +532,7 @@ jk_bd_run() { # jk_bd_run <folder>...
     cf_trash_run ""
 }
 
-jk_bd_other() {
+jk_bd_other() { # jk_bd_other [run fn] — jk_bd_run unless given
     local bad=0
     while :; do
         act_open "$(t K_jk_bd_ask)"
@@ -542,17 +543,338 @@ jk_bd_other() {
             q|Q|__quit__) ui_quit ;;
         esac
         if jk_bd_custom_ok "$REPLY"; then
-            jk_bd_run "$JK_CUSTOM"
+            "${1:-jk_bd_run}" "$JK_CUSTOM"
             return 0
         fi
         bad=1
     done
 }
 
+# ---------------------------------------------------------------- build folders out of Time Machine
+# `tmutil addexclusion` without -p or -v: a "sticky" exclusion, an extended
+# attribute on the folder itself, set as the user (no root, no Full Disk
+# Access). It follows the folder when it is moved or copied, and is lost
+# when a tool deletes the folder and makes it again. macopt records each
+# folder it marked (device:inode and path, tm-excluded.txt) and its Undo
+# and Put everything back remove only those: a mark macopt did not add is
+# never touched. Only the inode is compared: the path already fixes the
+# volume, a folder made again gets a new inode, and the device number is the
+# disk's node number, which can change when disks attach in another order.
+# The state is read from the attribute, not only from
+# `tmutil isexcluded`, which also says "[Excluded]" for a folder inside an
+# excluded one. docs/research/verification/tm_build_exclusion.md
+JK_TX_ATTR=com.apple.metadata:com_apple_backup_excludeItem
+JK_TX_FILE="$STATE_DIR/tm-excluded.txt"
+JK_TX_REQ="cmd:tmutil cmd:xattr"   # overridable, so tests can grey it out
+
+# jk_tx_ok <record line> — JK_TXI, JK_TXP: device:inode and path, when the
+# line is one macopt writes: a build folder inside the home folder
+jk_tx_ok() {
+    local re=$'^([0123456789]+:[0123456789]+)\t(/.+)$' home
+    [[ "$1" =~ $re ]] || return 1
+    JK_TXI="${BASH_REMATCH[1]}"; JK_TXP="${BASH_REMATCH[2]}"
+    [[ "$JK_TXP" != *[[:cntrl:]]* ]] || return 1
+    case "$JK_TXP/" in */../*|*/./*|*//*) return 1 ;; esac
+    case "${JK_TXP##*/}" in node_modules|target|.build) ;; *) return 1 ;; esac
+    home=$(cd -P "$HOME" 2>/dev/null && pwd -P) || return 1
+    [[ "$JK_TXP" == "$home"/?* ]]
+}
+
+# jk_tx_recs — JK_RI, JK_RP: the folders macopt marked; JK_RBAD: lines not
+# understood. 1 when the list cannot be read.
+jk_tx_recs() {
+    local line
+    JK_RI=(); JK_RP=(); JK_RBAD=0
+    [[ -e "$JK_TX_FILE" ]] || return 0
+    [[ -f "$JK_TX_FILE" && -r "$JK_TX_FILE" ]] || return 1
+    # An empty line counts as one not understood, so a file of them goes too.
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if jk_tx_ok "$line"; then
+            JK_RI[${#JK_RI[@]}]="$JK_TXI"; JK_RP[${#JK_RP[@]}]="$JK_TXP"
+        else
+            JK_RBAD=$(( JK_RBAD + 1 ))
+        fi
+    done < "$JK_TX_FILE"
+}
+
+# jk_tx_kept — macopt has marked something it has not put back
+jk_tx_kept() { [[ -s "$JK_TX_FILE" ]]; }
+
+# jk_tx_lines <path> [ok] — the list without <path>; with "ok", only the
+# lines macopt understands
+jk_tx_lines() {
+    local line
+    [[ -f "$JK_TX_FILE" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -n "$line" ]] || continue
+        [[ "$line" == *$'\t'* && "${line#*$'\t'}" == "$1" ]] && continue
+        [[ -z "${2:-}" ]] || jk_tx_ok "$line" || continue
+        printf '%s\n' "$line"
+    done < "$JK_TX_FILE"
+}
+
+# jk_tx_put — the list becomes stdin; an empty one is removed
+jk_tx_put() {
+    local s
+    s=$(cat)
+    if [[ -z "$s" ]]; then
+        rm -f "$JK_TX_FILE" && [[ ! -e "$JK_TX_FILE" ]]
+    else
+        printf '%s\n' "$s" | file_write "$JK_TX_FILE"
+    fi
+}
+
+# jk_tx_rec <path> [device:inode] — record <path>, or forget it without one;
+# "" as path drops the lines not understood. Under the state lock, so two
+# macopt windows do not drop each other's lines.
+jk_tx_rec() {
+    local rc
+    [[ ! -e "$JK_TX_FILE" || -r "$JK_TX_FILE" ]] || return 1
+    state_lock || return 1
+    if [[ -z "$1" ]]; then
+        jk_tx_lines "" ok | jk_tx_put
+    else
+        { jk_tx_lines "$1"; [[ -z "${2:-}" ]] || printf '%s\t%s\n' "$2" "$1"; } | jk_tx_put
+    fi
+    rc=$?
+    state_unlock
+    return "$rc"
+}
+
+# jk_tx_has <folder> — 0 Time Machine's mark is on it, 1 it is not, 2 unknown
+jk_tx_has() {
+    local names
+    names=$(xattr "$1" 2>/dev/null) || return 2
+    grep -Fxq -- "$JK_TX_ATTR" <<< "$names" && return 0
+    return 1
+}
+
+jk_tx_id() { stat -f '%d:%i' "$1" 2>/dev/null; }
+
+# jk_tx_same <folder> <device:inode> — still the folder recorded: same inode
+jk_tx_same() {
+    local id
+    id=$(jk_tx_id "$1") && [[ "${id#*:}" == "${2#*:}" ]]
+}
+
+# jk_tx_ours <folder> — macopt recorded this very folder (not one made again
+# at the same path)
+jk_tx_ours() {
+    local id line lines
+    id=$(jk_tx_id "$1") || return 1
+    jk_tx_ok "$id"$'\t'"$1" && [[ -f "$JK_TX_FILE" ]] || return 1
+    lines=$(grep -F -- ":${id#*:}"$'\t'"$1" "$JK_TX_FILE") || return 1
+    while IFS= read -r line; do
+        [[ "${line#*:}" == "${id#*:}"$'\t'"$1" ]] && jk_tx_ok "$line" && return 0
+    done <<< "$lines"
+    return 1
+}
+
+# jk_tx_state <folder> — in (backed up), ours, other (marked, not by macopt),
+# parent (left out with a folder above it, or by a setting or macOS), unk
+jk_tx_state() {
+    local out r
+    jk_tx_has "$1"
+    r=$?
+    if (( r == 0 )); then
+        if jk_tx_ours "$1"; then printf ours; else printf other; fi
+        return 0
+    fi
+    (( r == 1 )) || { printf unk; return 0; }
+    # One folder per call, and only the tag is read: tmutil prints the path
+    # its own way (/System/Volumes/Data in front, accents decomposed).
+    out=$(tmutil isexcluded "$1" 2>/dev/null) || { printf unk; return 0; }
+    case "${out%%$'\n'*}" in
+        "[Included]"[[:space:]]*) printf in ;;
+        "[Excluded]"[[:space:]]*) printf parent ;;
+        *) printf unk ;;
+    esac
+}
+
+# jk_tx_step <key> <folder> — a task_run line that keeps the folder's end
+jk_tx_step() {
+    local l
+    l="$(t "$1") $G_SEP "
+    printf '%s%s' "$l" "$(cf_tail "$(( W - 6 - $(disp_width "$l") ))" "$(cf_show "$2")")"
+}
+
+# jk_tx_add_one <folder> — a task_run step: record it first (a Ctrl-C after
+# the mark still leaves Undo its line), mark it, read the mark back
+jk_tx_add_one() {
+    local id rc r
+    id=$(jk_tx_id "$1") && jk_tx_ok "$id"$'\t'"$1" && jk_tx_rec "$1" "$id" \
+        || { printf '%s\n' "$(t K_jk_tx_e_save)"; return 1; }
+    tmutil addexclusion "$1"
+    rc=$?
+    jk_tx_has "$1"
+    r=$?
+    (( r == 0 )) && return "$rc"
+    # Not marked: nothing for Undo to do.
+    (( r == 1 )) && { jk_tx_rec "$1" || printf '%s\n' "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
+    printf '%s\n' "$(t K_jk_tx_e_verify)"
+    return 1
+}
+
+# jk_tx_rm_one <folder> — a task_run step: remove the mark, read back, forget.
+# tmutil says 0 whether or not there was a mark: the attribute decides.
+jk_tx_rm_one() {
+    local r
+    jk_tx_has "$1"
+    r=$?
+    if (( r == 0 )); then
+        tmutil removeexclusion "$1"
+        jk_tx_has "$1"
+        r=$?
+        (( r == 1 )) || { printf '%s\n' "$(t K_jk_tx_e_left)"; return 1; }
+    elif (( r == 2 )); then
+        printf '%s\n' "$(t K_jk_tx_e_read)"
+        return 1
+    fi
+    jk_tx_rec "$1" || { printf '%s\n' "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; return 1; }
+}
+
+jk_tx_head() {
+    note "$(t K_jk_tx_body)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_tx_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_tx_tail() { # build folders already out of Time Machine: shown, not numbered
+    local i
+    (( ${#JK_XT[@]} > 0 )) || return 0
+    printf '\n'
+    for i in "${!JK_XT[@]}"; do
+        printf '  %s%3s%s  %s\n' "$C_MUTED" "-" "$C_RESET" "$(cf_tail "$(( W - 8 ))" "${JK_XT[i]}")"
+        printf '       %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 9 ))" "${JK_XD[i]}")" "$C_RESET"
+    done
+    printf '\n'
+    note "$(t K_jk_tx_tail_note)"
+}
+
+jk_tx_confirm() {
+    local k
+    act_open ""
+    cf_sum "${CL_PICK[@]}"
+    cf_section "$(printf "$(t K_jk_tx_conf)" "${#CL_PICK[@]}" "$CF_SUM")"
+    printf '\n'
+    for k in "${CL_PICK[@]}"; do cf_row "$k" "$(( k + 1 ))"; done
+    printf '\n'
+    note "$(t K_jk_tx_note)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 1; }
+}
+
+# jk_tx_apply — mark the picked rows, after checking each is still a folder
+# Time Machine backs up. Its breadcrumb and History line name the marks
+# (CUR_ITEM), not the whole item, whose other rows move files to the Trash.
+jk_tx_apply() {
+    local k p rc=0 r marked=() CUR_ITEM=K_jk_tx_ra
+    act_open ""
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        if [[ -L "$p" || ! -d "$p" ]] || ! cf_parent_ok "$p" || [[ "$(jk_tx_state "$p")" != in ]]; then
+            act_cancel "$(printf "$(t K_jk_tx_changed)" "$(cf_show "$p")")"
+            return 0
+        fi
+    done
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        task_run "$(jk_tx_step K_jk_tx_s_add "$p")" jk_tx_add_one "$p"
+        r=$?
+        (( r != 0 && rc == 0 )) && rc=$r
+        # Read here, not from the step: it ran apart from this shell.
+        [[ "$(jk_tx_state "$p")" == ours ]] && marked[${#marked[@]}]=$k
+    done
+    cf_sum ${marked[@]+"${marked[@]}"}
+    if (( rc != 0 && ${#marked[@]} > 0 )); then
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_partial)" "${#marked[@]}" "${#CL_PICK[@]}" "$CF_SUM")"
+    fi
+    act_result "$rc" K_act_apply "$(printf "$(t K_jk_tx_ok)" "${#marked[@]}" "$CF_SUM")"
+}
+
+# jk_tx_run <folder>... — the build folders Time Machine backs up, numbered;
+# the others shown with why they are not
+jk_tx_run() {
+    local i st P=() T=() K=() D=() M=()
+    cf_wait
+    jk_bd_scan "$@"
+    JK_XT=(); JK_XD=()
+    for i in ${CF_P[@]+"${!CF_P[@]}"}; do
+        st=$(jk_tx_state "${CF_P[i]}")
+        # A path macopt could not record is never marked.
+        jk_tx_ok "0:0"$'\t'"${CF_P[i]}" || st=unk
+        if [[ "$st" == in ]]; then
+            P[${#P[@]}]="${CF_P[i]}"; T[${#T[@]}]="${CF_T[i]}"; K[${#K[@]}]="${CF_KB[i]}"
+            D[${#D[@]}]="${CF_D[i]}"; M[${#M[@]}]=""
+        else
+            JK_XT[${#JK_XT[@]}]="${CF_T[i]}"
+            JK_XD[${#JK_XD[@]}]="$(t "K_jk_tx_st_$st") $G_SEP ${CF_D[i]}"
+        fi
+    done
+    CF_P=(${P[@]+"${P[@]}"}); CF_T=(${T[@]+"${T[@]}"}); CF_KB=(${K[@]+"${K[@]}"})
+    CF_D=(${D[@]+"${D[@]}"}); CF_M=(${M[@]+"${M[@]}"})
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        if (( ${#JK_XT[@]} == 0 )); then
+            act_cancel "$(t K_jk_bd_none)"
+        else
+            jk_tx_tail
+            act_cancel "$(t K_jk_tx_none)"
+        fi
+        return 0
+    fi
+    cf_choose jk_tx_head jk_tx_tail "$(t K_jk_tx_pick)" || return 0
+    jk_tx_confirm || return 0
+    jk_tx_apply
+}
+
+# jk_tx_undo — Time Machine backs up again every folder macopt marked and
+# that is still the same folder; Undo on the screen and Put everything back
+# (named as in jk_tx_apply)
+jk_tx_undo() {
+    local i p r rc=0 n=0 gone=0 CUR_ITEM=K_jk_tx_ra
+    act_open ""
+    if ! jk_tx_recs; then
+        act_cancel "$(printf "$(t K_jk_tx_e_list)" "$(tilde "$JK_TX_FILE")")"
+        return 0
+    fi
+    if (( ${#JK_RP[@]} + JK_RBAD == 0 )); then
+        act_cancel "$(t K_jk_tx_nothing)"
+        return 0
+    fi
+    for (( i = 0; i < ${#JK_RP[@]}; i++ )); do
+        p="${JK_RP[i]}"
+        if [[ -d "$p" && ! -L "$p" ]] && jk_tx_same "$p" "${JK_RI[i]}"; then
+            task_run "$(jk_tx_step K_jk_tx_s_back "$p")" jk_tx_rm_one "$p"
+            r=$?
+            if (( r == 0 )); then n=$(( n + 1 )); elif (( rc == 0 )); then rc=$r; fi
+        else
+            # Moved, renamed, deleted or made again: not the folder macopt
+            # marked, so nothing of it is touched.
+            gone=$(( gone + 1 ))
+            jk_tx_rec "$p" || rc=1
+        fi
+    done
+    if (( JK_RBAD > 0 )); then
+        jk_tx_rec "" || rc=1
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_bad)" "$JK_RBAD")"
+    fi
+    if (( gone > 0 )); then
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_gone)" "$gone")"
+    fi
+    jk_tx_kept && (( rc == 0 )) && rc=1
+    act_result "$rc" K_act_undo "$(printf "$(t K_jk_tx_back_ok)" "$n")"
+}
+
 jk_build() {
-    local r list
+    local r list tx why
     while :; do
         jk_bd_roots
+        tx=1; why=""
+        item_req "$JK_TX_REQ" || { tx=0; why="$REQ_WHY"; }
         act_open "$(t K_jk_bd_body)"
         list=""
         for r in ${JK_ROOTS[@]+"${JK_ROOTS[@]}"}; do list+="${list:+, }$(cf_show "$r")"; done
@@ -564,11 +886,33 @@ jk_build() {
             ui_item_off 1 "$(t K_jk_bd_o_scan)" "$(t K_jk_bd_noroot)"
         fi
         ui_item 2 "$(t K_jk_bd_o_other)"
+        printf '\n'
+        if (( tx == 1 )); then
+            cf_section "$(t K_it_tm)"
+            printf '\n'
+            if (( ${#JK_ROOTS[@]} > 0 )); then
+                ui_item 3 "$(t K_jk_tx_o_scan)"
+            else
+                ui_item_off 3 "$(t K_jk_tx_o_scan)" "$(t K_jk_tx_noroot)"
+            fi
+            ui_item 4 "$(t K_jk_tx_o_other)"
+            if jk_tx_kept; then
+                ui_item 5 "$(t K_jk_tx_o_back)"
+            else
+                ui_item_off 5 "$(t K_jk_tx_o_back)" "$(t K_jk_tx_nothing)"
+            fi
+        else
+            # One row: the reason (a missing command) would not fit beside three.
+            ui_item_off 3 "$(t K_it_tm)" "$why"
+        fi
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
             1) (( ${#JK_ROOTS[@]} > 0 )) && jk_bd_run "${JK_ROOTS[@]}" ;;
             2) jk_bd_other ;;
+            3) (( tx == 1 && ${#JK_ROOTS[@]} > 0 )) && jk_tx_run "${JK_ROOTS[@]}" ;;
+            4) (( tx == 1 )) && jk_bd_other jk_tx_run ;;
+            5) (( tx == 1 )) && jk_tx_kept && jk_tx_undo ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

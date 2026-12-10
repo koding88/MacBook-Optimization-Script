@@ -2,9 +2,10 @@
 # Put everything back (key R) for the kinds of change the write cases do not
 # take through it, on fake commands (tests/fake.sh): Energy mode and sleep
 # (pmset), Hard drive protection, the charge limit service on Intel (BCLM),
-# Touch ID for sudo, the open files daemon and its limits, a HiDPI file and
-# an animation switch. Each comes back, is read back and recorded; a new
-# resolution is only named; then nothing is left to put back.
+# Touch ID for sudo, the open files daemon and its limits, a HiDPI file, an
+# animation switch and a build folder left out of Time Machine. Each comes
+# back, is read back and recorded; a new resolution is only named; then
+# nothing is left to put back.
 
 . tests/fake.sh
 R="$CASE_OUT/root"
@@ -49,6 +50,11 @@ done > "$MACOPT_STATE_DIR/saved.tsv"
 printf '%s\t%s\n' sms.value 0 chg.BCLM 100 tid.created 1 mf.rt.soft 10240 mf.rt.hard 30720 \
     hidpi.610.a050 dir hidpi.611.a050 dir tw.ua.reduceMotion 0 res.1 1920x1080 >> "$MACOPT_STATE_DIR/saved.tsv"
 chmod 600 "$MACOPT_STATE_DIR/saved.tsv"
+# A build folder macopt left out of Time Machine (fake tmutil and xattr).
+TX="$HOME/dev/web/node_modules"
+mkdir -p "$TX" && touch "$TX/.fake-tm-excluded"
+TX=$(cd -P "$TX" && pwd -P)
+printf '%s\t%s\n' "$(stat -f '%d:%i' "$TX")" "$TX" > "$MACOPT_STATE_DIR/tm-excluded.txt"
 
 ra() { app "PLAT_ARCH=intel; PLAT_OS=1500; screen_restore_all; echo \"RA_RC=\$RA_RC\""; }
 ra_rc() { awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_ra" { rc = $4 } END { print rc }' \
@@ -56,7 +62,8 @@ ra_rc() { awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_ra" { rc = $4 } END { p
 
 out=$(ra <<< $'y\n\n')
 check "listed and done (RA_RC 0)" eval 'grep -q "RA_RC=0$" <<< "$out"'
-for it in K_it_pmode K_it_sleep K_it_chglim K_it_sms K_it_touchid K_it_maxfiles K_it_hidpi K_it_anim; do
+check "Time Machine: listed by what it puts back, under its item" eval 'grep -A1 -F "Cleanup › Trash, large and old files" <<< "$out" | grep -qxF "    $(app "t K_jk_tx_ra" < /dev/null)"'
+for it in K_it_pmode K_it_sleep K_it_chglim K_it_sms K_it_touchid K_jk_tx_ra K_it_maxfiles K_it_hidpi K_it_anim; do
     check "history: $it put back, rc 0" eq "$(ra_rc "$it")" 0
 done
 check "pmset: energy mode, sleep and sms as they were" eq "$(cat "$CASE_OUT/pmset.custom")" "$before"
@@ -69,6 +76,8 @@ check "open files: limits as they were" eq "$(cat "$CASE_OUT/maxfiles")" "10240 
 check "HiDPI: macopt's file gone, the other display's kept" \
     eval '[[ ! -e "$HD" && -e "$R/Overrides/DisplayVendorID-610/DisplayProductID-b000" ]]'
 check "HiDPI: a folder macopt made, left empty, gone" eval '[[ ! -e "$R/Overrides/DisplayVendorID-611" ]]'
+check "Time Machine: macopt's mark and its record gone" \
+    eval '[[ ! -e "$TX/.fake-tm-excluded" && ! -e "$MACOPT_STATE_DIR/tm-excluded.txt" ]]'
 check "animation switch as it was" eq "$(cat "$CASE_OUT/defaults/com.apple.universalaccess/reduceMotion")" 0
 check "the new resolution only named" eval 'grep -q "resolution is not done here" <<< "$out"'
 check "only the resolution is still kept" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv")" res.1

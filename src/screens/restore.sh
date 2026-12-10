@@ -18,12 +18,15 @@ ra_group() {
     return 1
 }
 
-# ra_add <item key> <needs admin 0|1> <command...> — one step of the plan
+# ra_add <item key>[:<label key>] <needs admin 0|1> <command...> — one step of
+# the plan. The label (RA_SUB) names the part of the item the step puts back,
+# when the item does more than that.
 ra_add() {
-    local g
-    g=$(ra_group "$1") || return 0
+    local g it="${1%%:*}"
+    g=$(ra_group "$it") || return 0
     RA_G[${#RA_G[@]}]="$g"
-    RA_IT[${#RA_IT[@]}]="$1"
+    RA_IT[${#RA_IT[@]}]="$it"
+    RA_SUB[${#RA_SUB[@]}]="${1#"$it"}"
     RA_SUDO[${#RA_SUDO[@]}]="$2"
     shift 2
     RA_CMD[${#RA_CMD[@]}]="$*"
@@ -48,7 +51,7 @@ ra_has_res() {
 # the original of, in menu order
 ra_plan() {
     local ids
-    RA_G=(); RA_IT=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0; RA_SLEEP=0
+    RA_G=(); RA_IT=(); RA_SUB=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0; RA_SLEEP=0
     # Sleep turned off for the whole system outlives a macopt that was cut
     # short (Keep awake with the lid closed); another tool may have done it.
     if [[ "$(sleep_disabled)" == 1 ]]; then
@@ -73,6 +76,8 @@ ra_plan() {
             saved_del tid.created || true
         fi
     fi
+    # Only the Time Machine marks: the files moved to the Trash stay there.
+    jk_tx_kept && ra_add K_it_junk:K_jk_tx_ra 0 jk_tx_undo
     saved_get "$DS_SAVED" > /dev/null && ra_add K_it_ds 0 ds_undo
     spl_kept && ra_add K_it_spot 1 spl_undo
     ids=$(tw_saved_ids anim);               [[ -n "$ids" ]] && ra_add K_it_anim 0 tw_run restore $ids
@@ -116,6 +121,13 @@ ra_name() {
     printf '%s %s %s' "$(t "${MENU_GROUPS[RA_G[$1]]}")" "$G_CHEV" "$(t "${RA_IT[$1]}")"
 }
 
+# ra_sub <index> <width> — the step's label, on a line of its own under its
+# name (it would not fit after it); 1 when it has none
+ra_sub() {
+    [[ -n "${RA_SUB[$1]:-}" ]] || return 1
+    printf '%s' "$(trunc_text "$2" "$(t "${RA_SUB[$1]#:}")")"
+}
+
 # ra_left — what this screen does not do, and what macopt has no record of
 ra_left() {
     local g
@@ -146,9 +158,9 @@ ra_box_text() { # ra_box_text <text> — wrapped inside a result box
 # ra_left_after <failed indexes> — RA_LATER (box rows) and RA_NLATER: steps
 # that reported success yet are still in the plan
 ra_left_after() {
-    local -a old_g old_it
-    local i j
-    old_g=(${RA_G[@]+"${RA_G[@]}"}); old_it=(${RA_IT[@]+"${RA_IT[@]}"})
+    local -a old_g old_it old_sub
+    local i j sub
+    old_g=(${RA_G[@]+"${RA_G[@]}"}); old_it=(${RA_IT[@]+"${RA_IT[@]}"}); old_sub=(${RA_SUB[@]+"${RA_SUB[@]}"})
     RA_LATER=""; RA_NLATER=0
     ra_plan
     for (( j = 0; j < ${#RA_IT[@]}; j++ )); do
@@ -156,15 +168,17 @@ ra_left_after() {
             [[ "${old_it[i]}" == "${RA_IT[j]}" ]] || continue
             [[ " $1 " == *" $i "* ]] && continue
             RA_LATER+="$(box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$j")")")"$'\n'
+            sub=$(ra_sub "$j" "$(( W - 12 ))") && RA_LATER+="$(box_row "    $sub")"$'\n'
             RA_NLATER=$(( RA_NLATER + 1 ))
         done
     done
     RA_G=(${old_g[@]+"${old_g[@]}"})
     RA_IT=(${old_it[@]+"${old_it[@]}"})
+    RA_SUB=(${old_sub[@]+"${old_sub[@]}"})
 }
 
 screen_restore_all() {
-    local i n need=0 failed="" nf=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
+    local i n sub need=0 failed="" nf=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
     RA_RC=0
     ra_plan
     n=${#RA_IT[@]}
@@ -183,6 +197,7 @@ screen_restore_all() {
     printf '\n'
     for (( i = 0; i < n; i++ )); do
         printf '  %s%s%s %s\n' "${C_HUE[RA_G[i]]}" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 6 ))" "$(ra_name "$i")")"
+        sub=$(ra_sub "$i" "$(( W - 6 ))") && printf '    %s\n' "$sub"
         (( RA_SUDO[i] == 1 )) && need=1
     done
     ra_left
@@ -229,6 +244,7 @@ screen_restore_all() {
             ra_box_text "$(printf "$(t K_ra_fail)" "$nf" "$n")"
             for i in $failed; do
                 box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
+                sub=$(ra_sub "$i" "$(( W - 12 ))") && box_row "    $sub"
             done
         fi
         if (( RA_NLATER > 0 )); then
