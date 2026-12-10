@@ -18,7 +18,8 @@
 #   tw_pend <id>         after a change, in the main shell (not task_run):
 #                        what has to restart goes to TW_PENDING (killall
 #                        names), what the user has to do to TW_LATER
-#                        (apps: reopen them, logout, ua: may need a logout)
+#                        (apps: reopen them, logout, ua: may need a logout;
+#                        also window tiling, whose effect is not known)
 #   TW_REC               the recommended ids: Dock and animation speed-ups
 #   tw_ids <part>...     the ids of those parts, in screen order
 # Changes are run through screens/ui.sh: tw_steps <set|default|restore>
@@ -62,6 +63,23 @@ TW_ROWS=(
     "kb|g.KeyRepeat|NSGlobalDomain|KeyRepeat|int|2|0 300||logout|-|K_fd_repeat"
     "kb|g.InitialKeyRepeat|NSGlobalDomain|InitialKeyRepeat|int|15|0 300||logout|-|K_fd_delay"
     "kb|g.ApplePressAndHoldEnabled|NSGlobalDomain|ApplePressAndHoldEnabled|bool|0|||logout|-|K_fd_hold"
+    # Typing and windows: preferences, never recommended. Research:
+    # docs/research/verification/text_windows.md. Absent = on, except
+    # expose-group-apps (absent = off). Tiling keys came with macOS 15 (top
+    # edge 15.1); expose-group-apps has no source before 11. Whether macOS
+    # applies a tiling key at once is not known (ua: log out if not seen).
+    "text|g.NSAutomaticQuoteSubstitutionEnabled|NSGlobalDomain|NSAutomaticQuoteSubstitutionEnabled|bool|0|||apps|-|K_tx_quote"
+    "text|g.NSAutomaticDashSubstitutionEnabled|NSGlobalDomain|NSAutomaticDashSubstitutionEnabled|bool|0|||apps|-|K_tx_dash"
+    "text|g.NSAutomaticSpellingCorrectionEnabled|NSGlobalDomain|NSAutomaticSpellingCorrectionEnabled|bool|0|||apps|-|K_tx_spell"
+    "text|g.NSAutomaticCapitalizationEnabled|NSGlobalDomain|NSAutomaticCapitalizationEnabled|bool|0|||apps|-|K_tx_caps"
+    "text|g.NSAutomaticPeriodSubstitutionEnabled|NSGlobalDomain|NSAutomaticPeriodSubstitutionEnabled|bool|0|||apps|-|K_tx_period"
+
+    "windows|wm.EnableTilingByEdgeDrag|com.apple.WindowManager|EnableTilingByEdgeDrag|bool|0||min:1500|ua|-|K_wn_edge"
+    "windows|wm.EnableTopTilingByEdgeDrag|com.apple.WindowManager|EnableTopTilingByEdgeDrag|bool|0||min:1501|ua|-|K_wn_top"
+    "windows|wm.EnableTilingOptionAccelerator|com.apple.WindowManager|EnableTilingOptionAccelerator|bool|0||min:1500|ua|-|K_wn_alt"
+    "windows|wm.EnableTiledWindowMargins|com.apple.WindowManager|EnableTiledWindowMargins|bool|0||min:1500|ua|-|K_wn_margins"
+    "windows|dock.expose-group-apps|com.apple.dock|expose-group-apps|bool|1||min:1100|Dock|-|K_wn_group"
+    "windows|dock.mru-spaces|com.apple.dock|mru-spaces|bool|0|||Dock|-|K_wn_mru"
 )
 
 TW_PENDING=""

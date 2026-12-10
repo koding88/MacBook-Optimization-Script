@@ -57,7 +57,7 @@ MacBook-Optimization-Script/
 │       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection, wake settings
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
 │       ├── fix_set.sh          Troubleshooting: restart a service, home permissions, verify disk, purge, open file limit, TRIM, periodic
-│       ├── ui.sh               Interface: animations, Dock, Liquid Glass, Finder/screenshots/keyboard
+│       ├── ui.sh               Interface: animations, Dock, Liquid Glass, Finder/screenshots/keyboard/typing, windows and Mission Control
 │       ├── display.sh          Displays: info and every mode
 │       ├── display_set.sh      Displays: change resolution (15 s auto-revert), HiDPI overrides
 │       └── usedmac.sh          Used Mac check: SSD, battery, locks, timeline, flags

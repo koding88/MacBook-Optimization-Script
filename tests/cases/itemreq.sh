@@ -36,6 +36,8 @@ rm -f "$FAKE/periodic"
 check "a missing command says which" eq "$(req 'cmd:macopt-no-such-tool' as 1400)" "1 Missing command: macopt-no-such-tool"
 
 check "upto:15 (no row): 15.7 on, 26 off" eq "$(each upto:15 as 1507 2600)" 01
+check "Windows row: no token (its tiling rows are gated one by one)" eq "$(tok K_it_windows)" ""
+check "Windows: 10.15 Intel, 13 Apple silicon → on" eq "$(each "$(tok K_it_windows)" intel 1015)$(each "$(tok K_it_windows)" as 1300)" 00
 check "Liquid Glass row: min:2600" eq "$(tok K_it_glass)" "min:2600"
 check "Liquid Glass: 15.7 26 27 → off on on" eq "$(each "$(tok K_it_glass)" as 1507 2600 2700)" 100
 nq=$(tok K_it_netq)
