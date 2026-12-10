@@ -184,6 +184,11 @@ wake_explain() {
         *wifi*|*[Ww]i[Ff]i*|*[Bb]luetooth*)       printf K_wk_net ;;
         *[Rr][Tt][Cc]*|*[Mm]aintenance*)         printf K_wk_timer ;;
         *[Kk]eyboard*|*HID*|*[Tt]rackpad*)       printf K_wk_input ;;
+        # Seen in powerd's log on Apple silicon (docs/research/verification/
+        # sleep_history.md); Apple documents none of them.
+        *AOP.*|*spu_queue_overflow*)             printf K_wk_aop ;;
+        *Notification*)                          printf K_wk_notif ;;
+        *UserActivity*)                          printf K_wk_user ;;
     esac
 }
 
