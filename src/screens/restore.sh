@@ -85,7 +85,8 @@ ra_plan() {
     ids=$(tw_saved_ids anim);               [[ -n "$ids" ]] && ra_add K_it_anim 0 tw_run restore $ids
     ids=$(tw_saved_ids dock);               [[ -n "$ids" ]] && ra_add K_it_dock 0 tw_run restore $ids
     ids=$(tw_saved_ids glass);              [[ -n "$ids" ]] && ra_add K_it_glass 0 tw_run restore $ids
-    ids=$(tw_saved_ids finder shot kb);     [[ -n "$ids" ]] && ra_add K_it_finder 0 tw_run restore $ids
+    ids=$(tw_saved_ids finder shot kb text); [[ -n "$ids" ]] && ra_add K_it_finder 0 tw_run restore $ids
+    ids=$(tw_saved_ids windows);            [[ -n "$ids" ]] && ra_add K_it_windows 0 tw_run restore $ids
     mf_rt_expire
     { [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]] || saved_get mf.f.name > /dev/null \
         || saved_get mf.rt.soft > /dev/null; } && ra_add K_it_maxfiles 1 mf_undo

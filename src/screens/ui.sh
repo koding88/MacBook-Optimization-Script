@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# ui.sh — Interface group: animations, Dock, Liquid Glass, Finder. Each
+# ui.sh — Interface group: animations, Dock, Liquid Glass, Finder (with
+# typing), windows and Mission Control. Each
 # screen lists its switches (core/tweak.sh) with their current value. A
 # number changes one switch, or puts it back when it is already set; r
 # applies the recommended set; u puts back everything macopt changed here.
@@ -213,25 +214,29 @@ tw_saved_ids() { # tw_saved_ids <part>...
 
 # tw_screen <screen> <body key> <part>...
 tw_screen() {
-    local name="$1" body="$2" i nums need saved
+    local name="$1" body="$2" i nums need saved anyrec
     shift 2
     while :; do
         act_open "$(t "$body")"
         tw_draw "$@"
 
         # The recommended rows, by number, and which still need a change.
-        nums=""; need=()
+        # A screen of preferences only (no row recommended) has no r line.
+        nums=""; need=(); anyrec=0
         for (( i = 0; i < ${#TW_SHOWN[@]}; i++ )); do
-            [[ "${TW_CURS[i]}" == "-" ]] && continue
             tw_row "${TW_SHOWN[i]}"
             [[ "$TW_RECF" == q || "$TW_RECF" == s ]] || continue
+            anyrec=1
+            [[ "${TW_CURS[i]}" == "-" ]] && continue
             nums+="${nums:+$(t K_tw_list_sep)}$(( i + 1 ))"
             [[ "${TW_CURS[i]}" != "?" ]] && ! tw_good "${TW_CURS[i]}" && need[${#need[@]}]="${TW_SHOWN[i]}"
         done
         saved=$(tw_saved_ids "$@")
 
         printf '\n'
-        if [[ -z "$nums" ]]; then
+        if (( anyrec == 0 )); then
+            :
+        elif [[ -z "$nums" ]]; then
             ui_item_off r "$(t K_tw_o_rec)" "$(t K_tw_rec_none)"
         elif (( ${#need[@]} == 0 )); then
             ui_item_off r "$(t K_tw_o_rec)" "$(t K_tw_rec_done)"
@@ -274,7 +279,10 @@ tw_notes() {
         dock)
             [[ "${TW_CURS[0]}" == 1 ]] || note "$(t K_dk_note)" ;;   # row 1: autohide
         finder)
-            note "$(t K_fd_note)" ;;
+            note "$(t K_fd_note)"
+            note "$(t K_tx_note)" ;;
+        windows)
+            note "$(t K_wn_note)" ;;
     esac
 }
 
@@ -295,7 +303,8 @@ tw_open_ua() {
 # ---------------------------------------------------------------- screens
 screen_anim()   { tw_screen anim K_an_body anim; }
 screen_dock()   { tw_screen dock K_dk_body dock; }
-screen_finder() { tw_screen finder K_fd_body finder shot kb; }
+screen_finder() { tw_screen finder K_fd_body finder shot kb text; }
+screen_windows() { tw_screen windows K_wn_body windows; }
 
 # Liquid Glass: Apple's own control is in Appearance (26.1+). The debug flag
 # is unsupported, so it is never part of a recommended set.
