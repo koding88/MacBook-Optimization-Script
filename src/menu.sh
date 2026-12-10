@@ -60,6 +60,7 @@ ITEMS=(
     "5|K_it_snap||K_it_snap_d|screen_snap"
     "5|K_it_ds||K_it_ds_d|screen_dsstore"
     "5|K_it_spot||K_it_spot_d|screen_spot"
+    "5|K_it_ai||K_it_ai_d|screen_ai"
 
     "6|K_it_anim||K_it_anim_d|screen_anim"
     "6|K_it_dock||K_it_dock_d|screen_dock"
