@@ -28,6 +28,24 @@ mon_pct_row() {
     mon_row "$1" "$(bar "$2" "$cells" "${4:-}") ${C_BOLD}$(printf '%3s%%' "$2")${C_RESET}${suffix:+  $suffix}"
 }
 
+# top_app_row <value> <second value or ""> <name> [processes] — one line of a
+# per-app or per-process list (top_apps, net_top_read): the values
+# right-aligned in 10 cells, then the name, cut to fit, and how many
+# processes were added up when more than one.
+top_app_row() {
+    local a b="" more=""
+    (( ${4:-1} > 1 )) && more=" ($4)"
+    a=$(top_cell "$1")
+    [[ -n "$2" ]] && b="$(top_cell "$2")  "
+    printf '  %s%s%s  %s%s%s%s%s%s%s\n' "$C_BOLD" "$a" "$C_RESET" "$C_MUTED" "$b" "$C_RESET" \
+        "$(trunc_text "$(( W - 4 - $(disp_width "$a$b$more") ))" "$3")" "$C_MUTED" "$more" "$C_RESET"
+}
+top_cell() { # top_cell <text> — right-aligned in 10 cells
+    local n=$(( 10 - $(disp_width "$1") ))
+    (( n < 0 )) && n=0
+    printf '%*s%s' "$n" '' "$1"
+}
+
 mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final newline
     local i
     wrap_text "$(( W - 8 ))" "$1"
@@ -216,7 +234,54 @@ mon_mem_draw() {
     printf '\n'
     note "$(t K_mem_note)"
 }
-screen_mon_mem() { mon_live mem_read mon_mem_draw 2; }
+
+# The apps behind the total, on their own screen (1), titled by the
+# breadcrumb: on Memory or Network the list would add about 11 rows, and
+# mon_live stops refreshing a frame as tall as the window (Network was 21
+# rows, 23 with the option; a 24-row window). Opening either screen runs
+# neither top nor nettop. Research: docs/research/verification/top_processes.md.
+mon_mem_draw_opt() {
+    mon_mem_draw
+    ui_item 1 "$(t K_mem_top)"
+}
+
+# mon_top_live <title key> <collect> <draw> <seconds> — a list screen, the
+# title in the breadcrumb; q quits
+mon_top_live() {
+    local item="$CUR_ITEM"
+    CUR_ITEM="$1"
+    mon_live "$2" "$3" "$4"
+    CUR_ITEM="$item"
+    [[ "$MON_KEY" == [qQ] || "$MON_KEY" == __quit__ ]] && ui_quit
+    return 0
+}
+
+# mon_mem_top_draw — the 5 apps using the most memory (top_apps)
+mon_mem_top_draw() {
+    local i
+    case "$TOP_OK" in
+        0) note "$(t K_mon_top_none)"; return 0 ;;
+        2) note "$(t K_mon_top_unread)"; return 0 ;;
+    esac
+    for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
+        top_app_row "$(fmt_bytes "${TOP_PCT[i]}")" "" "${TOP_CMD[i]}" "${TOP_N[i]}"
+    done
+    (( ${#TOP_PCT[@]} == 0 )) && ok "$(t K_aw_none)"
+    printf '\n'
+    note "$(t K_mem_top_note)"
+}
+mon_mem_top_read() { top_read mem; }
+
+screen_mon_mem() {
+    while :; do
+        mon_live mem_read mon_mem_draw_opt 2 K_mon_opt
+        case "$MON_KEY" in
+            1) mon_top_live K_mem_top mon_mem_top_read mon_mem_top_draw 3 ;;
+            q|Q|__quit__) ui_quit ;;
+            *) return 0 ;;
+        esac
+    done
+}
 
 # ---------------------------------------------------------------- battery
 mon_batt_rows() {
@@ -320,7 +385,43 @@ mon_net_draw() {
         mon_row "$(t K_net_up)" "${C_MUTED}…${C_RESET}"
     fi
 }
-screen_mon_net() { mon_live mon_net_collect mon_net_draw 1; }
+
+# The processes on their own screen (1), as for Memory.
+mon_net_draw_opt() {
+    mon_net_draw
+    ui_item 1 "$(t K_net_top)"
+}
+
+# mon_net_top_draw — the 5 processes that moved the most bytes in one
+# second (net_top_read): received, sent, name.
+mon_net_top_draw() {
+    local i
+    case "$NTOP_OK" in
+        0) note "$(t K_mon_top_none)"; return 0 ;;
+        2) note "$(t K_mon_top_unread)"; return 0 ;;
+    esac
+    if (( ${#NTOP_CMD[@]} == 0 )); then
+        ok "$(t K_net_top_none)"
+    else
+        printf '  %s%s  %s%s\n' "$C_MUTED" "$(top_cell "$(t K_net_down)")" "$(top_cell "$(t K_net_up)")" "$C_RESET"
+        for (( i = 0; i < ${#NTOP_CMD[@]}; i++ )); do
+            top_app_row "$(fmt_bytes "${NTOP_IN[i]}" 1000)/s" "$(fmt_bytes "${NTOP_OUT[i]}" 1000)/s" "${NTOP_CMD[i]}"
+        done
+    fi
+    printf '\n'
+    note "$(t K_net_top_note)"
+}
+
+screen_mon_net() {
+    while :; do
+        mon_live mon_net_collect mon_net_draw_opt 1 K_mon_opt
+        case "$MON_KEY" in
+            1) mon_top_live K_net_top net_top_read mon_net_top_draw 1 ;;
+            q|Q|__quit__) ui_quit ;;
+            *) return 0 ;;
+        esac
+    done
+}
 
 # ---------------------------------------------------------------- temperature
 mon_therm_collect() {

@@ -78,12 +78,12 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | Group | Items |
 |---|---|
 | **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps · Time Machine · Export a diagnostic report |
-| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection · Sleep history (wakes and battery drain with the lid closed) · Wake settings (network wake, Power Nap and the like, for battery and adapter apart) |
+| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake (with energy per app) · SMC/NVRAM reset guide · Hard drive protection · Sleep history (wakes and battery drain with the lid closed) · Wake settings (network wake, Power Nap and the like, for battery and adapter apart) |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
 | **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups (deletes Time Machine local snapshots when asked) · .DS_Store on network drives · Spotlight · AI models |
 | **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
-| **7 Monitoring** | CPU · GPU · Memory · Battery · Disk · Network · Temperature (with the heat pressure level macOS reports) · Mac slow or hot (live) |
+| **7 Monitoring** | CPU · GPU · Memory (and the apps using the most) · Battery · Disk · Network (and traffic per process) · Temperature (with the heat pressure level macOS reports) · Mac slow or hot (live) |
 | **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
 | **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
