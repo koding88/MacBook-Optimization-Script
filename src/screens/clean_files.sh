@@ -1248,17 +1248,22 @@ un_try() {
     cf_add "$p" "$(cf_show "$p")" "$kb" "$(cl_size "$kb")"
 }
 
+# With no app path and no name (the app is already deleted) only the files
+# named after the bundle ID, never the containers: another app of the same
+# developer can share them (docs/research/verification/deleted_app_files.md).
 un_collect() { # un_collect <app path> <name> <id>
-    local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s
+    local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s sys
     cf_list_reset
     UN_SEEN=" "
     UN_SYS=()
-    kb=$(cl_kb "$a")
-    cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
+    if [[ -n "$a" ]]; then
+        kb=$(cl_kb "$a")
+        cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
+    fi
     un_try "$L/Application Support/$id"
-    un_try "$L/Application Support/$n"
+    [[ -n "$n" ]] && un_try "$L/Application Support/$n"
     un_try "$L/Caches/$id"
-    un_try "$L/Caches/$n"
+    [[ -n "$n" ]] && un_try "$L/Caches/$n"
     un_try "$L/Preferences/$id.plist"
     # ByHost: <id>.<hardware UUID>.plist only, so com.x.App.helper.… stays.
     # Group containers by suffix only for a dotted id ("app" would match X.app).
@@ -1268,20 +1273,25 @@ un_collect() { # un_collect <app path> <name> <id>
             [[ "$s" =~ ^[0-9A-Fa-f-]+$ ]] && un_try "$f"
         done
     fi
-    un_try "$L/Containers/$id" nosize
-    if [[ "$id" == *.* ]]; then
-        for f in "$L/Group Containers/"*".$id"; do un_try "$f" nosize; done
+    if [[ -n "$a" ]]; then
+        un_try "$L/Containers/$id" nosize
+        if [[ "$id" == *.* ]]; then
+            for f in "$L/Group Containers/"*".$id"; do un_try "$f" nosize; done
+        fi
     fi
     un_try "$L/Saved Application State/$id.savedState"
     un_try "$L/HTTPStorages/$id"
     un_try "$L/WebKit/$id"
     un_try "$L/Cookies/$id.binarycookies"
-    un_try "$L/Logs/$n"
+    [[ -n "$n" ]] && un_try "$L/Logs/$n"
     un_try "$L/LaunchAgents/$id.plist"
-    for s in "$CF_LIB_DIR/LaunchDaemons/$id.plist" "$CF_LIB_DIR/LaunchAgents/$id.plist" \
-        "$CF_LIB_DIR/PrivilegedHelperTools/$id" "$CF_LIB_DIR/Application Support/$n"; do
+    sys=("$CF_LIB_DIR/LaunchDaemons/$id.plist" "$CF_LIB_DIR/LaunchAgents/$id.plist" \
+        "$CF_LIB_DIR/PrivilegedHelperTools/$id")
+    [[ -n "$n" ]] && sys[${#sys[@]}]="$CF_LIB_DIR/Application Support/$n"
+    for s in "${sys[@]}"; do
         [[ -e "$s" || -L "$s" ]] && UN_SYS[${#UN_SYS[@]}]="$s"
     done
+    return 0
 }
 
 un_head() {
@@ -1294,7 +1304,7 @@ un_head() {
 un_tail() {
     local s i unk=0
     for i in "${!CF_KB[@]}"; do [[ -n "${CF_KB[i]}" ]] || unk=1; done
-    (( ${#CF_P[@]} == 1 )) && { printf '\n'; note "$(t K_un_noleft)"; }
+    (( ${#CF_P[@]} == 1 )) && [[ -n "$UN_CUR_APP" ]] && { printf '\n'; note "$(t K_un_noleft)"; }
     (( unk == 1 )) && { printf '\n'; note "$(t K_un_q_note)"; }
     (( ${#UN_SYS[@]} > 0 )) || return 0
     cf_section "$(t K_un_sys)"
@@ -1320,7 +1330,7 @@ un_recheck() { # right before the Trash: still not running
 
 un_app() { # un_app <index in UN_P>
     local k j m
-    UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"
+    UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"; UN_CUR_APP="${UN_P[$1]}"
     act_open ""
     if ! cl_run_read; then
         act_cancel "$(t K_un_run_unk)"
@@ -1348,6 +1358,212 @@ un_app() { # un_app <index in UN_P>
     CF_APP=""
 }
 
+# ---------------------------------------------------------------- an app already deleted
+# Never a scan that proposes deletions: the user names one bundle ID that no
+# installed app, running app or launchd job has, and macopt lists the files
+# named after it, as for an installed app but without the app and without the
+# containers. Nothing proves that no other program uses them, so the screens
+# say only that no installed app was found
+# (docs/research/verification/deleted_app_files.md).
+
+# Folders whose entries are named after a bundle ID, and the ending to drop.
+# Containers and Group Containers are never read.
+UN_G_DIRS=("Application Support|" "Caches|" "Preferences|.plist" "Saved Application State|.savedState"
+    "HTTPStorages|" "WebKit|" "Cookies|.binarycookies")
+
+# un_g_idlike <name> — shaped like a bundle ID (letters, digits, hyphens,
+# reverse-DNS with three parts or more: com.example.app), so file names such
+# as data.json or 1234.log are not taken for one. Letters spelled out: in a
+# UTF-8 locale [A-Za-z] also takes accented ones.
+UN_G_AZ=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+un_g_idlike() { [[ "$1" =~ ^[$UN_G_AZ][${UN_G_AZ}0123456789-]*(\.[${UN_G_AZ}0123456789-]+){2,}$ ]]; }
+
+# un_gone_apps — UN_G_APPS: the lower-case bundle IDs of the apps in
+# /Applications and ~/Applications, three folders deep (an app inside an app
+# is not opened), one per line
+un_gone_apps() {
+    local a id
+    UN_G_APPS=""
+    while IFS= read -r -d '' a; do
+        id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$a/Contents/Info.plist" 2>/dev/null)
+        un_id_ok "$id" && UN_G_APPS+="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"$'\n'
+    done < <(find -P "$CF_APPS_DIR" "$HOME/Applications" -maxdepth 3 -type d -name '*.app' -prune -print0 2>/dev/null)
+    return 0
+}
+
+# un_gone_filter <id>... — prints the IDs that nothing found uses: no app
+# LaunchServices knows (src/jxa/appids.js), no app of UN_G_APPS, no running
+# app, no loaded launchd job of this user (a running app shows there as
+# application.<id>.<n>.<n>), no job file in ~/Library/LaunchAgents (one that
+# is not loaded still names a program that may exist) and no system job or
+# helper file in /Library (launchctl as the user does not see those), whether
+# its ID is the same, one under it (<id>.helper) or one it sits under. 1 when
+# one of these could not be read; Finder must always come back, so a
+# LaunchServices that answers nothing counts as unread.
+un_gone_filter() {
+    local have jobs
+    (( $# > 0 )) || return 0
+    have=$(cl_apps_exist com.apple.finder "$@") || return 1
+    printf '%s\n' "$have" | grep -qixF com.apple.finder || return 1
+    cl_run_read || return 1
+    jobs=$(launchctl list 2>/dev/null) || return 1
+    awk 'NR == FNR { if ($0 != "") s[$0] = 1; next }
+        { lc = tolower($0); ok = 1
+          for (k in s) if (lc == k || index(lc, k ".") == 1 || index(k, lc ".") == 1) { ok = 0; break }
+          if (ok) print }' \
+        <({ printf '%s\n' "$have" | tr '[:upper:]' '[:lower:]'; printf '%s\n' "$UN_G_APPS" "$CL_RUN"
+            awk -F '\t' 'NR > 1 { l = tolower($3)
+                if (sub(/^application\./, "", l)) sub(/\.[0-9]+\.[0-9]+$/, "", l)
+                print l }' <<< "$jobs"
+            un_gone_sys; }) \
+        <(printf '%s\n' "$@")
+}
+
+# un_gone_sys — the lower-case names of the launchd job files of this user
+# and of the system jobs and helpers in /Library, ".plist" dropped, one per
+# line
+un_gone_sys() {
+    local f n
+    for f in "$HOME/Library/LaunchAgents/"* "$CF_LIB_DIR/LaunchDaemons/"* "$CF_LIB_DIR/LaunchAgents/"* \
+        "$CF_LIB_DIR/PrivilegedHelperTools/"*; do
+        [[ -e "$f" || -L "$f" ]] || continue
+        n="${f##*/}"; n="${n%.plist}"
+        printf '%s\n' "$n"
+    done | tr '[:upper:]' '[:lower:]'
+}
+
+# un_gone_scan — UN_G_ID/UN_G_W/UN_G_M: the IDs under ~/Library that nothing
+# uses (un_gone_filter), the folders they are in, and a mark when an
+# installed app has the same first two parts (com.example.). Never Apple's,
+# app groups, local or printing IDs. UN_G_DENY: folders macOS did not let
+# the terminal read. 1 when what is installed or running could not be read.
+un_gone_scan() {
+    local L="$HOME/Library" e d x f n raw keep id w v ids=()
+    UN_G_ID=(); UN_G_W=(); UN_G_M=(); UN_G_DENY=()
+    raw=""
+    for e in "${UN_G_DIRS[@]}"; do
+        d="${e%|*}"; x="${e#*|}"
+        [[ -d "$L/$d" && ! -L "$L/$d" ]] || continue
+        if ! ls "$L/$d" > /dev/null 2>&1; then
+            UN_G_DENY[${#UN_G_DENY[@]}]="~/Library/$d"
+            continue
+        fi
+        while IFS= read -r -d '' f; do
+            n="${f##*/}"; n="${n%"$x"}"
+            # HTTPStorages also holds <id>.binarycookies: a file, not an ID
+            [[ -z "$x" && "$n" == *.binarycookies ]] && continue
+            un_g_idlike "$n" || continue
+            raw+="$n"$'\t'"$d"$'\n'
+        done < <(find -P "$L/$d" -mindepth 1 -maxdepth 1 ! -type l -name "*$x" -print0 2>/dev/null)
+    done
+    # One line per ID whatever its case: "<id>\t<folder>, <folder>"
+    raw=$(printf '%s' "$raw" | awk -F '\t' '
+        { lc = tolower($1) }
+        lc ~ /^(com\.apple|group|systemgroup|local|org\.cups)\./ { next }
+        !(lc in w) { o[++n] = lc; id[lc] = $1; w[lc] = $2; next }
+        index(", " w[lc] ", ", ", " $2 ", ") == 0 { w[lc] = w[lc] ", " $2 }
+        END { for (i = 1; i <= n; i++) print id[o[i]] "\t" w[o[i]] }' | sort -f)
+    [[ -n "$raw" ]] || return 0
+    while IFS=$'\t' read -r id w; do ids[${#ids[@]}]="$id"; done <<< "$raw"
+    un_gone_apps
+    keep=$(un_gone_filter "${ids[@]}") || return 1
+    keep=$'\n'"$keep"$'\n'
+    while IFS=$'\t' read -r id w; do
+        [[ "$keep" == *$'\n'"$id"$'\n'* ]] || continue
+        UN_G_ID[${#UN_G_ID[@]}]="$id"; UN_G_W[${#UN_G_W[@]}]="$w"
+        v=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]' | cut -d. -f1-2).
+        if [[ $'\n'"$UN_G_APPS" == *$'\n'"$v"* ]]; then
+            UN_G_M[${#UN_G_M[@]}]="$(t K_un_g_vendor)"
+        else
+            UN_G_M[${#UN_G_M[@]}]=""
+        fi
+    done <<< "$raw"
+    return 0
+}
+
+un_g_head() {
+    note "$(t K_un_g_pick)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_un_found)" "$UN_CUR_NAME" "$CF_SUM")"
+    printf '\n'
+}
+
+un_g_recheck() { # right before the Trash: still no app, nothing running with that ID
+    local left
+    un_gone_apps
+    if ! left=$(un_gone_filter "$UN_CUR_ID"); then
+        act_cancel "$(t K_un_g_unk)"
+        return 1
+    fi
+    if [[ "$left" != "$UN_CUR_ID" ]]; then
+        act_cancel "$(printf "$(t K_un_g_now)" "$UN_CUR_ID")"
+        return 1
+    fi
+    return 0
+}
+
+un_gone_id() { # un_gone_id <index in UN_G_ID>
+    local k
+    UN_CUR_NAME="${UN_G_ID[$1]}"; UN_CUR_ID="${UN_G_ID[$1]}"; UN_CUR_APP=""
+    act_open ""
+    cf_wait
+    un_collect "" "" "$UN_CUR_ID"
+    if (( ${#CF_P[@]} == 0 )); then
+        act_cancel "$(printf "$(t K_un_g_gone)" "$UN_CUR_ID")"
+        return 0
+    fi
+    for k in "${!CF_P[@]}"; do CF_M[k]="${UN_G_M[$1]}"; done
+    cf_choose un_g_head un_tail || return 0
+    cf_confirm "$(t K_un_g_warn)" || return 0
+    CF_APP=""
+    cf_trash_run un_g_recheck
+}
+
+un_gone() {
+    local bad=0 i d
+    cf_wait
+    if ! un_gone_scan; then
+        act_open ""
+        act_cancel "$(t K_un_g_unk)"
+        return 0
+    fi
+    while :; do
+        act_open "$(t K_un_g_body)"
+        if (( ${#UN_G_DENY[@]} > 0 )); then
+            note "$(printf "$(t K_un_g_deny)" "$(printf '%s, ' "${UN_G_DENY[@]}" | sed 's/, $//')")"
+        fi
+        if (( ${#UN_G_ID[@]} == 0 )); then
+            act_cancel "$(t K_un_g_none)"
+            return 0
+        fi
+        cf_section "$(printf "$(t K_un_g_title)" "${#UN_G_ID[@]}")"
+        printf '\n'
+        for i in "${!UN_G_ID[@]}"; do
+            printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "${UN_G_ID[i]}")"
+            wrap_text "$(( W - 9 ))" "${UN_G_W[i]}"
+            for d in "${WRAPPED[@]}"; do printf '       %s%s%s\n' "$C_MUTED" "$d" "$C_RESET"; done
+            [[ -n "${UN_G_M[i]}" ]] && printf '       %s%s%s\n' "$C_YELLOW" "${UN_G_M[i]}" "$C_RESET"
+        done
+        printf '\n'
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        note "$(t K_un_g_ask)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if [[ "$REPLY" =~ ^[0123456789]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#UN_G_ID[@]} )); then
+            bad=0
+            un_gone_id "$(( 10#$REPLY - 1 ))"
+            cf_wait
+            un_gone_scan || { act_open ""; act_cancel "$(t K_un_g_unk)"; return 0; }
+        else
+            bad=1
+        fi
+    done
+}
+
 screen_uninstall() {
     local bad=0 i n
     if [[ ! -x /usr/libexec/PlistBuddy ]]; then
@@ -1360,23 +1576,25 @@ screen_uninstall() {
     while :; do
         act_open "$(t K_un_body)"
         if (( ${#UN_P[@]} == 0 )); then
-            act_cancel "$(t K_un_none)"
-            return 0
+            note "$(t K_un_none)"
+        else
+            cf_section "$(printf "$(t K_un_title)" "${#UN_P[@]}")"
+            printf '\n'
+            for i in "${!UN_P[@]}"; do
+                n="${UN_N[i]}"
+                [[ "${UN_P[i]}" == "$HOME"/* ]] && n+="  ($(t K_un_home))"
+                printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "$n")"
+            done
         fi
-        cf_section "$(printf "$(t K_un_title)" "${#UN_P[@]}")"
-        printf '\n'
-        for i in "${!UN_P[@]}"; do
-            n="${UN_N[i]}"
-            [[ "${UN_P[i]}" == "$HOME"/* ]] && n+="  ($(t K_un_home))"
-            printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "$n")"
-        done
         (( UN_SKIP > 0 )) && { printf '\n'; note "$(printf "$(t K_un_skip)" "$UN_SKIP")"; }
         printf '\n'
         (( bad == 1 )) && note "$(t K_jk_bad)"
-        note "$(t K_un_ask)"
+        (( ${#UN_P[@]} > 0 )) && note "$(t K_un_ask)"
+        ui_item d "$(t K_un_o_gone)" "$(t K_un_o_gone_d)"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
+            d|D) bad=0; un_gone; continue ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

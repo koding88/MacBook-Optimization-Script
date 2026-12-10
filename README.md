@@ -108,9 +108,12 @@ own screen, with one admin prompt when a step needs it.
 - **Shows before it changes.** An action explains what it will change before
   it runs. Cleanup shows what it found and how big it is before deleting;
   old installers, builds, large files, old downloads and uninstalled apps
-  go to the Trash, so Put Back works. Sizes are the space a file takes on
-  the disk, and an old download's age is the day it was created: macOS keeps
-  no reliable "last opened" date. Build folders can instead be left out of
+  go to the Trash, so Put Back works. For an app already deleted you pick
+  its bundle ID from those no installed app, running app or background job
+  has; macopt cannot prove nothing else uses the files, so it says so, and
+  never touches containers. Sizes are the space a file takes on the disk,
+  and an old download's age is the day it was created: macOS keeps no
+  reliable "last opened" date. Build folders can instead be left out of
   Time Machine: only the ones you pick, kept for Undo and `R`, and a mark
   macopt did not add is never removed. A tool that deletes and remakes the
   folder (`npm ci`) brings it back into the backup.
