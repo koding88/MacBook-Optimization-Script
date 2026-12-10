@@ -107,8 +107,10 @@ own screen, with one admin prompt when a step needs it.
   password is never stored.
 - **Shows before it changes.** An action explains what it will change before
   it runs. Cleanup shows what it found and how big it is before deleting;
-  old installers, builds, large files, old downloads and uninstalled apps
-  go to the Trash, so Put Back works. For an app already deleted you pick
+  old installers, builds, large files, old downloads, uninstalled apps and
+  the Xcode extras you pick (old DeviceSupport folders, Archives) go to the
+  Trash, so Put Back works. Simulator runtimes are only listed, with where
+  Xcode removes them. For an app already deleted you pick
   its bundle ID from those no installed app, running app or background job
   has; macopt cannot prove nothing else uses the files, so it says so, and
   never touches containers. Sizes are the space a file takes on the disk,
