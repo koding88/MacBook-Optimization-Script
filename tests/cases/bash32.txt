@@ -1,0 +1,209 @@
+# Lines for tests/cases/bash32.sh, which writes them in this order to a file
+# and runs tools/check-bash32.sh on it. "bad": a bash 4 feature that the
+# /bin/bash 3.2 of macOS rejects or gets wrong when the line runs: it must be
+# reported, on its own line number. "ok": code that bash 3.2 runs as meant,
+# or text that only looks like a feature: it must not be. One space after
+# the first word; the rest of the line is the line, as is. Lines starting
+# with "#" and empty lines are left out. Every line must pass /bin/bash -n.
+bad declare -A m
+bad declare -rA m=([a]=1)
+bad f() { local -A m; }
+bad typeset -A m
+bad readonly -A m
+bad declare -g G=1
+bad declare -ga a
+bad f() { declare -n r=$1; }
+bad declare -l low=ABC
+bad declare -u up=abc
+bad f() { local -I v; }
+bad x="$(declare -A m)"
+bad eval 'declare -A m'
+bad f() { local -; set -e; }
+bad mapfile -t L < /dev/null
+bad x=$(readarray -t L)
+bad coproc cat
+bad wait -n
+bad wait -f "$pid"
+bad wait -p p "$pid"
+bad read -i def -e x
+bad read -r -N 1 x
+bad read -u $fd -N 1 c
+bad read -t 0.5 x
+bad read -t 0 x
+bad read -p "Pick: " -t 0.5 x
+bad shopt -s globstar
+bad shopt -s nullglob lastpipe
+bad shopt -s globskipdots
+bad test -v x
+bad [ ! -v x ]
+bad [ -R r ]
+bad x=$([[ -n a && -v x ]] && echo set)
+bad case a in a) test -v x ;; esac
+bad exec {fd}>/dev/null
+bad x=$(echo hi &>> /dev/null)
+bad x=$(echo hi |& cat)
+bad x=$(case x in (x) echo a ;& (y) echo b ;; esac)
+bad x=$(case x in (x) echo a ;;& (*) echo b ;; esac)
+bad echo {01..03}
+bad echo {a..e..2}
+bad echo {1..010}
+bad l=${l%% #*}; echo {01..03}
+bad echo "${x^^}"
+bad echo "${x,}"
+bad echo "${a[i]^^}"
+bad echo "${!x,,}"
+bad echo "${@^}"
+bad echo "${x~~}"
+bad echo "a #b ${x,,}"
+bad echo "don't" ${x^^} 'end'
+bad echo "${x@Q}"
+bad echo "${a[0]@U}"
+bad x=abcdef; echo "${x:1:-1}"
+bad set -- a b c; echo "${@:1:-1}"
+bad x=abcdef; echo "${x::-1}"
+bad x=abcdef; o=1; echo "${x:${o}:-1}"
+bad x=abcdef; r=x; echo "${!r:1:-1}"
+bad x=abcdef; echo "${x:(-3):-1}"
+bad x=abcdef; echo "${x:$(( 0 + 1 )):-1}"
+bad x=abcdef; echo "${x:1: -1}"
+bad set -- a b c; echo "${*:1:-1}"
+bad s=abcdef; echo "${s:${off:-0}:2}"
+bad s=abcdef; echo "${s:${off:=1}:2}"
+bad t=x1y; s=abcdef; echo "${s:${t:1:1}:2}"
+bad s=abcdef; a=1; echo "${s:${a}${o:-0}:2}"
+bad s=abcdef; echo "${s:1+${o:-0}:2}"
+bad a=(p q r s); echo "${a[@]:${off:-1}:2}"
+bad x=${ echo hi; }
+bad x=${| REPLY=hi; }
+bad echo "${a[-1]}"
+bad echo "$EPOCHSECONDS"
+bad (( t = EPOCHREALTIME ))
+bad echo ${SRANDOM}
+bad echo "$BASHPID $BASH_ARGV0"
+bad echo "$BASH_MONOSECONDS"
+bad printf -v t '%(%Y)T' -1
+bad printf -v 'a[1]' '%s' hi
+bad echo $'\u00e9'
+bad printf '\u00e9\n'
+bad x="$(case a in a) echo 1;; esac)"
+bad echo -e "x" "\u00e9"
+bad printf -v v '\u00e9'
+bad printf -- "a\u00e9"
+bad printf '%b\n' '\u00e9'
+bad echo -e "a & b \u00e9"
+bad x=${ echo "${y}"; }
+bad shopt -s globstar # all folders
+# Code that bash 3.2 runs as meant.
+ok f() { local -a d=(a b); local -r r=1; printf -v x '%s' "${d[1]}"; }
+ok declare -a arr=(1); declare -r R=1; declare -i n=2+3; declare -x E=1; declare -p R
+ok export -n E
+ok read -r -t 5 -p "Pick (1-N): " x
+ok read x < <(grep -i a /dev/null)
+ok sleep 0 & wait "$!"
+ok shopt -s extglob nullglob compat31
+ok s=abc; echo "${s:1:1}" "${s: -1}" "${s#a}" "${s%%c}" "${s/b/X}" "${#s}" "${a[@]: -1}"
+ok l="${LC_ALL:-${LANG:-}}"; n=$(( n + ${a:-${b:-0}} ))
+ok echo "${!x}" "${!pre@}" "${!a[@]}" "${a[@]}" "${x}>"
+ok echo {1..3} {a..c}
+ok [[ -n x && -f y ]]; test -e x
+ok x="$(case a in (a) echo 1 ;; esac)"
+ok x=`case a in a) echo 1;; esac`
+ok case x in a) echo a ;; *) echo b ;; esac
+ok brew test -v x; (( 1 > 0 && -v < 5 ))
+ok echo "${x:-"say mapfile"}" "${l%% #*}"
+ok x=1  # mapfile -t L
+ok echo $[1<<2]
+ok echo "say \"wait -n\" in bash 4" "literal \${x,,}"
+# An eval string that holds the '"'"' idiom.
+ok check "a" eval 'has "$out" "l'"'"'alarme"'
+# Here-documents: a quoted one holding Python (tests/cases/aireview.sh) and
+# an unquoted one with $( ) over two lines.
+ok python3 - <<'PY'
+ok eq('prompt: bash kept', '${x,,}' in sent['system'], True)
+ok print('${x,,}', a[-1], '%(x)T')
+ok PY
+ok cat <<EOF
+ok $(echo hi
+ok )
+ok EOF
+# Other tools' options and syntax.
+ok echo "don't" | awk '{print}>"/dev/null"'
+ok msg="Don't wait"; printf '%s\n' "$msg" "then wait -n is not used"
+ok echo "it's" | sed 's/a;&/b/'
+ok pre_a=1; echo ${!pre@} "user@example.com" ${x}@y
+ok echo a | awk "{print}>\"/dev/null\""
+ok echo 1 | awk '{ x[-1]=1; print x[-1] }'
+ok x=a; echo {01..} "${x}{0..9}" ; echo ab | sed -E 's/b{1,3}/c/'; echo '{"a":1}'
+ok x=a; echo ${x}{0..9}
+ok echo "literal \${x,,} and \${y@Q}"
+ok echo literal \${x^^}
+ok echo "Type \"wait -n\" in bash 4"
+ok echo "{x}>" ; echo '{fd}>'
+ok mkdir -p sb/local; find sb/local -name '*.log' -print
+ok find /usr/local -name nothing-here -print 2>/dev/null | head -1
+ok echo v-1 | grep -E '^v[-0-9]+$'
+ok cat <<'END-PY'
+ok print(a[-1])
+ok END-PY
+ok cat <<EOF
+ok <td>&nbsp;&nbsp;</td>
+ok EOF
+ok n=3; python3 - <<EOF
+ok l=[1,2,$n]
+ok print(l[-1])
+ok EOF
+ok f() { local x=-A; declare -r FLAG=-n; echo "$x$FLAG"; }; f
+ok f() { local -a a; local -r r=1; local -i i=1; local -x X=1; declare -f f >/dev/null; declare -F f; declare -p r; }; f
+ok mkdir -p sb/local; ls -d sb/local -l >/dev/null
+ok a=(1 2); i=1; echo ${a[$i-1]}; case 5 in [-0-9]) echo d ;; esac
+ok printf '%s\n' 'x' | awk '{printf("%s(%s)T\n", $0, $0)}'
+ok printf '100%%(of Total)T\n'
+ok python3 -c 'import sys; print(sys.argv[-1])' a b
+ok x=$(python3 -c "import sys; print('a b'.split()[-1])"); echo $x
+ok read -r a b <<< 'x y'; echo "$a"
+ok read -r x < /dev/null || echo none -i
+ok while read -r l && [ -n "$l" ]; do :; done < /dev/null
+ok echo Press enter to read - Info >/dev/null
+ok ruby -e 'puts ARGV[-1]' a b
+ok echo a-1 | sed 's/a[-0-9]*//'
+ok x=1;# wait -n here
+ok shopt -s cdspell checkhash checkwinsize cmdhist dotglob extquote force_fignore gnu_errfmt histappend nocaseglob nocasematch progcomp xpg_echo; echo ok
+ok shopt -s nullglob; echo files_autocd >/dev/null
+ok x=abcdef; n=3; echo ${x:1:$((n-1))} ${x: -3:2} ${x:-:-} ${x:+:-}
+ok s=abcdef; o=1; echo "${s:0:${len:-2}}" "${s:${o}:2}" "${s:-${off:-0}}"
+ok s=abcdef; a=1; echo "${s:$(( a ? 2 : -1 )):2}" "${s:a?2:-1}"
+ok s=abcdef; echo "${s:$(echo "${x:-1}"):2}" "${s:$(( ${o:-0} + 1 )):2}"
+ok x=abcdef; echo "${x: -3}" "${x:(-3):2}" "${x:0:${#x}-1}" "${x:${#x}-2}" "${x::2}"
+ok x=; echo "${x:=a:-b}" "${y:=/tmp: -}"
+ok x=1; s=abcdef; echo "${x:?a:-b}" "${s:(${o:-0}):2}"
+ok set -- -v; [[ $1 == -v ]] && echo y; case "$1" in -v) echo z ;; esac; a=-v; [ "$a" = -v ] && echo w
+ok a=-v; [ $a = -v ] && echo q
+ok echo a-1 | tr 'a[-0' 'xyz'
+ok sleep 0 & wait %1
+ok sleep 0 & p=$!; wait $p
+ok mkdir -p sb; touch sb/mapfile.txt; ls sb/mapfile.txt; echo my_readarray EPOCHSECONDS_x
+ok brew test -v x
+ok defaults read -globalDomain AppleInterfaceStyle 2>/dev/null
+ok v=$(defaults read com.apple.dock tilesize -int)
+ok dscl . read /Users/x -plist
+ok dscl . -read /Users/x NFSHomeDirectory
+ok ping h.local -n -c 1
+ok pkgutil --pkg-info x; read -r a
+ok read -r x; v=1 -i
+ok readlink -f x -n
+ok rsync -a ~/.local -n dst/
+ok shopt -s nullglob; ls autocd.txt
+ok ssh mini.local -l admin true
+ok swift test -v
+ok [ -v = "$1" ]
+# Lines that name an operator outside its command, and comments.
+ok   # echo "${x,,}" {01..03}
+ok shopt -s extglob  # globstar would need bash 4
+ok echo "Usage: ${0##*/} [ -v ] [ -n ] [ -h ] [item...]"
+ok python3 -c 'print(local - remote)'; awk 'BEGIN { local = 5; print (local - 2) }'
+ok echo 'function fmt(n) { return `${ n.toFixed(1) } kB`; }'
+ok printf '%s\n' '{"name":"caf\u00e9","ok":true}'
+ok printf '%s' 'caf\u00e9' | sed 's/\\u00e9/E/g'
+ok x=$(printf '%s' '{"t":"\u2026"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["t"])')
+# Last, an early pattern on a late line: reports come in line order.
+bad declare -A m
