@@ -51,6 +51,12 @@ check "TRIM on Intel 10.15: on" eq "$(req intel intel 1015)" "0 "
 check "Intel apps on Intel: off" eq "$(req "$(tok K_it_intelapps)" intel 1500)" "1 Apple silicon only"
 check "Battery screen without a battery: off" eq "$(req "$(tok K_it_batt)" as 2700 0)" "1 No battery"
 check "Battery screen with a battery: on" eq "$(req "$(tok K_it_batt)" as 2700 1)" "0 "
+# Sleep history has no token: its screen says when no log holds a line it
+# understands, and leaves the charge out without a battery.
+check "Sleep history row: last in Power, no tokens" eval \
+    'grep -A1 -F "\"2|K_it_sms|" src/menu.sh | grep -qF "\"2|K_it_sleeplog||K_it_sleeplog_d|screen_sleeplog\""'
+check "Sleep history: Intel 10.15, Apple silicon 27 without a battery: on" \
+    eq "$(req "$(tok K_it_sleeplog)" intel 1015 0 | cut -c1)$(req "$(tok K_it_sleeplog)" as 2700 0 | cut -c1)" 00
 
 # sms and lpm ask pmset once (PLAT_SMS, PLAT_LPM): a fake one answers.
 check "Hard drive protection row: sms" eq "$(tok K_it_sms)" sms

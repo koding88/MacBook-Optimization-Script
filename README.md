@@ -78,7 +78,7 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | Group | Items |
 |---|---|
 | **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps · Time Machine · Export a diagnostic report |
-| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection |
+| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection · Sleep history (wakes and battery drain with the lid closed) |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
 | **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups (deletes Time Machine local snapshots when asked) · .DS_Store on network drives · Spotlight · AI models |
