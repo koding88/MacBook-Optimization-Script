@@ -64,7 +64,7 @@ def pump(t):
     global since, last, alive
     end = time.time() + t
     while alive and time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.05)
+        r, _, _ = select.select([fd], [], [], 0.01)
         if not r:
             continue
         try:
@@ -97,7 +97,9 @@ def quiet():
     measuring something can be silent for a long time without a prompt."""
     end = time.time() + limit
     while time.time() < end:
-        pump(0.1)
+        # Looked at often: each key waits for the end of QUIET, some 290
+        # times in a walk, and a coarse look adds up to its step to each.
+        pump(0.02)
         if not alive:
             return
         if since and time.time() - last >= QUIET:
