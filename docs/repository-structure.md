@@ -67,15 +67,19 @@ MacBook-Optimization-Script/
 ├── .github/workflows/
 │   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests, runs by hand)
 │   ├── ai-review.yml           a second opinion on every pull request from Ollama Cloud (advice only)
+│   ├── demo.yml                records the README's GIF (tools/demo.tape) on a macOS runner: by hand, or a pull request that changes it
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
 ├── tools/
 │   ├── check-i18n.sh           key parity + missing-key check
 │   ├── check-commits.sh        Conventional Commits check
+│   ├── check-bash32.sh         /bin/bash -n, then a line-by-line search for bash 4 and 5 features the stock /bin/bash 3.2 rejects or gets wrong (blind to quotes: it can report text that looks like code, and misses a feature split over lines); its test lines: tests/cases/bash32.txt
 │   ├── next-version.sh         the next release version from tags and commits
 │   ├── release-notes.sh        release notes from commits
 │   ├── build-release.sh        the release files (tarball with the version and helper, app parts)
 │   ├── ai-review.py            the AI review: numbered diff to the model, line comments back
-│   └── logo.py                 logo SVGs, the About rows, the app icon
+│   ├── logo.py                 logo SVGs, the About rows, the app icon
+│   ├── width.py                the tests' check that no recorded line is wider than the terminal
+│   └── demo.tape               the README's GIF, recorded with vhs by demo.yml
 ├── docs/
 │   ├── repository-structure.md
 │   └── research/               evidence and decisions (Vietnamese); not shipped in releases
