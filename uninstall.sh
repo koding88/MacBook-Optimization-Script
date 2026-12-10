@@ -107,6 +107,12 @@ inventory() {
             esac
         done < "$STATE_DIR/saved.tsv"
     fi
+    # Build folders macopt left out of Time Machine (an attribute on each
+    # folder, listed in tm-excluded.txt): Put everything back removes them.
+    if [[ -s "$STATE_DIR/tm-excluded.txt" ]]; then
+        add "Cleanup › Trash, large and old files › Build folders left out of Time Machine"
+        fixable=$(( fixable + 1 ))
+    fi
     if pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" && $2 == 1 { f = 1 } END { exit !f }'; then
         add "Power & battery › Keep awake (sleep is turned off for the whole system)"
         fixable=$(( fixable + 1 ))
@@ -190,6 +196,18 @@ if (( purge )); then
         say "  • $x"
         n=$(( n + 1 ))
     done
+    # Time Machine's mark stays on each build folder macopt left out, and
+    # the list of them goes: name them, with the command that undoes each.
+    # docs/research/verification/tm_build_exclusion.md
+    if [[ -s "$STATE_DIR/tm-excluded.txt" ]]; then
+        say ""
+        say "--purge also deletes the list of build folders macopt left out of Time"
+        say "Machine. They stay left out; to back one up again, run its line:"
+        while IFS=$'\t' read -r _ x || [[ -n "$x" ]]; do
+            [[ "$x" == /?* && "$x" != *[[:cntrl:]]* ]] || continue
+            say "  tmutil removeexclusion $(quote "$x")"
+        done < "$STATE_DIR/tm-excluded.txt"
+    fi
 fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then
     say ""
