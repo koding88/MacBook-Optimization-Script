@@ -195,9 +195,15 @@ case "${1:-}" in
        printf "%s\t%s\n" "$1" "$(cat "$d/$1")" ;;
 esac'
 
-# defaults — one file per domain and key in $CASE_OUT/defaults
+# defaults — one file per domain and key in $CASE_OUT/defaults; with
+# -currentHost the domain's folder is host:<domain>. A domain written
+# host:<domain> without -currentHost does not exist, as with the real one.
 fake defaults '
-d="$CASE_OUT/defaults/${2:-}"
+h=""; [[ "${1:-}" == -currentHost ]] && { h="host:"; shift; }
+[[ -z "$h" && "${2:-}" == host:* ]] && {
+    if [[ -n "${3:-}" ]]; then echo "The domain/default pair of ($2, $3) does not exist"; else echo "Domain $2 does not exist"; fi >&2
+    exit 1; }
+d="$CASE_OUT/defaults/$h${2:-}"
 case "${1:-}" in
     read)
         if [[ -z "${3:-}" ]]; then [[ -d "$d" ]] || exit 1; ls "$d"; exit 0; fi
