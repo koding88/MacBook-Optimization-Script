@@ -9,7 +9,7 @@ MacBook-Optimization-Script/
 │   │   ├── theme.sh            palette, group hues, glyphs, width, disp_width, trunc_text
 │   │   ├── log.sh              rule / section / box / bar / kbd / kv / note / wrap_text
 │   │   ├── system.sh           read-only machine facts and live stats for the header
-│   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat
+│   │   ├── metrics.sh          read-only collectors: CPU, GPU, memory, battery, disk, network, heat, top apps
 │   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
 │   │   ├── power.sh            power flow, charge limit, sleep blockers; pmset/nvram helpers and the charge service files
 │   │   ├── usedmac.sh          read-only collectors for the Used Mac check (SMART tiers, battery age)

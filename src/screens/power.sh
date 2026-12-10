@@ -128,14 +128,22 @@ aw_draw() {
         mon_row "$(t K_aw_reason)" "${key:+$(t "$key") }${C_MUTED}($WAKE_REASON)${C_RESET}"
     fi
 
-    section "$(t K_aw_power)" "${C_HUE[CUR_G]}"
-    printf '\n'
-    for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
-        printf '  %s%6s%s  %s\n' "$C_BOLD" "${TOP_PCT[i]}" "$C_RESET" \
-            "$(trunc_text "$(( W - 12 ))" "${TOP_CMD[i]}")"
-    done
+    # Per app (top_apps): the score, wakeups per second, the name and how
+    # many processes were added up. Left out when top gave no sample; said
+    # so when it gave one macopt could not read.
+    if (( TOP_OK > 0 )); then
+        section "$(t K_aw_power)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        (( TOP_OK == 2 )) && note "$(t K_mon_top_unread)"
+        for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
+            top_app_row "${TOP_PCT[i]}" "${TOP_WAKE[i]}/s" "${TOP_CMD[i]}" "${TOP_N[i]}"
+        done
+        (( TOP_OK == 1 && ${#TOP_PCT[@]} == 0 )) && ok "$(t K_aw_none)"
+    fi
     printf '\n'
     note "$(t K_aw_note)"
+    (( TOP_OK == 1 )) && note "$(t K_aw_apps)"
+    return 0
 }
 
 screen_awake() { view_static aw_collect aw_draw; }
