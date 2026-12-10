@@ -575,18 +575,278 @@ jk_build() {
     done
 }
 
+# ---------------------------------------------------------------- large files, old downloads
+# The user's own files, by size or by age. Sizes are the space each file
+# takes on this disk (st_blocks), not its length: a file kept only in
+# iCloud or a sparse disk image takes less, and the Trash frees only that.
+# Ages are the creation date: macOS keeps no trustworthy "last opened"
+# (Spotlight may be off; reading a file changes its access time). Found
+# with find, so Spotlight indexing is not needed.
+# docs/research/verification/large_old_files.md
+JK_MAX=30
+
+# jk_f_find <folder> [find tests…] — prints the files below <folder>, NUL
+# ended, on this volume only. Never entered: ~/Library, hidden folders,
+# node_modules, and bundles kept as one item (apps, Photos/Music/TV/iMovie
+# libraries, Final Cut, Logic, GarageBand, disk image bundles, virtual
+# machines, documents saved as a folder: Keynote, Pages, Numbers, RTFD,
+# Lightroom, Capture One, Aperture, DEVONthink; Xcode archives, bundles,
+# frameworks, plug-ins, kernel extensions): one file taken out of those
+# breaks the whole. The document kinds are pruned only as folders: Keynote,
+# Pages and Numbers also save as one plain file, which is listed. ~/Library
+# is a -path pattern, so glob characters in the home path are escaped.
+jk_f_find() {
+    local d="$1" lib
+    shift
+    lib=$(printf '%s' "$HOME/Library" | sed 's/[][*?\\]/\\&/g')
+    find -P -x "$d" \( -path "$lib" -o \( -type d -name '.?*' \) -o -name node_modules \
+        -o -iname '*.app' -o -iname '*.photoslibrary' -o -iname '*.photolibrary' -o -iname '*.musiclibrary' \
+        -o -iname '*.tvlibrary' -o -iname '*.imovielibrary' -o -iname '*.fcpbundle' -o -iname '*.logicx' \
+        -o -iname '*.band' -o -iname '*.sparsebundle' -o -iname '*.vmwarevm' -o -iname '*.pvm' -o -iname '*.utm' \
+        -o \( -type d \( -iname '*.pkg' -o -iname '*.mpkg' -o -iname '*.key' -o -iname '*.pages' \
+        -o -iname '*.numbers' -o -iname '*.rtfd' -o -iname '*.lrlibrary' -o -iname '*.cocatalog' \
+        -o -iname '*.aplibrary' -o -iname '*.dtBase2' -o -iname '*.xcarchive' -o -iname '*.bundle' \
+        -o -iname '*.framework' -o -iname '*.plugin' -o -iname '*.kext' \) \) \) -prune \
+        -o -type f ! -name '.*' "$@" -print0 2>/dev/null
+}
+
+# jk_f_denied <folder>... — JK_DENIED: those macOS does not let this
+# terminal read; JK_LINKED: those that are a link, which find does not follow
+jk_f_denied() {
+    local d
+    for d in "$@"; do
+        if [[ -L "$d" ]]; then
+            JK_LINKED[${#JK_LINKED[@]}]="$d"
+            continue
+        fi
+        [[ -d "$d" ]] || continue
+        ls "$d" > /dev/null 2>&1 || JK_DENIED[${#JK_DENIED[@]}]="$d"
+    done
+}
+
+# jk_f_add <path> — a row from one stat: the space it takes, the days since
+# it was created, and a mark when moving it frees less than that: only in
+# iCloud, another name for the same data (hard link), or sparse. JK_SP and
+# JK_SS keep its length and modification time, to see before the Trash that
+# it is the same file. JK_SKIP counts the files stat could not read.
+jk_f_add() {
+    local z b m bt fl nl kb mark=""
+    [[ "$1" == *$'\n'* ]] && return 0
+    read -r z b m bt fl nl <<< "$(stat -f '%z %b %m %B %Xf %l' "$1" 2>/dev/null)"
+    if ! [[ "$z" =~ ^[0123456789]{1,19}$ && "$b" =~ ^[0123456789]{1,19}$ && "$m" =~ ^[0123456789]{1,19}$ \
+        && "$bt" =~ ^[0123456789]{1,19}$ && "${fl:-}" =~ ^[0123456789abcdefABCDEF]{1,8}$ \
+        && "${nl:-}" =~ ^[0123456789]{1,9}$ ]]; then
+        JK_SKIP=$(( JK_SKIP + 1 ))
+        return 0
+    fi
+    kb=$(( b / 2 ))
+    # SF_DATALESS (sys/stat.h): the data is only in iCloud.
+    if (( (16#$fl & 0x40000000) != 0 )); then
+        mark="$(t K_jk_f_cloud)"
+    elif (( 10#$nl > 1 )); then
+        mark="$(t K_jk_f_hard)"
+    elif (( z > b * 512 + 1048576 )); then
+        mark="$(printf "$(t K_jk_f_less)" "$(cl_size "$(( z / 1024 ))")")"
+    fi
+    cf_add "$1" "$(cf_show "$1")" "$kb" "$(cl_size "$kb") $G_SEP $(cf_age "$(cf_days "$bt")")" "$mark"
+    JK_SP[${#JK_SP[@]}]="$1"
+    JK_SS[${#JK_SS[@]}]="$z $m"
+}
+
+jk_f_reset() {
+    cf_list_reset
+    JK_SP=(); JK_SS=(); JK_DENIED=(); JK_LINKED=(); JK_SKIP=0; JK_MORE=0
+    CF_NOW=$(date +%s)
+}
+
+# jk_f_cap — biggest first, at most JK_MAX rows; JK_MORE: how many were left out
+jk_f_cap() {
+    cf_sort
+    (( ${#CF_P[@]} > JK_MAX )) || return 0
+    JK_MORE=$(( ${#CF_P[@]} - JK_MAX ))
+    CF_P=("${CF_P[@]:0:JK_MAX}"); CF_T=("${CF_T[@]:0:JK_MAX}"); CF_KB=("${CF_KB[@]:0:JK_MAX}")
+    CF_D=("${CF_D[@]:0:JK_MAX}"); CF_M=("${CF_M[@]:0:JK_MAX}")
+}
+
+jk_lg_scan() { # jk_lg_scan <MB> — files longer than <MB> million bytes in the home folder
+    local f
+    jk_f_reset
+    jk_f_denied "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads"
+    while IFS= read -r -d '' f; do
+        jk_f_add "$f"
+    done < <(jk_f_find "$HOME" -size +"${1}000000c")
+    jk_f_cap
+}
+
+# jk_od_scan — files in Downloads (two folders deep) created more than 90
+# days ago; installers are left to their own row
+jk_od_scan() {
+    local f d="$HOME/Downloads"
+    jk_f_reset
+    jk_f_denied "$d"
+    [[ -d "$d" ]] && (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} == 0 )) || return 0
+    while IFS= read -r -d '' f; do
+        jk_f_add "$f"
+    done < <(jk_f_find "$d" -maxdepth 2 -Btime +90d ! -iname '*.dmg' ! -iname '*.pkg' \
+        ! -iname '*.mpkg' ! -iname '*.iso' ! -iname '*.xip')
+    jk_f_cap
+}
+
+jk_f_denied_draw() {
+    local d
+    for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_jk_denied)" "$(cf_show "$d")")"
+        printf '\n'
+    done
+    for d in ${JK_LINKED[@]+"${JK_LINKED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_jk_f_link)" "$(cf_show "$d")")"
+        printf '\n'
+    done
+}
+
+jk_lg_head() {
+    jk_f_denied_draw
+    (( ${#CF_P[@]} > 0 )) || return 0
+    note "$(t K_jk_f_note)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_lg_title)" "$JK_LG_MB" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_od_head() {
+    jk_f_denied_draw
+    (( ${#CF_P[@]} > 0 )) || return 0
+    note "$(t K_jk_od_note) $(t K_jk_f_note)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_od_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_f_tail() {
+    (( JK_MORE > 0 )) && { printf '\n'; note "$(printf "$(t K_jk_f_more)" "$JK_MORE" "$JK_MAX")"; }
+    (( JK_SKIP > 0 )) && { printf '\n'; note "$(printf "$(t K_jk_f_skip)" "$JK_SKIP")"; }
+    return 0
+}
+
+# jk_f_closed <path> — 0 only when lsof ran and no process of this user has
+# it open; lsof missing or failing counts as open. -w drops warnings about
+# other file systems (a stale network mount), which are not about this file.
+jk_f_closed() {
+    local out rc
+    command -v lsof > /dev/null 2>&1 || return 1
+    out=$(lsof -w -t -- "$1" 2>&1)
+    rc=$?
+    (( rc == 1 )) && [[ -z "$out" ]]
+}
+
+# jk_f_recheck — right before the Trash: each pick has the length and
+# modification time it had at the scan, no app has it open, and it is not
+# an attached disk image
+jk_f_recheck() {
+    local k i p sig att=1
+    jk_att_read || att=0
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        sig=""
+        for i in "${!JK_SP[@]}"; do
+            [[ "${JK_SP[i]}" == "$p" ]] && { sig="${JK_SS[i]}"; break; }
+        done
+        if [[ -z "$sig" || "$(stat -f '%z %m' "$p" 2>/dev/null)" != "$sig" ]]; then
+            act_cancel "$(printf "$(t K_jk_changed)" "$(cf_show "$p")")"
+            return 1
+        fi
+        if ! jk_f_closed "$p" || { (( att == 1 )) && jk_attached "$p"; } || { (( att == 0 )) && jk_is_dmg "$p"; }; then
+            act_cancel "$(printf "$(t K_jk_f_open)" "$(cf_show "$p")")"
+            return 1
+        fi
+    done
+    return 0
+}
+
+# jk_f_pick <head fn> <none text> — the list, the picks, the warnings, the Trash
+jk_f_pick() {
+    local warn
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        "$1"
+        jk_f_tail
+        # Folders it could not read or did not enter may hold some: do not say there are none.
+        if (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} > 0 )); then act_cancel "$(t K_jk_f_none_part)"; else act_cancel "$2"; fi
+        return 0
+    fi
+    cf_choose "$1" jk_f_tail || return 0
+    warn="$(t K_jk_f_sync)"
+    cf_picked_marked && warn+=" $(t K_jk_f_marked)"
+    cf_confirm "$warn" || return 0
+    cf_trash_run jk_f_recheck
+}
+
+jk_lg_run() { # jk_lg_run <MB>
+    JK_LG_MB="$1"
+    cf_wait
+    jk_lg_scan "$1"
+    jk_f_pick jk_lg_head "$(printf "$(t K_jk_lg_none)" "$1")"
+}
+
+# jk_lg_size — another size, 100 to 10000 MB
+jk_lg_size() {
+    local bad=0
+    while :; do
+        act_open "$(t K_jk_lg_ask)"
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if [[ "$REPLY" =~ ^[0123456789]{3,5}$ ]] && (( 10#$REPLY >= 100 && 10#$REPLY <= 10000 )); then
+            jk_lg_run "$(( 10#$REPLY ))"
+            return 0
+        fi
+        bad=1
+    done
+}
+
+jk_large() {
+    while :; do
+        act_open "$(t K_jk_lg_body)"
+        note "$(t K_jk_lg_tcc)"
+        printf '\n'
+        ui_item 1 "$(printf "$(t K_jk_lg_o_scan)" 500)"
+        ui_item 2 "$(t K_jk_lg_o_size)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) jk_lg_run 500 ;;
+            2) jk_lg_size ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+jk_old() {
+    cf_wait
+    jk_od_scan
+    jk_f_pick jk_od_head "$(t K_jk_od_none)"
+}
+
 screen_junk() {
     while :; do
         act_open "$(t K_jk_body)"
         ui_item 1 "$(t K_jk_o_trash)" "$(t K_jk_o_trash_d)"
         ui_item 2 "$(t K_jk_o_inst)" "$(t K_jk_o_inst_d)"
         ui_item 3 "$(t K_jk_o_build)" "$(t K_jk_o_build_d)"
+        ui_item 4 "$(t K_jk_o_large)" "$(t K_jk_o_large_d)"
+        ui_item 5 "$(t K_jk_o_old)" "$(t K_jk_o_old_d)"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
             1) jk_trash ;;
             2) jk_inst ;;
             3) jk_build ;;
+            4) jk_large ;;
+            5) jk_old ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

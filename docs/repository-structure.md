@@ -45,7 +45,7 @@ MacBook-Optimization-Script/
 │       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── clean_cache.sh      App caches, developer caches, old logs
-│       ├── clean_files.sh      Trash, installers, build folders; uninstall an app
+│       ├── clean_files.sh      Trash, installers, build folders, large files, old downloads; uninstall an app
 │       ├── clean_info.sh       Disk usage, snapshots and device backups, Spotlight
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
