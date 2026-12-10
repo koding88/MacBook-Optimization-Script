@@ -54,7 +54,7 @@ MacBook-Optimization-Script/
 │       ├── tcc.sh              Reset an app's privacy permissions
 │       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide, sleep history (read-only)
-│       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection
+│       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection, wake settings
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
 │       ├── fix_set.sh          Troubleshooting: restart a service, home permissions, verify disk, purge, open file limit, TRIM, periodic
 │       ├── ui.sh               Interface: animations, Dock, Liquid Glass, Finder/screenshots/keyboard

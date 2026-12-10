@@ -1,11 +1,11 @@
 # kind: read
 # Put everything back (key R) for the kinds of change the write cases do not
-# take through it, on fake commands (tests/fake.sh): Energy mode and sleep
-# (pmset), Hard drive protection, the charge limit service on Intel (BCLM),
-# Touch ID for sudo, the open files daemon and its limits, a HiDPI file, an
-# animation switch and a build folder left out of Time Machine. Each comes
-# back, is read back and recorded; a new resolution is only named; then
-# nothing is left to put back.
+# take through it, on fake commands (tests/fake.sh): Energy mode, sleep and
+# wake settings (pmset), Hard drive protection, the charge limit service on
+# Intel (BCLM), Touch ID for sudo, the open files daemon and its limits, a
+# HiDPI file, an animation switch and a build folder left out of Time
+# Machine. Each comes back, is read back and recorded; a new resolution is
+# only named; then nothing is left to put back.
 
 . tests/fake.sh
 R="$CASE_OUT/root"
@@ -14,14 +14,21 @@ mkdir -p "$R/pam.d" "$R/LaunchDaemons" "$R/PrivilegedHelperTools" "$R/Overrides/
 LABEL=com.github.koding88.macopt
 
 # What macopt changed, and the originals it kept.
+# pmset_now <mode> <hibernatemode> <standby> <autopoweroff> <sms> <womp on
+# battery> <womp on adapter> <powernap on battery> <tcpkeepalive on adapter>
+# (powernap on the adapter and tcpkeepalive on battery stay 1)
 pmset_now() {
-    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n' \
-        "Battery Power" "$@"
-    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n' \
-        "AC Power" "$@"
+    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n womp                 %s\n powernap             %s\n tcpkeepalive         %s\n' \
+        "Battery Power" "$1" "$2" "$3" "$4" "$5" "$6" "$8" 1
+    printf '%s:\n powermode            %s\n hibernatemode        %s\n standby              %s\n autopoweroff         %s\n sms                  %s\n womp                 %s\n powernap             %s\n tcpkeepalive         %s\n' \
+        "AC Power" "$1" "$2" "$3" "$4" "$5" "$7" 1 "$9"
 }
-pmset_now 1 0 0 0 1 > "$CASE_OUT/pmset.custom"
-before=$(pmset_now 0 3 1 1 0)
+# Wake settings: womp was off on battery and on with the adapter; macopt
+# swapped both, so a write for both sources at once (-a) cannot put it back.
+# It also turned powernap off on battery and tcpkeepalive on with the adapter
+# (one source each, kept only for that source).
+pmset_now 1 0 0 0 1 1 0 0 1 > "$CASE_OUT/pmset.custom"
+before=$(pmset_now 0 3 1 1 0 0 1 1 0)
 echo 'BCLM ui8 80' > "$CASE_OUT/smc"
 : > "$R/LaunchDaemons/$LABEL.charge.plist"; : > "$R/PrivilegedHelperTools/$LABEL.charge.js"
 printf '%s\n' '# sudo' 'auth       include        sudo_local' 'account    required       pam_permit.so' > "$R/pam.d/sudo"
@@ -47,6 +54,7 @@ printf 1 > "$CASE_OUT/defaults/com.apple.universalaccess/reduceMotion"
 for s in b c; do
     printf 'pm.%s.mode\t0\npm.%s.hibernatemode\t3\npm.%s.standby\t1\npm.%s.autopoweroff\t1\n' "$s" "$s" "$s" "$s"
 done > "$MACOPT_STATE_DIR/saved.tsv"
+printf 'pm.b.womp\t0\npm.c.womp\t1\npm.b.powernap\t1\npm.c.tcpkeepalive\t0\n' >> "$MACOPT_STATE_DIR/saved.tsv"
 printf '%s\t%s\n' sms.value 0 chg.BCLM 100 tid.created 1 mf.rt.soft 10240 mf.rt.hard 30720 \
     hidpi.610.a050 dir hidpi.611.a050 dir tw.ua.reduceMotion 0 res.1 1920x1080 >> "$MACOPT_STATE_DIR/saved.tsv"
 chmod 600 "$MACOPT_STATE_DIR/saved.tsv"
@@ -63,10 +71,10 @@ ra_rc() { awk -F '\t' -v k="$1" '$2 == k && $3 == "K_act_ra" { rc = $4 } END { p
 out=$(ra <<< $'y\n\n')
 check "listed and done (RA_RC 0)" eval 'grep -q "RA_RC=0$" <<< "$out"'
 check "Time Machine: listed by what it puts back, under its item" eval 'grep -A1 -F "Cleanup › Trash, large and old files" <<< "$out" | grep -qxF "    $(app "t K_jk_tx_ra" < /dev/null)"'
-for it in K_it_pmode K_it_sleep K_it_chglim K_it_sms K_it_touchid K_jk_tx_ra K_it_maxfiles K_it_hidpi K_it_anim; do
+for it in K_it_pmode K_it_sleep K_it_chglim K_it_sms K_it_wakeset K_it_touchid K_jk_tx_ra K_it_maxfiles K_it_hidpi K_it_anim; do
     check "history: $it put back, rc 0" eq "$(ra_rc "$it")" 0
 done
-check "pmset: energy mode, sleep and sms as they were" eq "$(cat "$CASE_OUT/pmset.custom")" "$before"
+check "pmset: energy mode, sleep, sms, womp, powernap and tcpkeepalive per source as they were" eq "$(cat "$CASE_OUT/pmset.custom")" "$before"
 check "charge limit: BCLM back to 100" eq "$(cat "$CASE_OUT/smc")" "BCLM ui8 100"
 check "charge limit: service files gone" \
     eval '[[ ! -e "$R/LaunchDaemons/$LABEL.charge.plist" && ! -e "$R/PrivilegedHelperTools/$LABEL.charge.js" ]]'

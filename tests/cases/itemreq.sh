@@ -53,10 +53,17 @@ check "Battery screen without a battery: off" eq "$(req "$(tok K_it_batt)" as 27
 check "Battery screen with a battery: on" eq "$(req "$(tok K_it_batt)" as 2700 1)" "0 "
 # Sleep history has no token: its screen says when no log holds a line it
 # understands, and leaves the charge out without a battery.
-check "Sleep history row: last in Power, no tokens" eval \
+check "Sleep history row: after Hard drive protection, no tokens" eval \
     'grep -A1 -F "\"2|K_it_sms|" src/menu.sh | grep -qF "\"2|K_it_sleeplog||K_it_sleeplog_d|screen_sleeplog\""'
 check "Sleep history: Intel 10.15, Apple silicon 27 without a battery: on" \
     eq "$(req "$(tok K_it_sleeplog)" intel 1015 0 | cut -c1)$(req "$(tok K_it_sleeplog)" as 2700 0 | cut -c1)" 00
+# Wake settings has no token: each setting and power source is greyed on its
+# screen when pmset -g custom does not list it (tests/cases/wakeset.sh).
+check "Wake settings row: last in Power, no tokens" eval \
+    'grep -A1 -F "\"2|K_it_sleeplog|" src/menu.sh | grep -qF "\"2|K_it_wakeset||K_it_wakeset_d|screen_wakeset\"" \
+        && grep "^ *\"2|" src/menu.sh | tail -1 | grep -qF K_it_wakeset'
+check "Wake settings: Intel 10.15, Apple silicon 27 without a battery: on" \
+    eq "$(req "$(tok K_it_wakeset)" intel 1015 0 | cut -c1)$(req "$(tok K_it_wakeset)" as 2700 0 | cut -c1)" 00
 
 # sms and lpm ask pmset once (PLAT_SMS, PLAT_LPM): a fake one answers.
 check "Hard drive protection row: sms" eq "$(tok K_it_sms)" sms
