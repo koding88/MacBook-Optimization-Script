@@ -36,6 +36,7 @@ ITEMS=(
     "2|K_it_awake||K_it_awake_d|screen_awake"
     "2|K_it_smc||K_it_smc_d|screen_smc"
     "2|K_it_sms|sms|K_it_sms_d|screen_sms"
+    "2|K_it_sleeplog||K_it_sleeplog_d|screen_sleeplog"
 
     "3|K_it_netq|min:1200 cmd:networkQuality|K_it_netq_d|screen_netq"
     "3|K_it_dns||K_it_dns_d|screen_dns"
