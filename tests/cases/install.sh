@@ -68,7 +68,11 @@ else
         "$CASE" >> "$CASE_OUT/warnings"
 fi
 pkill -f "macopt.app/Contents/Resources/macopt/bin/macopt"
-osascript -e 'tell application "Terminal" to quit' > /dev/null 2>&1
+# A Terminal that ran nothing does not answer either: without a limit
+# osascript waits its default 2 minutes (120.2-120.9 s in 39 of 41
+# macos-26-intel jobs; at most 2.1 s where Terminal works).
+osascript -e 'with timeout of 10 seconds' -e 'tell application "Terminal" to quit' \
+    -e 'end timeout' > /dev/null 2>&1
 check "macopt stopped" wait_for 10 not running
 
 # A second install replaces the app in one step.
