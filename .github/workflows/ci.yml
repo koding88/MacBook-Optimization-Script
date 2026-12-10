@@ -104,6 +104,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.changes.outputs.code != 'false' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 5
     steps:
       - name: Documentation only
         if: needs.changes.outputs.code == 'false'
@@ -123,6 +124,7 @@ jobs:
     # Every commit of a pull request follows Conventional Commits.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
