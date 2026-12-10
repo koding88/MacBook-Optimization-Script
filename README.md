@@ -77,7 +77,7 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 
 | Group | Items |
 |---|---|
-| **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps · Time Machine · Export a diagnostic report |
+| **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps (Rosetta readiness: apps, plug-ins, /usr/local/bin; install Rosetta) · Time Machine · Export a diagnostic report |
 | **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake (with energy per app) · SMC/NVRAM reset guide · Hard drive protection · Sleep history (wakes and battery drain with the lid closed) · Wake settings (network wake, Power Nap and the like, for battery and adapter apart) |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
@@ -133,9 +133,9 @@ own screen, with one admin prompt when a step needs it.
 - **Undo.** Most settings keep their original value before they change, and
   the same screen puts it back. Where that is not possible the screen says so
   first: a privacy reset, caches and AI models deleted for good, an emptied
-  Trash, deleted Time Machine local snapshots. *Start up on lid open* saves
-  no original value, and TCP changes last until a restart.
-  Every run is listed under `H`.
+  Trash, deleted Time Machine local snapshots, installing Rosetta. *Start up
+  on lid open* saves no original value, and TCP changes last until a
+  restart. Every run is listed under `H`.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
 
