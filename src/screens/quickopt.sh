@@ -206,7 +206,7 @@ qo_scan_dev() {
     return 0
 }
 
-# 8. Installers older than 30 days, as Cleanup › Trash, installers, builds
+# 8. Installers older than 30 days, as Cleanup › Trash, large and old files
 # lists them (attached images and open installers are left out there).
 # qo_inst_ok <path> — an installer by name and kind, older than 30 days
 qo_inst_ok() {
