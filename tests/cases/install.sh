@@ -51,20 +51,22 @@ check "command is a script, not a link" eval '[[ -f "$CMD" && ! -L "$CMD" ]]'
 # Opening the app runs macopt in a Terminal window. On macos-26-intel
 # Terminal at times ran nothing for minutes (runs 46570842958,
 # 46574503201): when a plain .command file does not run either, the runner
-# is at fault and it is a warning, not a failure.
-terminal_runs() { # terminal_runs — Terminal runs a plain .command file within 60 s
+# is at fault and it is a warning, not a failure. Where Terminal works,
+# macopt ran within 10.6 s in all 142 passes (slowest: run 47013415598), so
+# 30 s is plenty; a macopt that starts while the probe runs still gets 10 s.
+terminal_runs() { # terminal_runs — Terminal runs a plain .command file within 30 s
     local f="$CASE_OUT/probe.command" m="$CASE_OUT/probe.ran"
     printf '#!/bin/bash\ntouch %q\n' "$m" > "$f" && chmod 755 "$f" \
-        && open -a Terminal "$f" && wait_for 60 test -e "$m"
+        && open -a Terminal "$f" && wait_for 30 test -e "$m"
 }
 check "open the app" open "$APP"
-if wait_for 90 running; then
+if wait_for 30 running; then
     check "macopt runs in Terminal" true
 elif terminal_runs; then
-    check "macopt runs in Terminal (a plain .command file does)" false
+    check "macopt runs in Terminal (a plain .command file does)" wait_for 10 running
 else
     printf 'skip macopt runs in Terminal: Terminal ran nothing, not even a plain .command file\n'
-    printf '::warning::%s: macopt runs in Terminal skipped, Terminal ran nothing for 150 s\n' \
+    printf '::warning::%s: macopt runs in Terminal skipped, Terminal ran nothing for 60 s\n' \
         "$CASE" >> "$CASE_OUT/warnings"
 fi
 pkill -f "macopt.app/Contents/Resources/macopt/bin/macopt"
