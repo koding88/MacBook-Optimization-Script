@@ -65,7 +65,7 @@ MacBook-Optimization-Script/
 ├── install.sh                  installs macopt.app (it holds macopt) and /usr/local/bin/macopt
 ├── uninstall.sh                removes them; lists changes not put back yet and offers Put everything back
 ├── .github/workflows/
-│   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests)
+│   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests, runs by hand)
 │   ├── ai-review.yml           a second opinion on every pull request from Ollama Cloud (advice only)
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
 ├── tools/

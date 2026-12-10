@@ -54,13 +54,23 @@ CI runs the same check on every commit of a pull request.
   soon as they open are left out). Cases that change the Mac
   (`# kind: write`) only run on CI.
 - CI has two tiers. A pull request into `develop` runs every write case on
-  four runners and walks every screen in English at 50 columns (about 10–15
-  minutes). A pull request into `main`, or a run started by hand from
-  Actions › ci, also walks every screen in all three languages at 78 and 50
-  columns (20–45 minutes).
+  four runners and walks every screen in English at 50 columns (14–28
+  minutes in the runs before auto-cancel and side-by-side walks that did not
+  wait for a runner). A pull request into `main`, or a run started by hand
+  from Actions › ci, also walks every screen in all three languages at 78 and
+  50 columns (30–40 minutes in the two full runs before them). Only five
+  macOS jobs run at once, so a run may first wait for a runner.
+  Changing a pull request's base to `main` starts no run: push a commit, or
+  close and reopen it, so that the full run starts.
+- A new push to a pull request cancels its run still in progress. To run the
+  checks again, re-run the newest run: re-running an older one while the
+  newest still runs is expected to cancel the newest (GitHub does not
+  document it). If the newest run shows cancelled, re-run it.
 - A pull request that only changes documentation (`*.md`, `docs/`, `assets/`,
   `LICENSE`, issue forms) runs no macOS job: the same checks pass on Ubuntu
   in about a minute.
+- A run started by hand can walk side by side: `walk_jobs` (1 to 4) says how
+  many walks run at once. Pull requests walk one at a time.
 - Follow the rules in [docs/repository-structure.md](docs/repository-structure.md):
   stock `/bin/bash` 3.2, no new dependencies, every change read back and
   undoable, sudo only through `auth_sudo` and `task_run`.
