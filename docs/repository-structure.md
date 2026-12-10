@@ -13,7 +13,7 @@ MacBook-Optimization-Script/
 │   │   ├── smc.sh              read-only SMC values through src/jxa/smc.js (no root)
 │   │   ├── power.sh            power flow, charge limit, sleep blockers; pmset/nvram helpers and the charge service files
 │   │   ├── usedmac.sh          read-only collectors for the Used Mac check (SMART tiers, battery age)
-│   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures, network details, diagnostic reports, Electron apps
+│   │   ├── checks.sh           read-only collectors: security settings, MDM, launchd items, Time Machine, app architectures (apps, plug-ins, programs), network details, diagnostic reports, Electron apps
 │   │   ├── netsec.sh           firewall and Touch ID for sudo helpers; DHCP and TCP readers
 │   │   ├── clean.sh            cleanup helpers: sizes, the number picker, running apps, guarded delete, Finder trash
 │   │   ├── tweak.sh            defaults switches with saved originals and undo (Interface group, Quick optimize)
@@ -52,7 +52,7 @@ MacBook-Optimization-Script/
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
 │       ├── security_set.sh     Firewall, Touch ID for sudo
 │       ├── tcc.sh              Reset an app's privacy permissions
-│       ├── overview.sh         Quick check, Time Machine, Intel-only apps, diagnostic report
+│       ├── overview.sh         Quick check, Time Machine, Intel-only apps and Rosetta install, diagnostic report
 │       ├── power.sh            Battery and charging, why the Mac stays awake, SMC/NVRAM guide, sleep history (read-only)
 │       ├── power_set.sh        Energy mode, keep awake, sleep mode, lid open, charge limit, HDD protection, wake settings
 │       ├── fix.sh              Troubleshooting: crashes and panics, font/safe mode guide, Electron lag (26.x)
@@ -71,6 +71,12 @@ MacBook-Optimization-Script/
 │   ├── ai-review.yml           a second opinion on every pull request from Ollama Cloud (advice only)
 │   ├── demo.yml                records the README's GIF (tools/demo.tape) on a macOS runner: by hand, or a pull request that changes it
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
+├── tests/
+│   ├── run.sh                  runs the cases (all, or the ones named); write cases only on GitHub's runners
+│   ├── lib.sh                  helpers for the cases: check, eq, drive, last_rc (History's last result)
+│   ├── fake.sh                 read cases: fake commands first on PATH; app runs macopt's functions on them
+│   ├── drive.py                types into macopt in a pseudo-terminal like a person
+│   └── cases/                  one file per case; its first line says "# kind: read" or "# kind: write"
 ├── tools/
 │   ├── check-i18n.sh           key parity + missing-key check
 │   ├── check-commits.sh        Conventional Commits check

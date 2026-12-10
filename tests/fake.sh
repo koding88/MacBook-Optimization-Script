@@ -62,7 +62,8 @@ app_load() {
     CHG_DIR="$CASE_OUT/root/PrivilegedHelperTools"
     CHG_PLIST="$MF_DAEMONS/$CHG_LABEL.plist"; CHG_JS="$CHG_DIR/$CHG_LABEL.js"
     HD_DIR="$CASE_OUT/root/Overrides"
-    for v in STATE_DIR TID_DIR TID_MOD MF_DAEMONS MF_SYSCTL PD_LOGS CHG_DIR CHG_PLIST CHG_JS HD_DIR; do
+    IA_ROOT="$CASE_OUT/root"; ROSETTA_LIB="$CASE_OUT/root/oah/libRosettaRuntime"
+    for v in STATE_DIR TID_DIR TID_MOD MF_DAEMONS MF_SYSCTL PD_LOGS CHG_DIR CHG_PLIST CHG_JS HD_DIR IA_ROOT ROSETTA_LIB; do
         [[ "${!v}" == "$CASE_OUT"/* ]] || { echo "fake.sh: $v is outside the case folder" >&2; exit 3; }
     done
 }
