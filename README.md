@@ -81,7 +81,7 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
-| **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups · .DS_Store on network drives · Spotlight · AI models |
+| **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups (deletes Time Machine local snapshots when asked) · .DS_Store on network drives · Spotlight · AI models |
 | **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
 | **7 Monitoring** | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot (live) |
 | **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
@@ -133,8 +133,8 @@ own screen, with one admin prompt when a step needs it.
 - **Undo.** Most settings keep their original value before they change, and
   the same screen puts it back. Where that is not possible the screen says so
   first: a privacy reset, caches and AI models deleted for good, an emptied
-  Trash. *Start up on lid open* saves no original value, and TCP changes last
-  until a restart.
+  Trash, deleted Time Machine local snapshots. *Start up on lid open* saves
+  no original value, and TCP changes last until a restart.
   Every run is listed under `H`.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
