@@ -44,7 +44,7 @@ MacBook-Optimization-Script/
 │       ├── update.sh           key U: newest version, updates macopt.app or names the command
 │       ├── network.sh          Flush DNS cache, network quality, DNS and ports, DHCP, Wi-Fi details, TCP
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
-│       ├── clean_cache.sh      App caches, developer caches, old logs
+│       ├── clean_cache.sh      App caches, developer caches (and Xcode extras), old logs
 │       ├── clean_files.sh      Trash, installers, build folders (to the Trash or out of Time Machine), large files, old downloads; uninstall an app, or the files of one already deleted
 │       ├── clean_info.sh       Disk usage, snapshots and device backups, Spotlight
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
