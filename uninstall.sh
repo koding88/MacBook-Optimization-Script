@@ -92,6 +92,7 @@ inventory() {
             case "$k" in
                 tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;
                 pm.*.hibernatemode|pm.*.standby|pm.*.autopoweroff) add "Power & battery › Sleep mode" ;;
+                pm.*.womp|pm.*.powernap|pm.*.tcpkeepalive|pm.*.ttyskeepawake|pm.*.proximitywake) add "Power & battery › Wake settings" ;;
                 pm.*)                           add "Power & battery › Energy mode" ;;
                 fw.*)                           add "Security › Firewall" ;;
                 tid.*)                          add "Security › Touch ID for sudo" ;;

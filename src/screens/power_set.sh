@@ -137,7 +137,7 @@ pm_reset() {
     fi
     if (( rc == 0 )); then
         for s in b c; do
-            for k in mode hibernatemode standby autopoweroff; do
+            for k in mode hibernatemode standby autopoweroff $WS_KEYS; do
                 saved_del "pm.$s.$k" || { note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; break 2; }
             done
         done
@@ -410,6 +410,149 @@ sms_undo() {
     pm_are sms "$v" || sms_write "$v" || rc=$?
     (( rc == 0 )) && { saved_del sms.value || rc=1; }
     act_result "$rc" K_act_undo ""
+}
+
+# ---------------------------------------------------------------- wake settings
+# docs/research/verification/wake_settings.md: each setting, each power source
+# on its own (-b or -c, never -a: Apple sets womp apart for battery and
+# adapter), only where pmset -g custom lists it. No Quick optimize.
+WS_KEYS="womp powernap tcpkeepalive ttyskeepawake proximitywake"
+
+ws_name() { case "$1" in 1) t K_ws_on ;; 0) t K_ws_off ;; *) t K_st_unknown ;; esac; }
+# ws_row_name <value> — as ws_name, but a source that does not list the key
+# says so, and a value other than 0/1 is shown as it is
+ws_row_name() {
+    case "$1" in
+        0|1) ws_name "$1" ;;
+        "") t K_ws_absent ;;
+        *) printf "$(t K_ws_odd)" "$1" ;;
+    esac
+}
+
+# ws_listed <key> — some power source lists it
+ws_listed() {
+    local s
+    for s in $PM_SECS; do [[ -n "$(pm_val "$s" "$1")" ]] && return 0; done
+    return 1
+}
+
+# ws_save <b|c> <key> — keep the original of the one power source changed,
+# so Undo never rewrites the other one (set since, maybe by hand)
+ws_save() {
+    local PM_SECS="$1"
+    pm_save "$2"
+}
+
+screen_wakeset() {
+    local k i
+    while :; do
+        pm_read
+        act_open "$(t K_ws_body)"
+        for k in $WS_KEYS; do
+            ws_listed "$k" && kv "$k" "$(pm_secs_rows "$k" ws_row_name)"
+        done
+        [[ -n "$PM_SECS" ]] || note "$(t K_ws_noread)"
+        printf '\n'
+        i=0
+        for k in $WS_KEYS; do
+            i=$(( i + 1 ))
+            if ws_listed "$k"; then
+                ui_item "$i" "$(t "K_ws_$k")"
+            else
+                ui_item_off "$i" "$(t "K_ws_$k")" "$(t K_ws_absent)"
+            fi
+        done
+        # shellcheck disable=SC2086
+        if pm_saved $WS_KEYS; then
+            ui_item 6 "$(t K_ds_opt_undo)"
+        else
+            ui_item_off 6 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        printf '\n'
+        note "$(printf "$(t K_ws_note)" "$(t K_g_power) $G_CHEV $(t K_it_sleeplog)")"
+        ui_prompt
+
+        case "$REPLY" in
+            1) ws_listed womp && ws_key womp ;;
+            2) ws_listed powernap && ws_key powernap ;;
+            3) ws_listed tcpkeepalive && ws_key tcpkeepalive ;;
+            4) ws_listed ttyskeepawake && ws_key ttyskeepawake ;;
+            5) ws_listed proximitywake && ws_key proximitywake ;;
+            # shellcheck disable=SC2086
+            6) pm_saved $WS_KEYS && pm_undo_run $WS_KEYS ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ws_key <key> — one setting: battery (1) and adapter (2), each with its
+# value now and the one it would get
+ws_key() {
+    local k="$1" s i v
+    while :; do
+        pm_read
+        act_open "$(t "K_ws_${k}_d")"
+        i=0
+        for s in b c; do
+            i=$(( i + 1 ))
+            v=$(pm_val "$s" "$k")
+            if [[ -z "$v" ]]; then
+                ui_item_off "$i" "$(t "K_pm_sec_$s")" "$(t K_ws_absent)"
+            elif [[ "$v" != 0 && "$v" != 1 ]]; then
+                ui_item_off "$i" "$(t "K_pm_sec_$s")" "$(printf "$(t K_ws_odd)" "$v")"
+            else
+                ui_item "$i" "$(printf "$(t K_ws_row)" "$(t "K_pm_sec_$s")" "$(ws_name "$v")" "$(ws_name $(( 1 - v )))")"
+            fi
+        done
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+
+        case "$REPLY" in
+            1|2)
+                [[ "$REPLY" == 1 ]] && s=b || s=c
+                v=$(pm_val "$s" "$k")
+                [[ "$v" == 0 || "$v" == 1 ]] && ws_apply "$k" "$s" $(( 1 - v )) ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ws_apply <key> <b|c> <0|1> — one power source only, kept for undo first
+ws_apply() {
+    local k="$1" s="$2" want="$3" rc had warn=""
+    act_open ""
+    if pm_are_in "$s" "$k" "$want"; then
+        act_cancel "$(t K_ds_already)"
+        return 0
+    fi
+    mon_row "$k" "$(printf "$(t K_ws_row)" "$(t "K_pm_sec_$s")" "$(ws_name "$(pm_val "$s" "$k")")" "$(ws_name "$want")")"
+    if [[ "$want" == 0 ]]; then
+        case "$k" in
+            womp)          warn=K_ws_warn_womp ;;
+            tcpkeepalive)  warn=K_ws_warn_tcp ;;
+            ttyskeepawake) warn=K_ws_warn_tty ;;
+        esac
+    fi
+    if [[ -n "$warn" ]]; then
+        printf '\n'
+        note "$(t "$warn")"
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    fi
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+
+    had=$(pm_kept "$k")
+    task_run "$(t K_ds_s_save)" ws_save "$s" "$k" || { pm_forget "$had" "$k"; act_result 1 K_act_apply ""; return 0; }
+    task_run "$(t K_ds_s_write)" sudo -n pmset "-$s" "$k" "$want"
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" pm_are_in "$s" "$k" "$want"
+        rc=$?
+    fi
+    (( rc == 0 )) || pm_forget "$had" "$k"
+    act_result "$rc" K_act_apply ""
 }
 
 # ---------------------------------------------------------------- keep awake

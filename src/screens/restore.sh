@@ -63,6 +63,8 @@ ra_plan() {
         && ra_add K_it_sleep 1 pm_undo_run hibernatemode standby autopoweroff
     { [[ -f "$CHG_PLIST" ]] || saved_get chg.BCLM > /dev/null; } && ra_add K_it_chglim 1 ra_chg
     saved_get sms.value > /dev/null && ra_add K_it_sms 1 sms_undo
+    # shellcheck disable=SC2086
+    pm_saved $WS_KEYS && ra_add K_it_wakeset 1 pm_undo_run $WS_KEYS
     tcp_kept && ra_add K_it_tcp 1 tcp_undo
     fw_saved && ra_add K_it_fw 1 fw_undo
     if saved_get tid.created > /dev/null; then
