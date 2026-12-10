@@ -413,6 +413,14 @@ dc_hf_prune() {
     grep -q -- '--dry-run' <<< "$h" && grep -q -- '--cache-dir' <<< "$h" && grep -q -- '--yes' <<< "$h"
 }
 
+# dc_hf_dir — the folder huggingface_hub documents, in its order; empty when
+# it is not a full path (dev_caches.md §3). AI models uses it too.
+dc_hf_dir() {
+    local p="${HF_HUB_CACHE:-${HUGGINGFACE_HUB_CACHE:-${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}/hub}}"
+    [[ "$p" == /* ]] && printf '%s' "$p"
+    return 0
+}
+
 # dc_si_kb <size> — a size as Docker prints it ("5.5GB", "400MB", "0B";
 # powers of 1000) in KB of 1024 bytes, like du; 1 when it is not one
 dc_si_kb() {
@@ -624,12 +632,10 @@ dc_read() {
         dc_row 7 bun "$rc" "$p"
     fi
 
-    # The folder huggingface_hub documents, in its order; the prune is given
-    # the same folder (--cache-dir), so what is shown is what is pruned
-    # (dev_caches.md §3).
+    # The prune is given the folder shown (--cache-dir), so what is shown is
+    # what is pruned (dev_caches.md §3).
     dc_tool hf; rc=$?
-    p="${HF_HUB_CACHE:-${HUGGINGFACE_HUB_CACHE:-${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}/hub}}"
-    [[ "$p" == /* ]] || p=""
+    p=$(dc_hf_dir)
     if (( rc == 0 )) && ! dc_hf_prune; then
         DC_P[8]=""; DC_K[8]=""; DC_PT[8]=0; DC_WHY[8]="$(t K_dc_r_old)"
     else
