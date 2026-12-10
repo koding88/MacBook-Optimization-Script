@@ -150,9 +150,12 @@ for example *Charge limit* hands over to System Settings on Apple silicon
 with macOS 26.4 and later, *Laggy Electron apps* only applies to macOS 26, and *TRIM* is for Intel
 Macs with a third-party SATA SSD.
 
-Every change is tested on GitHub's macOS 15 and 26 machines (Apple silicon
-and Intel) before it is merged. Not covered by those tests: macOS 10.15–14,
-T2 Macs, real batteries and displays. Reports from those Macs are welcome.
+Changes are tested on GitHub's macOS 15 and 26 machines (Apple silicon and
+Intel) before they are merged, where such a machine can make them. Some are
+checked against stand-in commands only, among them Wake settings, menu bar
+icon spacing on macOS 14, installing Rosetta and deleting AI models. Not
+covered by those tests: macOS 10.15–14, T2 Macs, real batteries and
+displays. Reports from those Macs are welcome.
 
 ## FAQ
 
