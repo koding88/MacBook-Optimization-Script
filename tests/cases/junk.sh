@@ -2,11 +2,12 @@
 # Cleanup › Trash, large and old files: seed fake installers in Downloads and
 # Desktop and fake build folders, and a large file in Movies, move the picked
 # ones to the Trash through the TUI (Finder), check exactly those moved, then
-# empty the Trash.
+# empty the Trash. One build folder is left out of Time Machine and back.
 
 D="$HOME/Downloads"
 DT="$HOME/Desktop"
 BD="$HOME/macopttest-builds"
+TXD="$HOME/macopttest-tmx"
 MV="$HOME/Movies"
 TR="$HOME/.Trash"
 
@@ -46,7 +47,7 @@ fi
 dev=""
 junk_cleanup() {
     [[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
-    rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$MV"/macopttest-* "$BD"
+    rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$MV"/macopttest-* "$BD" "$TXD"
     rm -f macopttest-ran "$HOME/macopttest-ran"
 }
 trap junk_cleanup EXIT
@@ -103,6 +104,52 @@ if [[ -n "$dev" ]]; then
     check "attached image not numbered" test -z "$(row_no en 78 '~/Downloads/macopttest-attached')"
     check "attached image: in use" has en 78 'in use \(disk image attached\)'
 fi
+
+# 1b. A build folder left out of Time Machine (a sticky exclusion: an
+# attribute on the folder, no admin rights), then Undo on the same screen.
+# Its own folder, so step 2's numbers do not move.
+TX="$TXD/proj5/node_modules"
+blob "$TX/data.bin" 1
+touch "$TXD/proj5/package.json"
+TX=$(cd -P "$TX" && pwd -P)
+tmx() { xattr "$TX" 2>/dev/null | grep -qx com.apple.metadata:com_apple_backup_excludeItem; }
+if tmutil isexcluded "$TX" 2>/dev/null | grep -q '^\[Included\]'; then
+    check "left out of Time Machine" drive en 78 <<'EOF'
+key 5
+key 5
+key 3
+key 4
+key ~/macopttest-tmx
+expect 1  ~/macopttest-tmx/proj5
+key 1
+expect Out of Time Machine: 1 picked
+key y
+expect Done
+key
+home
+key q
+EOF
+    check "Time Machine's mark on the folder" tmx
+    check "recorded for Undo" grep -qF "$TX" "$MACOPT_STATE_DIR/tm-excluded.txt"
+    check "Undo" drive en 78 <<'EOF'
+key 5
+key 5
+key 3
+key 5
+expect Done
+key
+home
+key q
+EOF
+    check "mark gone after Undo" eval '! tmx'
+    check "record gone after Undo" test ! -e "$MACOPT_STATE_DIR/tm-excluded.txt"
+else
+    # Said as a skipped part, so run.sh and CI show it was not covered.
+    printf '::warning::%s: step 1b skipped, ~/macopttest-tmx is not backed up by Time Machine\n' "$CASE" >> "$CASE_OUT/warnings"
+    printf 'skip step 1b: ~/macopttest-tmx is not backed up by Time Machine here\n'
+fi
+# Whatever happened, no mark is left behind.
+tmx && tmutil removeexclusion "$TX"
 
 # Steps 2 and 3 go through Finder (see finder_trash_ok in tests/lib.sh).
 need_finder_trash "to the Trash and empty it"

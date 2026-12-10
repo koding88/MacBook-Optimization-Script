@@ -217,3 +217,52 @@ esac'
 
 # killall — nothing is restarted
 fake killall 'exit 0'
+
+# tmutil — Time Machine's sticky exclusion only. addexclusion and
+# removeexclusion (no -p or -v, paths inside CASE_OUT only) add or remove a
+# file .fake-tm-excluded inside the folder, so a folder deleted and made
+# again loses it as the real attribute does; tmutil.<verb>.rc makes the verb
+# fail with that code, tmutil.<verb>.lie makes it say 0 and do nothing.
+# isexcluded prints one line per path as macOS does (/System/Volumes/Data in
+# front, accents decomposed): [Excluded] when the folder or one above it
+# inside CASE_OUT holds the file or is listed in tm.excluded; anything when
+# tmutil.isexcluded.odd exists.
+fake tmutil '
+v="${1:-}"; shift
+inside() { [[ "$1" == "$CASE_OUT"/* && "$1" != *../* ]]; }
+case "$v" in
+    addexclusion|removeexclusion)
+        [[ "${1:-}" == -* ]] && { echo "fake tmutil: refused $v $1" | tee -a "$CALLS" >&2; exit 97; }
+        for p in "$@"; do inside "$p" || { echo "fake tmutil: refused $p" | tee -a "$CALLS" >&2; exit 97; }; done
+        [[ -f "$CASE_OUT/tmutil.$v.rc" ]] && { echo "tmutil: $v failed (error 1)"; exit "$(cat "$CASE_OUT/tmutil.$v.rc")"; }
+        [[ -f "$CASE_OUT/tmutil.$v.lie" ]] && exit 0
+        for p in "$@"; do
+            [[ -d "$p" ]] || { echo "$p: No such file or directory (error 2)"; exit 2; }
+            if [[ "$v" == addexclusion ]]; then : > "$p/.fake-tm-excluded"; else rm -f "$p/.fake-tm-excluded"; fi
+        done ;;
+    isexcluded)
+        [[ -f "$CASE_OUT/tmutil.isexcluded.odd" ]] && { echo "Unknown state"; exit 0; }
+        rc=0
+        for p in "$@"; do
+            [[ -e "$p" ]] || { echo "$p: No such file or directory (error 2)" >&2; rc=2; continue; }
+            x=Included; q="$p"
+            while [[ "$q" == "$CASE_OUT"/* ]]; do
+                if [[ -e "$q/.fake-tm-excluded" ]] || grep -Fxq -- "$q" "$CASE_OUT/tm.excluded" 2>/dev/null; then x=Excluded; break; fi
+                q="${q%/*}"
+            done
+            printf "[%s]    /System/Volumes/Data%s\n" "$x" "$(printf "%s" "$p" | iconv -f UTF-8 -t UTF-8-MAC 2>/dev/null)"
+        done
+        exit "$rc" ;;
+    *) echo "fake tmutil: unhandled $v" >&2; exit 1 ;;
+esac'
+
+# xattr — only the list form, "xattr <path>": the name of Time Machine's
+# exclusion when the fake tmutil marked the folder; fails like a denied read
+# when xattr.fail exists, or when the path is not there.
+fake xattr '
+[[ $# -eq 1 && "$1" != -* ]] || { echo "fake xattr: only the list form" >&2; exit 1; }
+[[ -f "$CASE_OUT/xattr.fail" ]] && { echo "xattr: [Errno 1] Operation not permitted: $1" >&2; exit 1; }
+[[ -e "$1" || -L "$1" ]] || { echo "xattr: No such file: $1" >&2; exit 1; }
+echo com.apple.provenance
+[[ -d "$1" && -e "$1/.fake-tm-excluded" ]] && echo com.apple.metadata:com_apple_backup_excludeItem
+exit 0'
