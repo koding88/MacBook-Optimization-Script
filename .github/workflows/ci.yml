@@ -34,6 +34,11 @@ on:
         type: choice
         options: [all, macos-15, macos-15-intel, macos-26, macos-26-intel]
         default: all
+      walk_jobs:
+        description: Walks run side by side in the walk case (1 runs them one after another)
+        type: choice
+        options: ['1', '2', '3', '4']
+        default: '1'
 
 permissions:
   contents: read
@@ -178,6 +183,10 @@ jobs:
         env:
           CASES: ${{ inputs.cases || matrix.only }}
           ONLY: ${{ matrix.only }}
+          # Walks side by side (tests/cases/walk.sh): only in a run started
+          # by hand until runs on every runner show the 3-core runners keep
+          # up; pull requests walk one at a time.
+          WALK_JOBS: ${{ github.event_name == 'workflow_dispatch' && inputs.walk_jobs || '1' }}
         run: |
           if [[ "$ONLY" == walk ]]; then
             if [[ "$FULL" == true ]]; then export WALK_LANGS="vi zh"; else export WALK_LANGS=en WALK_COLS=50; fi
