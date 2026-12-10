@@ -37,6 +37,7 @@ ITEMS=(
     "2|K_it_smc||K_it_smc_d|screen_smc"
     "2|K_it_sms|sms|K_it_sms_d|screen_sms"
     "2|K_it_sleeplog||K_it_sleeplog_d|screen_sleeplog"
+    "2|K_it_wakeset||K_it_wakeset_d|screen_wakeset"
 
     "3|K_it_netq|min:1200 cmd:networkQuality|K_it_netq_d|screen_netq"
     "3|K_it_dns||K_it_dns_d|screen_dns"
@@ -147,7 +148,10 @@ menu_prepare() {
 
     # Pass 2: the lines of each group screen.
     for (( g = 0; g < GROUP_COUNT; g++ )); do
-        GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n\n'
+        # A group of 11 rows or more drops the blank under its title, so the
+        # screen still fits a 24-line terminal (Power & battery has 11).
+        GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n'
+        (( GROUP_N[g] <= 10 )) && GROUP_BODY[g]+=$'\n'
         for (( n = 1; n <= GROUP_N[g]; n++ )); do
             k=$(( GROUP_FIRST[g] + n - 1 ))
             label="$(t "${ITEM_LABEL[k]}")"
