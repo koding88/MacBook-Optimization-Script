@@ -38,6 +38,22 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's run still in
+# progress: its checks are on the old commit and no longer count. Over three
+# days, superseded runs kept macOS runners busy for 388 job-minutes after the
+# newer run existed (23 runs, among them 46715498917). Runs started by hand
+# get a group of their own (the run id), so they never cancel, or get
+# cancelled by, another run. Group names are shared by every workflow of the
+# repository: "ci-" keeps them apart from release, demo and ai-review.
+# Re-running an older run of a pull request while the newest one is still
+# queued or running is expected to join its group and cancel it (GitHub's
+# documentation does not say how a re-run behaves in a concurrency group).
+# Re-run the newest run, not an old one; if the newest commit's checks show
+# cancelled, re-run that run too.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     # A pull request that only touches documentation (*.md, docs/, assets/,
