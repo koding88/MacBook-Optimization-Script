@@ -351,21 +351,67 @@ mon_temp_row() {
     fi
 }
 
+# therm_lvl <level> — TH_C and TH_N, the colour and name of a thermal
+# pressure level: never green (0 is also what macOS reports without a
+# level), yellow for Moderate and Heavy, red above. Names are macOS's own,
+# as powermetrics prints them.
+therm_lvl() {
+    TH_C=$C_MUTED
+    case "$1" in
+        0) TH_N=Nominal ;;
+        1) TH_C=$C_YELLOW; TH_N=Moderate ;;
+        2) TH_C=$C_YELLOW; TH_N=Heavy ;;
+        3) TH_C=$C_RED; TH_N=Trapping ;;
+        4) TH_C=$C_RED; TH_N=Sleeping ;;
+        *) TH_N=$(printf "$(t K_th_press_odd)" "$1") ;;
+    esac
+}
+
+# therm_rows [full] — the heat rows of Temperature and Quick check (after
+# therm_read). pmset's own state when it gave one; the pressure level when
+# macOS reports one, in place of "no heat level" or when it is not Nominal.
+# full adds the load advice when not Great and the highest level seen
+# when it is above the level now (Temperature).
+# TH_ROWS is 1 when a level was shown (the note that explains it follows).
+# Research: docs/research/verification/thermal_pressure.md.
+therm_rows() {
+    TH_ROWS=0
+    # Green only when nothing says otherwise: pmset's full speed beside a
+    # Heavy level shows the level alone.
+    if [[ -n "$THERM_LIMIT" ]] && (( THERM_LIMIT < 100 )); then
+        mon_row "$(t K_th_state)" "$(st "$C_YELLOW" "$(printf "$(t K_th_limit)" "$THERM_LIMIT")")"
+    elif (( THERM_PM == 1 )); then
+        (( THERM_OK == 1 )) && mon_row "$(t K_th_state)" "$(st "$C_GREEN" "$(t K_th_ok)")"
+    elif (( THERM_PM == 0 )); then
+        mon_row "$(t K_th_state)" "$(st "$C_YELLOW" "$(t K_th_warn)")"
+    elif [[ -z "$THERM_PRESS" ]]; then
+        mon_row "$(t K_th_state)" "$(st "$C_MUTED" "$(t K_th_unknown)")"
+    fi
+    if [[ -n "$THERM_PRESS" ]] && { (( THERM_PM == 2 )) || [[ "$THERM_PRESS" != 0 ]]; }; then
+        therm_lvl "$THERM_PRESS"
+        # Said as macOS's word, not as a fact about the Mac: 0 is also what
+        # macOS reports without a level.
+        [[ "$THERM_PRESS" == [01234] ]] && TH_N=$(printf "$(t K_th_press_val)" "$TH_N")
+        mon_row "$(t K_th_press)" "$(st "$TH_C" "$TH_N")"
+        TH_ROWS=1
+    fi
+    [[ "${1:-}" == full ]] || return 0
+    # The advisory only when it is not Great: Great proves nothing.
+    [[ "$THERM_LOAD" == OK || "$THERM_LOAD" == Bad ]] \
+        && mon_row "$(t K_th_load)" "$(st "$C_YELLOW" "$THERM_LOAD")"
+    # The peak only when it says more than the row above.
+    if [[ "$THERM_PEAK" == [1234] ]] \
+        && { [[ "$THERM_PRESS" != [01234] ]] || (( THERM_PEAK > THERM_PRESS )); }; then
+        therm_lvl "$THERM_PEAK"
+        mon_row "$(t K_th_peak)" "$(st "$TH_C" "$TH_N")"
+        TH_ROWS=1
+    fi
+    return 0
+}
+
 mon_therm_draw() {
     local i
-    if [[ -n "$THERM_LIMIT" ]]; then
-        if (( THERM_OK == 1 )); then
-            mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
-        else
-            mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(printf "$(t K_th_limit)" "$THERM_LIMIT")"
-        fi
-    elif (( THERM_OK == 1 )); then
-        mon_row "$(t K_th_state)" "${C_GREEN}${G_DOT}${C_RESET} $(t K_th_ok)"
-    elif (( THERM_OK == 0 )); then
-        mon_row "$(t K_th_state)" "${C_YELLOW}${G_DOT}${C_RESET} $(t K_th_warn)"
-    else
-        mon_row "$(t K_th_state)" "${C_MUTED}${G_DOT}${C_RESET} $(t K_th_unknown)"
-    fi
+    therm_rows full
 
     if (( ${#SENS_G[@]} > 0 )); then
         section "$(t K_tp_temps)" "${C_HUE[CUR_G]}"
@@ -391,6 +437,7 @@ mon_therm_draw() {
         done
     fi
     printf '\n'
+    (( TH_ROWS == 1 )) && note "$(t K_th_press_note)"
     note "$(t K_th_note)"
     printf '\n'
     ui_item 1 "$(t K_th_more)"
