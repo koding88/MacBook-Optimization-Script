@@ -180,6 +180,17 @@ if (( fixable > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/nu
         fi
     fi
 fi
+# Copies macopt made of the user's own files go too: name them, after Put
+# everything back, which can make one (an edited open file limit daemon).
+if (( purge )); then
+    n=0
+    for x in "$STATE_DIR"/maxfiles-*.plist "$STATE_DIR"/home-permissions-*.txt; do
+        [[ -e "$x" ]] || continue
+        (( n == 0 )) && { say ""; say "--purge also deletes these copies; move them elsewhere first to keep them:"; }
+        say "  • $x"
+        n=$(( n + 1 ))
+    done
+fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then
     say ""
     say "macopt is also installed with Homebrew: brew uninstall macopt"
