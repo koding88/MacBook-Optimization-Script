@@ -50,6 +50,26 @@ CI runs the same check on every commit of a pull request.
 
 - `bash tools/check-i18n.sh`: every user-visible string has a key in
   `src/i18n/en.sh`, `vi.sh` and `zh.sh`.
+- `tools/check-bash32.sh`: every tracked `*.sh` and `bin/macopt` (add a new
+  file with `git add` first) as the `/bin/bash` 3.2 macOS ships reads it:
+  `/bin/bash -n` on each, then a search, one line at a time, for bash 4 and 5
+  features (`declare -A`, `mapfile`, `${x,,}`, …) that 3.2 rejects only when
+  the line runs or gets wrong without an error. CI runs the same command.
+  The search knows nothing about quotes or here-documents: it can report
+  text that only looks like code (reword it) and code gated on a newer bash
+  version (write the 3.2 form alone), and it misses a feature split over
+  two lines, behind an escaped `$`, right after a `'`, built at run time or
+  on a line that starts with `#`, and a negative subscript outside `${ }`
+  (`a[-1]=x`). Of `${x:offset:length}` it misses a length that is negative
+  only once computed (`${x:1:0-1}`), may miss anything when the subscript
+  holds `]` or the offset holds a `?`, a backtick, a `${ }` inside a `${ }`
+  or parentheses more than two deep, and reports a length that starts with
+  `-` and is not negative (`${x:0:-1+${#x}}`: write `${#x}-1`). The lines
+  it must report ("bad") and must not ("ok") are in
+  `tests/cases/bash32.txt`.
+  Where `/bin/bash` is a newer bash, as on Linux, its `-n` says nothing
+  about 3.2. No check sees that under `set -u` an empty `"${a[@]}"` stops
+  3.2: write `${a[@]+"${a[@]}"}`.
 - `tests/run.sh`: the read-only cases run on your Mac (items that act as
   soon as they open are left out). Cases that change the Mac
   (`# kind: write`) only run on CI.
