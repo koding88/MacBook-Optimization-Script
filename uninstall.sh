@@ -187,11 +187,13 @@ if (( fixable > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/nu
         fi
     fi
 fi
-# Copies macopt made of the user's own files go too: name them, after Put
-# everything back, which can make one (an edited open file limit daemon).
+# Copies macopt made of the user's own files, and settings profiles Export
+# could not put on the Desktop, go too: name them, after Put everything back,
+# which can make one (an edited open file limit daemon).
 if (( purge )); then
     n=0
-    for x in "$STATE_DIR"/maxfiles-*.plist "$STATE_DIR"/home-permissions-*.txt; do
+    for x in "$STATE_DIR"/maxfiles-*.plist "$STATE_DIR"/home-permissions-*.txt \
+        "$STATE_DIR"/macopt-profile-*.txt; do
         [[ -e "$x" ]] || continue
         (( n == 0 )) && { say ""; say "--purge also deletes these copies; move them elsewhere first to keep them:"; }
         say "  • $x"
