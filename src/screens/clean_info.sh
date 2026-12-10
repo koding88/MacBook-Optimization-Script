@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # clean_info.sh — Cleanup group, the screens that look before anything is
-# removed: disk usage (read-only), snapshots and device backups (report
-# only), and Spotlight indexing (on, off, rebuild).
+# removed: disk usage (read-only), snapshots and device backups (Time
+# Machine local snapshots can be deleted, nothing else), and Spotlight
+# indexing (on, off, rebuild).
 
 # ================================================================ disk usage
 # Folders measured this session, so going back is instant. Rows are
@@ -534,18 +535,46 @@ snp_bk_date() {
     }'
 }
 
+# snp_names — the startup disk's Time Machine local snapshots, one name a
+# line; 1 when tmutil does not list them.
+snp_names() {
+    local out
+    out=$(tmutil listlocalsnapshots / 2>/dev/null) || return 1
+    printf '%s\n' "$out" | grep '^com\.apple\.TimeMachine\.'
+    return 0
+}
+
+# snp_purg — SNP_PURG, the Time Machine snapshots diskutil's plist marks
+# Purgeable (true), one name a line between newlines. Only a label: macOS
+# has misjudged this flag (Eclectic Light), and no Time Machine snapshot's
+# value was seen here (docs/research/verification/tm_local_snapshots.md).
+SNP_PURG=$'\n'
+snp_purg() {
+    local pb=/usr/libexec/PlistBuddy tmp vol j name
+    SNP_PURG=$'\n'
+    (( ${#SNP_TM[@]} > 0 )) && command -v diskutil > /dev/null 2>&1 && [[ -x "$pb" ]] || return 0
+    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    for vol in /System/Volumes/Data /; do
+        [[ -d "$vol" ]] && diskutil apfs listSnapshots -plist "$vol" > "$tmp" 2>/dev/null || continue
+        for (( j = 0; j < 1000; j++ )); do
+            "$pb" -c "Print :Snapshots:$j" "$tmp" > /dev/null 2>&1 < /dev/null || break
+            name=$("$pb" -c "Print :Snapshots:$j:SnapshotName" "$tmp" 2>/dev/null < /dev/null) || continue
+            [[ "$name" == com.apple.TimeMachine.* \
+                && "$("$pb" -c "Print :Snapshots:$j:Purgeable" "$tmp" 2>/dev/null < /dev/null)" == true ]] \
+                && SNP_PURG+="$name"$'\n'
+        done
+    done
+    rm -f "$tmp"
+}
+
 snp_collect() {
     local out line vol name seen=$'\n' d kb dev when
     SNP_TM_OK=0; SNP_TM=()
-    if command -v tmutil > /dev/null 2>&1; then
-        if out=$(tmutil listlocalsnapshots / 2>/dev/null); then
-            SNP_TM_OK=1
-            while IFS= read -r line; do
-                case "$line" in
-                    com.apple.TimeMachine.*) SNP_TM[${#SNP_TM[@]}]="$line" ;;
-                esac
-            done <<< "$out"
-        fi
+    if command -v tmutil > /dev/null 2>&1 && out=$(snp_names); then
+        SNP_TM_OK=1
+        while IFS= read -r line; do
+            [[ -n "$line" ]] && SNP_TM[${#SNP_TM[@]}]="$line"
+        done <<< "$out"
     fi
 
     SNP_AP_OK=0; SNP_SYS=0; SNP_APPLE=(); SNP_THIRD=()
@@ -566,6 +595,7 @@ snp_collect() {
             done < <(printf '%s\n' "$out" | sed -n 's/^[|[:space:]]*Name:[[:space:]]*//p')
         done
     fi
+    snp_purg
 
     # Without Full Disk Access the folder says "Operation not permitted".
     SNP_BK=none; SNP_BKN=(); SNP_BKV=(); SNP_BKKB=0
@@ -600,6 +630,17 @@ snp_list() { # snp_list <colour> <text> — one dotted line, cut to the pane
     printf '  %s%s%s %s\n' "$1" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$2")"
 }
 
+snp_tm_rows() { # snp_tm_rows <name>... — their dates, the first 12
+    local i n=$# d
+    for (( i = 1; i <= n && i <= 12; i++ )); do
+        d=$(snp_tm_date "${!i}")
+        [[ "$SNP_PURG" == *$'\n'"${!i}"$'\n'* ]] && d+="  ($(t K_snp_purg))"
+        snp_list "$C_BLUE" "$d"
+    done
+    (( n > 12 )) && printf '    %s%s%s\n' "$C_MUTED" "$(printf "$(t K_snp_more)" "$(( n - 12 ))")" "$C_RESET"
+    return 0
+}
+
 snp_draw() {
     local i n v nw
     note "$(t K_snp_body)"
@@ -615,11 +656,7 @@ snp_draw() {
     elif (( ${#SNP_TM[@]} == 0 )); then
         ok "$(t K_snp_tm_none)"
     else
-        n=${#SNP_TM[@]}
-        for (( i = 0; i < n && i < 12; i++ )); do
-            snp_list "$C_BLUE" "$(snp_tm_date "${SNP_TM[i]}")"
-        done
-        (( n > 12 )) && printf '    %s%s%s\n' "$C_MUTED" "$(printf "$(t K_snp_more)" "$(( n - 12 ))")" "$C_RESET"
+        snp_tm_rows "${SNP_TM[@]}"
     fi
     printf '\n'
     note "$(t K_snp_tm_note)"
@@ -669,8 +706,135 @@ snp_draw() {
     note "$(t K_snp_bk_where)"
 }
 
+# Not view_static_ask: its hint speaks of details, and this screen offers a
+# delete, drawn greyed with its reason when it cannot run.
 screen_snap() {
-    view_static snp_collect snp_draw
+    while :; do
+        if (( UI_COLOR == 1 )); then
+            act_open ""
+            printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
+        fi
+        snp_collect
+        act_open ""
+        snp_draw
+        printf '\n'
+        if (( ${#SNP_TM[@]} > 0 )); then
+            ui_item 1 "$(t K_snp_o_del)"
+        elif ! command -v tmutil > /dev/null 2>&1; then
+            ui_item_off 1 "$(t K_snp_o_del)" "$(t K_snp_o_cmd)"
+        elif (( SNP_TM_OK == 0 )); then
+            ui_item_off 1 "$(t K_snp_o_del)" "$(t K_snp_o_unk)"
+        else
+            ui_item_off 1 "$(t K_snp_o_del)" "$(t K_snp_o_none)"
+        fi
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) (( ${#SNP_TM[@]} > 0 )) && snp_tm_delete ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# snp_free — free KB of the startup disk's data volume as df sees it, or
+# nothing. The only number shown around a delete: macOS frees the space in
+# the background and counts it as available already, so no amount is promised.
+snp_free() {
+    local vol=/ avail=""
+    [[ -d /System/Volumes/Data ]] && vol=/System/Volumes/Data
+    read -r _ _ _ avail _ <<< "$(df -k "$vol" 2>/dev/null | tail -n 1)"
+    [[ "$avail" =~ ^[0-9]+$ ]] && printf '%s' "$avail"
+    return 0
+}
+
+snp_kb() { # snp_kb <KB or ""> — a size, or ? when df gave none
+    if [[ -n "$1" ]]; then fmt_bytes "$(( $1 * 1024 ))" 1000; else printf '?'; fi
+}
+
+# snp_gone <name>... — read-back: 0 when tmutil lists none of them any more.
+# Time Machine may add a new one meanwhile: only these names count.
+snp_gone() {
+    local now s n=0
+    now=$(snp_names) || { printf '%s\n' "$(t K_snp_e_list)"; return 1; }
+    for s in "$@"; do
+        grep -qxF -- "$s" <<< "$now" && n=$(( n + 1 ))
+    done
+    (( n == 0 )) && return 0
+    printf '%s\n' "$(printf "$(t K_snp_e_left)" "$n")"
+    return 1
+}
+
+# snp_tm_delete — every Time Machine local snapshot of the startup disk, in
+# one `tmutil deletelocalsnapshots /` (the date form deletes on every mounted
+# disk). Cannot be undone, so never in Quick optimize or Put everything back.
+# Whether it needs root is unknown: tried as the user first, then with sudo
+# only when the snapshots are still there (docs/research/verification/
+# tm_local_snapshots.md).
+# snp_tm_idle — 0 when `tmutil status` says no backup runs; otherwise prints
+# the key that says why not. Only that answer lets a delete go ahead: an
+# unreadable status is not taken for "not running".
+snp_tm_idle() {
+    local out
+    out=$(tmutil status 2>/dev/null) || out=""
+    case "$out" in
+        *"Running = 0"*) return 0 ;;
+        *"Running = 1"*) printf K_snp_del_busy ;;
+        *) printf K_snp_del_unk ;;
+    esac
+    return 1
+}
+
+snp_tm_delete() {
+    local rc out line names=() free0 why
+    act_open "$(t K_snp_del_body)"
+    why=$(snp_tm_idle) || { act_cancel "$(t "$why")"; return 0; }
+    out=$(snp_names) || { act_cancel "$(t K_snp_e_list)"; return 0; }
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && names[${#names[@]}]="$line"
+    done <<< "$out"
+    if (( ${#names[@]} == 0 )); then
+        act_cancel "$(t K_snp_tm_none)"
+        return 0
+    fi
+    snp_tm_rows "${names[@]}"
+    printf '\n'
+    free0=$(snp_free)
+    mon_row "$(t K_spa_free)" "$(snp_kb "$free0")"
+    printf '\n'
+    finding "$C_RED" "$(t K_snp_del_warn)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    # A backup may have started while the question was open: read it again.
+    why=$(snp_tm_idle) || { act_cancel "$(t "$why")"; return 0; }
+    printf '\n'
+    task_run "$(t K_snp_s_del)" tmutil deletelocalsnapshots /
+    task_run "$(t K_ds_s_verify)" snp_gone "${names[@]}"
+    rc=$?
+    if (( rc != 0 )); then
+        printf '\n'
+        if auth_sudo; then
+            # A backup may have started during the first try or the password:
+            # read its state again, as before the question.
+            if snp_tm_idle > /dev/null; then
+                # The card shows why the admin attempt failed, not the first one.
+                : > "$TASK_ERR"
+                task_run "$(t K_snp_s_root)" sudo -n tmutil deletelocalsnapshots /
+                task_run "$(t K_ds_s_verify)" snp_gone "${names[@]}"
+                rc=$?
+            else
+                note "$(t K_snp_e_busy)"
+            fi
+        else
+            note "$(t K_snp_e_auth)"
+        fi
+    fi
+    # The card keeps the first failing step's output: add the read-back's
+    # count of what is still there when a delete step failed before it.
+    (( rc != 0 )) && ! grep -qxF -- "$(tail -n 1 "$TASK_LOG")" "$TASK_ERR" && cat "$TASK_LOG" >> "$TASK_ERR"
+    printf '\n'
+    mon_row "$(t K_snp_free0)" "$(snp_kb "$free0")"
+    mon_row "$(t K_snp_free1)" "$(snp_kb "$(snp_free)")"
+    act_result "$rc" K_act_run "$(printf "$(t K_snp_ok)" "${#names[@]}")"
 }
 
 # ================================================================ Spotlight

@@ -1,8 +1,9 @@
 # kind: write
-# Cleanup › Snapshots, iPhone backups is report only. Make a local Time
-# Machine snapshot (tmutil) and a fake device backup, check the screen lists
-# them as tmutil and the backup's Info.plist say, remove both, check the
-# screen no longer does.
+# Cleanup › Snapshots, iPhone backups. Make a local Time Machine snapshot
+# (tmutil) and a fake device backup, check the screen lists them as tmutil
+# and the backup's Info.plist say, remove both (the snapshot with the
+# screen's own Delete all local snapshots when the runner had none before),
+# check the screen no longer does.
 
 BK="$HOME/Library/Application Support/MobileSync/Backup"
 DEV="$BK/00000000-MACOPTTEST"
@@ -67,7 +68,32 @@ key q
 EOF
 
 # 3. Remove both; the screen follows, in Chinese at 50 columns.
-if [[ -n "$tm_new" ]]; then
+if [[ -n "$tm_new" && -z "$tm_before" ]]; then
+    # Every local snapshot is this case's own: the screen deletes them all,
+    # as the user first and with sudo only when they are still there.
+    check "deleted through the screen" drive en 78 <<EOF
+key 5
+key 7
+expect Delete all local snapshots
+key 1
+expect This cannot be undone
+key y
+expect Done
+key
+home
+key q
+EOF
+    if grep -aqF 'Deleting them with admin rights' "$CASE_OUT/drive$DRIVE_N.en.78.log"; then
+        printf '     tmutil deletelocalsnapshots / needed sudo on this runner\n'
+    else
+        printf '     tmutil deletelocalsnapshots / worked as the user on this runner\n'
+    fi
+    # The screen failed: still remove this case's own snapshot.
+    if tm_list | grep -qxF "$tm_new"; then
+        d="${tm_new#com.apple.TimeMachine.}"
+        sudo -n tmutil deletelocalsnapshots "${d%.local}" > /dev/null 2>&1
+    fi
+elif [[ -n "$tm_new" ]]; then
     d="${tm_new#com.apple.TimeMachine.}"
     sudo -n tmutil deletelocalsnapshots "${d%.local}" > /dev/null 2>&1
 fi

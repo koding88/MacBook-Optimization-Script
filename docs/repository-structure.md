@@ -46,7 +46,7 @@ MacBook-Optimization-Script/
 │       ├── cleanup.sh          .DS_Store on network drives (with undo)
 │       ├── clean_cache.sh      App caches, developer caches (and Xcode extras), old logs
 │       ├── clean_files.sh      Trash, installers, build folders (to the Trash or out of Time Machine), large files, old downloads; uninstall an app, or the files of one already deleted
-│       ├── clean_info.sh       Disk usage (and outside your folders), snapshots, device backups, Spotlight
+│       ├── clean_info.sh       Disk usage (and outside your folders), snapshots (deletes Time Machine local ones), device backups, Spotlight
 │       ├── clean_ai.sh         AI models: sizes of models and agent data; ollama rm and hf cache rm
 │       ├── monitor.sh          Monitoring group (live screens, "Mac slow or hot")
 │       ├── security.sh         Security status, MDM check, launchd items (read-only); shared "What to do" advice and view_static
