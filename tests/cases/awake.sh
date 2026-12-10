@@ -12,14 +12,18 @@ sleep_off() { pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit
 sd_before=$(sleep_off)
 check "no keep-awake running" eq "$(caff_pid)" ""
 
-# 1. Keep awake for 30 minutes; it runs in the background for 60 s while
-# this shell looks at it, then Enter stops it.
-drive en 78 > "$CASE_OUT/keep.out" 2>&1 <<'EOF' &
+# 1. Keep awake for 30 minutes; it runs in the background until this shell
+# has looked at it (it then creates "looked"), and Enter stops it. A fixed
+# 60 s idled 33.6-57.2 s after this shell was done (16 runner logs of runs
+# 46785011344, 46821170753, 47013415598, 47017589661).
+drive en 78 > "$CASE_OUT/keep.out" 2>&1 <<EOF &
 key 2
 key 2
 key 1
 expect Time left
-sleep 60
+timeout 300
+wait $CASE_OUT/looked
+timeout 120
 key
 expect Keeps the Mac
 home
@@ -49,6 +53,7 @@ key
 home
 key q
 EOF
+: > "$CASE_OUT/looked"
 
 wait "$bg"
 rc=$?

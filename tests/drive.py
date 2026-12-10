@@ -8,6 +8,8 @@ Steps, one per line:
   expect <re>    wait until the output since the last key matches <re>
                  (colours stripped); fails after the timeout
   sleep <sec>    wait that long
+  wait <path>    keep reading until <path> exists (another shell is done
+                 looking); fails after the timeout
   timeout <sec>  timeout for the next waits (default 120)
   home           press 0 until the main menu shows (at most 6 times)
   run <command>  wait until the screen is still, then run a shell command
@@ -121,6 +123,14 @@ for step in steps:
             if time.time() > end or not alive:
                 fail(2, 'no match for /%s/' % arg)
             pump(0.1)
+    elif cmd == 'wait':
+        end = time.time() + limit
+        while not os.path.exists(arg):
+            if not alive:
+                fail(3, 'macopt ended before "%s"' % step)
+            if time.time() > end:
+                fail(2, 'no %s within %ds' % (arg, limit))
+            pump(0.2)
     elif cmd == 'home':
         for _ in range(6):
             quiet()
