@@ -117,6 +117,10 @@ own screen, with one admin prompt when a step needs it.
   Time Machine: only the ones you pick, kept for Undo and `R`, and a mark
   macopt did not add is never removed. A tool that deletes and remakes the
   folder (`npm ci`) brings it back into the backup.
+  The stores of developer tools (npm, pnpm, Go, Homebrew, uv, bun, Hugging
+  Face) are cleaned only by each tool's own command; for Docker that is its
+  build cache unused for 7 days and untagged images, never containers,
+  volumes or tagged images.
 - **Real results.** Every step shows its own exit status (`✓`, or `✗` with
   the error). Nothing reports a success it did not see.
 - **Undo.** Most settings keep their original value before they change, and

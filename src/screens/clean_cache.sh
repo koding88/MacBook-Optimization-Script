@@ -319,8 +319,11 @@ cc_delete() {
 # ---------------------------------------------------------------- developer caches
 # Rows in this order. Tools are found with command -v and readlink only; one
 # is run (read-only, outside any project, no stdin) only when it is not a
-# corepack shim, which would download.
-DC_IDS=(npm pnpm go brew dd sim)
+# corepack shim, which would download. uv, bun, Hugging Face and Docker
+# come last, so the numbers of the older rows stay
+# (docs/research/verification/dev_caches.md).
+DC_IDS=(npm pnpm go brew dd sim uv bun hf docker)
+DC_DK=(docker)   # docker, pinned to the context that was read (dc_dk_pin)
 
 dc_name() {
     case "$1" in
@@ -330,6 +333,10 @@ dc_name() {
         brew) t K_dc_n_brew ;;
         dd)   t K_dc_n_dd ;;
         sim)  t K_dc_n_sim ;;
+        uv)   t K_dc_n_uv ;;
+        bun)  t K_dc_n_bun ;;
+        hf)   t K_dc_n_hf ;;
+        docker) t K_dc_n_docker ;;
     esac
 }
 
@@ -341,6 +348,10 @@ dc_eff() {
         brew) t K_dc_e_brew ;;
         dd)   t K_dc_e_dd ;;
         sim)  t K_dc_e_sim ;;
+        uv)   t K_dc_e_uv ;;
+        bun)  t K_dc_e_bun ;;
+        hf)   t K_dc_e_hf ;;
+        docker) t K_dc_e_docker ;;
     esac
 }
 
@@ -352,10 +363,157 @@ dc_cmd() {
         brew) printf '$ brew cleanup --prune=30' ;;
         dd)   t K_dc_c_dd ;;
         sim)  printf '$ xcrun simctl delete unavailable' ;;
+        uv)   printf '$ uv cache prune' ;;
+        bun)  printf '$ bun pm cache prune' ;;
+        hf)   printf '$ hf cache prune --yes --cache-dir %s' "$(tilde "${DC_P[8]}")" ;;
+        # As pinned by dc_dk_read: shown only for a row that can be picked.
+        docker) printf '$ %s builder prune -f --filter until=168h; %s image prune -f' "${DC_DK[*]}" "${DC_DK[*]}" ;;
     esac
 }
 
 dc_in() { (cd / && exec "$@") < /dev/null; }   # a tool, away from any project
+
+# dc_in_limit <seconds> <command...> — dc_in, stopped after that long (124):
+# macOS has no timeout(1). Used for the Docker engine, which may not answer.
+# The limit is clock time (SECONDS, whole seconds, so <seconds> to one more):
+# counting the 0.1 s sleeps ran long on a slow Mac, where each also forks.
+dc_in_limit() {
+    local end=$(( SECONDS + $1 + 1 )) pid
+    shift
+    (cd / && exec "$@") < /dev/null &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if (( SECONDS >= end )); then
+            kill "$pid" 2>/dev/null
+            wait "$pid" 2>/dev/null
+            return 124
+        fi
+        sleep 0.1
+    done
+    wait "$pid"
+}
+
+# dc_bun_new — bun 1.4 or newer: 1.3.14's documentation has no
+# "bun pm cache prune", today's has it (dev_caches.md §2). The version is read,
+# never "prune --help": an older bun may not know --help there.
+dc_bun_new() {
+    local v
+    v=$(dc_in bun --version 2>/dev/null | tail -n 1)
+    [[ "$v" =~ ^([0123456789]+)\.([0123456789]+) ]] || return 1
+    (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= 4) ))
+}
+
+# dc_hf_prune — this hf has "cache prune" with --dry-run, --cache-dir and
+# --yes, which the prune needs as it gets no terminal (huggingface_hub 1.x);
+# older ones have no prune and refuse it. Never its update check, which asks
+# PyPI (dev_caches.md §3).
+dc_hf_prune() {
+    local h
+    h=$(dc_in env HF_HUB_DISABLE_UPDATE_CHECK=1 hf cache prune --help 2>/dev/null) || return 1
+    grep -q -- '--dry-run' <<< "$h" && grep -q -- '--cache-dir' <<< "$h" && grep -q -- '--yes' <<< "$h"
+}
+
+# dc_si_kb <size> — a size as Docker prints it ("5.5GB", "400MB", "0B";
+# powers of 1000) in KB of 1024 bytes, like du; 1 when it is not one
+dc_si_kb() {
+    [[ "$1" =~ ^([0123456789]+(\.[0123456789]+)?)(B|kB|KB|MB|GB|TB|PB)$ ]] || return 1
+    awk -v n="${BASH_REMATCH[1]}" -v u="${BASH_REMATCH[3]}" 'BEGIN {
+        m["B"] = 1; m["kB"] = 1e3; m["KB"] = 1e3; m["MB"] = 1e6; m["GB"] = 1e9
+        m["TB"] = 1e12; m["PB"] = 1e15
+        printf "%d", n * m[u] / 1024
+    }'
+}
+
+# dc_dk_df — "<images + build cache KB> <reclaimable build cache KB>" from
+# docker system df; 1 when the engine does not answer within 10 s, 2 when it
+# prints something else. The images' own reclaimable column also counts
+# tagged images that image prune keeps, so it is not used.
+dc_dk_df() {
+    local out ty sz rc img="" bc="" bcr="" k
+    out=$(dc_in_limit 10 "${DC_DK[@]}" system df --format '{{.Type}}\t{{.Size}}\t{{.Reclaimable}}' 2>/dev/null) || return 1
+    while IFS=$'\t' read -r ty sz rc; do
+        case "$ty" in
+            Images)        img=$(dc_si_kb "$sz") || return 2 ;;
+            "Build Cache") bc=$(dc_si_kb "$sz") || return 2
+                           k=$(dc_si_kb "${rc%% *}") || return 2
+                           bcr=$k ;;
+        esac
+    done <<< "$out"
+    [[ -n "$img" && -n "$bc" && -n "$bcr" ]] || return 2
+    printf '%s %s' "$(( img + bc ))" "$bcr"
+}
+
+# dc_dk_kb — images + build cache in KB, measured before and after
+dc_dk_kb() {
+    local v
+    v=$(dc_dk_df) || return 1
+    printf '%s' "${v%% *}"
+}
+
+# dc_dk_where — the engine docker would use now: DC_DKH its host
+# (DOCKER_HOST first, as the docker CLI does; empty when it could not be
+# read), DC_DKC the current context's name when a plain word. Returns 124
+# when docker did not answer in time, other non-zero when context inspect
+# failed (a docker CLI without contexts).
+dc_dk_where() {
+    local out rc=0
+    DC_DKC=""
+    DC_DKH="${DOCKER_HOST:-}"
+    if [[ -z "$DC_DKH" ]]; then
+        out=$(dc_in_limit 10 docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null) || rc=$?
+        (( rc == 0 )) && DC_DKH=$(tail -n 1 <<< "$out")
+    fi
+    [[ "$DC_DKH" == unix://* ]] || return "$rc"
+    DC_DKC=$(dc_in_limit 10 docker context show 2>/dev/null | tail -n 1)
+    [[ "$DC_DKC" =~ ^[A-Za-z0123456789_.+-]+$ ]] || DC_DKC=""
+    return 0
+}
+
+# dc_dk_pin — every later docker command goes to the context just read, so
+# a "docker context use" elsewhere cannot send it to another engine. Not
+# with DOCKER_HOST: --context would override it.
+dc_dk_pin() {
+    DC_DK=(docker)
+    [[ -z "${DOCKER_HOST:-}" && -n "$DC_DKC" ]] && DC_DK=(docker --context "$DC_DKC")
+    return 0
+}
+
+# dc_dk_read — DC_WHY[9] empty when Docker can be offered: the engine of the
+# current context is on this Mac (a unix socket) and answers. Sets DC_P[9]
+# (the context), DC_DKB (reclaimable build cache KB), DC_DKN (untagged images).
+# "Not on this Mac" only for a host that was read and is not a unix socket.
+dc_dk_read() {
+    local rc v n
+    DC_P[9]=""; DC_K[9]=""; DC_PT[9]=0; DC_WHY[9]=""; DC_DKB=""; DC_DKN=""
+    dc_tool docker; rc=$?
+    if (( rc != 0 )); then
+        dc_row 9 docker "$rc" ""
+        return 0
+    fi
+    dc_dk_where; rc=$?
+    if [[ -z "$DC_DKH" ]]; then
+        (( rc == 124 )) && DC_WHY[9]="$(t K_dc_r_engine)" || DC_WHY[9]="$(t K_dc_r_odd)"
+        return 0
+    fi
+    if [[ "$DC_DKH" != unix://* ]]; then
+        DC_WHY[9]="$(t K_dc_r_remote)"
+        return 0
+    fi
+    DC_P[9]="$DC_DKC"
+    dc_dk_pin
+    v=$(dc_dk_df); rc=$?
+    if (( rc != 0 )); then
+        (( rc == 2 )) && DC_WHY[9]="$(t K_dc_r_odd)" || DC_WHY[9]="$(t K_dc_r_engine)"
+        return 0
+    fi
+    DC_DKB="${v#* }"
+    n=$(dc_in_limit 10 "${DC_DK[@]}" images -q --filter dangling=true 2>/dev/null) || { DC_WHY[9]="$(t K_dc_r_engine)"; return 0; }
+    DC_DKN=$(printf '%s\n' "$n" | grep -c '[0123456789abcdef]')
+    if (( DC_DKB == 0 && DC_DKN == 0 )); then
+        DC_WHY[9]="$(t K_dc_r_none)"
+    fi
+    return 0
+}
 
 # dc_rm_dd — what is inside DerivedData, each entry through cl_rm. Not
 # cl_rm_inside: it refuses a folder that is itself one of cl_roots.
@@ -443,6 +601,47 @@ dc_read() {
         DC_K[5]=$(cl_kb "${DC_P[5]}")
         (( $? == 2 )) && DC_PT[5]=1
     fi
+
+    # Quick optimize offers none of the rows below: it does not ask them.
+    if [[ "${1:-}" == qo ]]; then
+        for (( rc = 6; rc <= 9; rc++ )); do
+            DC_P[rc]=""; DC_K[rc]=""; DC_PT[rc]=0; DC_WHY[rc]="qo"
+        done
+        return 0
+    fi
+
+    dc_tool uv; rc=$?; p=""
+    (( rc == 0 )) && p=$(dc_in uv cache dir 2>/dev/null | tail -n 1)
+    [[ "$p" == /* ]] || p=""
+    dc_row 6 uv "$rc" "$p"
+
+    dc_tool bun; rc=$?; p=""
+    if (( rc == 0 )) && ! dc_bun_new; then
+        DC_P[7]=""; DC_K[7]=""; DC_PT[7]=0; DC_WHY[7]="$(t K_dc_r_old)"
+    else
+        (( rc == 0 )) && p=$(dc_in bun pm cache 2>/dev/null | tail -n 1)
+        [[ "$p" == /* ]] || p=""
+        dc_row 7 bun "$rc" "$p"
+    fi
+
+    # The folder huggingface_hub documents, in its order; the prune is given
+    # the same folder (--cache-dir), so what is shown is what is pruned
+    # (dev_caches.md §3).
+    dc_tool hf; rc=$?
+    p="${HF_HUB_CACHE:-${HUGGINGFACE_HUB_CACHE:-${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}/hub}}"
+    [[ "$p" == /* ]] || p=""
+    if (( rc == 0 )) && ! dc_hf_prune; then
+        DC_P[8]=""; DC_K[8]=""; DC_PT[8]=0; DC_WHY[8]="$(t K_dc_r_old)"
+    else
+        dc_row 8 hf "$rc" "$p"
+    fi
+
+    dc_dk_read
+}
+
+# dc_dk_what — what Docker's two commands may remove, as measured
+dc_dk_what() {
+    printf "$(t K_dc_dk_what)" "$DC_DKN" "$(cl_size "$DC_DKB")"
 }
 
 dc_draw() {
@@ -451,7 +650,13 @@ dc_draw() {
     act_open "$(t K_dc_body)"
     for (( i = 0; i < ${#DC_IDS[@]}; i++ )); do
         id=${DC_IDS[i]}
-        if [[ -z "${DC_WHY[i]}" ]]; then
+        if [[ -z "${DC_WHY[i]}" && "$id" == docker ]]; then
+            DC_SEL[${#DC_SEL[@]}]=$i
+            ui_item "${#DC_SEL[@]}" "$(dc_name "$id")" "${DC_P[i]}"
+            cc_sub "$(dc_cmd "$id")"
+            cc_sub "$(dc_dk_what)"
+            cc_sub "$(dc_eff "$id")"
+        elif [[ -z "${DC_WHY[i]}" ]]; then
             DC_SEL[${#DC_SEL[@]}]=$i
             ui_item "${#DC_SEL[@]}" "$(dc_name "$id")" "$(cc_kb_size "${DC_K[i]}" "${DC_PT[i]}") $G_SEP $(tilde "${DC_P[i]}")"
             cc_sub "$(dc_cmd "$id")"
@@ -487,12 +692,20 @@ screen_devcache() {
 }
 
 dc_clean() {
-    local j i id rc=0 r b a before=0 after=0 ran=0 kb=0 pt=0
+    local j i id rc=0 r k b a before=0 after=0 ran=0 kb=0 pt=0 dk=0 unk=0
     act_open ""
     section "$(t K_dc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
     for j in "${CL_PICK[@]}"; do
         i=${DC_SEL[j]}; id=${DC_IDS[i]}
+        if [[ "$id" == docker ]]; then
+            # Docker has no folder: what it may remove, not a size to add up.
+            printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$(dc_name "$id")")"
+            cc_sub "$(dc_cmd "$id")"
+            cc_sub "$(dc_dk_what)"
+            dk=1
+            continue
+        fi
         printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" \
             "$(trunc_text "$(( W - 4 ))" "$(dc_name "$id") $G_SEP $(cc_kb_size "${DC_K[i]}" "${DC_PT[i]}")")"
         cc_sub "$(dc_cmd "$id")"
@@ -500,13 +713,28 @@ dc_clean() {
         (( DC_PT[i] == 1 )) && pt=1
     done
     printf '\n'
-    note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cc_kb_size "$kb" "$pt")")"
+    # Most rows remove only part of their store: K_dc_sel, not K_cc_sel.
+    (( ${#CL_PICK[@]} > dk )) && note "$(printf "$(t K_dc_sel)" "$(( ${#CL_PICK[@]} - dk ))" "$(cc_kb_size "$kb" "$pt")")"
+    (( dk == 1 )) && note "$(t K_dc_dk_sel)"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     printf '\n'
 
     for j in "${CL_PICK[@]}"; do
         i=${DC_SEL[j]}; id=${DC_IDS[i]}
-        b=$(cl_kb "${DC_P[i]}")
+        if [[ "$id" == docker ]]; then
+            # The context may have changed since the list ("docker context
+            # use" in another terminal): never prune an engine not shown.
+            dc_dk_where
+            if [[ "$DC_DKH" != unix://* || "$DC_DKC" != "${DC_P[i]}" ]]; then
+                finding "$C_YELLOW" "$(t K_dc_now_ctx)"
+                ACT_LEFT=$(( ACT_LEFT + 1 ))
+                continue
+            fi
+            dc_dk_pin
+            b=$(dc_dk_kb)
+        else
+            b=$(cl_kb "${DC_P[i]}")
+        fi
         r=0
         case "$id" in
             npm)  task_run "npm cache clean --force" \
@@ -523,20 +751,46 @@ dc_clean() {
                 fi
                 task_run "$(dc_name dd)" dc_rm_dd || r=$? ;;
             sim)  task_run "xcrun simctl delete unavailable" dc_in xcrun simctl delete unavailable || r=$? ;;
+            # uv may wait up to 5 minutes for another uv to let go of the cache.
+            uv)   task_run "uv cache prune" dc_in uv cache prune || r=$? ;;
+            bun)  task_run "bun pm cache prune" dc_in bun pm cache prune || r=$? ;;
+            hf)   task_run "hf cache prune --yes --cache-dir" dc_in env HF_HUB_DISABLE_UPDATE_CHECK=1 \
+                      hf cache prune --yes --cache-dir "${DC_P[i]}" || r=$? ;;
+            # The builder named after the context is the engine's own, the
+            # one docker system df measures (dev_caches.md §4). Never -a, never
+            # volumes, containers or the disk image.
+            docker)
+                if [[ -n "${DC_P[i]}" ]]; then
+                    task_run "docker builder prune" dc_in env BUILDX_BUILDER="${DC_P[i]}" \
+                        "${DC_DK[@]}" builder prune -f --filter until=168h || r=$?
+                else
+                    task_run "docker builder prune" dc_in "${DC_DK[@]}" builder prune -f --filter until=168h || r=$?
+                fi
+                task_run "docker image prune" dc_in "${DC_DK[@]}" image prune -f || { k=$?; (( r == 0 )) && r=$k; } ;;
         esac
         (( r == 0 )) || rc=$r
         ran=$(( ran + 1 ))
-        a=$(cl_kb "${DC_P[i]}")
-        # npm and Go remove the folder itself: gone means nothing is left.
-        [[ -z "$a" && ! -e "${DC_P[i]}" && ! -L "${DC_P[i]}" ]] && a=0
+        if [[ "$id" == docker ]]; then
+            a=$(dc_dk_kb)
+        else
+            a=$(cl_kb "${DC_P[i]}")
+            # npm and Go remove the folder itself: gone means nothing is left.
+            [[ -z "$a" && ! -e "${DC_P[i]}" && ! -L "${DC_P[i]}" ]] && a=0
+        fi
         printf '    %s%s%s\n' "$C_MUTED" \
             "$(trunc_text "$(( W - 4 ))" "$(cl_size "${b:-}") → $(cl_size "${a:-}")")" "$C_RESET"
+        # Not measured before or after: not counted, and the card says so.
+        [[ -n "$b" && -n "$a" ]] || unk=1
         before=$(( before + ${b:-0} ))
         after=$(( after + ${a:-${b:-0}} ))
     done
     (( ran > 0 )) || { act_cancel "$(t K_cancelled)"; return 0; }
     (( before > after )) || after=$before
-    cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")"
+    if (( unk == 1 )); then
+        cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")" "$(t K_dc_unmeasured)"
+    else
+        cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")"
+    fi
 }
 
 # ---------------------------------------------------------------- old logs
