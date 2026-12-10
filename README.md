@@ -81,7 +81,7 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 | **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
-| **5 Cleanup** | Disk usage · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups · .DS_Store on network drives · Spotlight · AI models |
+| **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups · .DS_Store on network drives · Spotlight · AI models |
 | **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
 | **7 Monitoring** | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot (live) |
 | **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
@@ -180,6 +180,15 @@ change it keeps track of, asks once, and runs each screen's own Undo, one
 after the other; whatever does not go back is listed at the end. A display
 resolution is put back on its own screen, because you have to see the trial.
 The few things that cannot be undone say so before they run.
+
+**Why is System Data so big, and can macopt shrink it?**
+Storage settings puts there whatever it cannot place elsewhere, and its
+number cannot be rebuilt from outside. *Disk usage › Outside your folders*
+only reads: it shows macOS's own volumes, then the big system folders it can
+measure without a password (sleep image, system log, system downloads,
+temporary files, iOS updates, Xcode device support; the Spotlight index is
+named but cannot be read), each with what it is and which screen deals with
+it. It deletes nothing there.
 
 **Where does it keep its files?**
 History and saved values in `~/Library/Application Support/macopt`, the
