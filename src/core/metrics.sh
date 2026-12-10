@@ -217,7 +217,9 @@ net_bytes() {
 # THERM_LIMIT: Intel speed limit or empty. THERM_OK: 1 when macOS reports
 # full speed or warning level 0 (normal), 0 when it reports a limit or a
 # higher level, 2 when it reports none ("No ... has been recorded", as on
-# Apple silicon, or no output): unknown, not normal.
+# Apple silicon, or no output): unknown, not normal. THERM_PM keeps what
+# pmset alone said; THERM_OK is then 0 also when the pressure level below
+# is Heavy or higher.
 therm_read() {
     local out lvl
     out=$(pmset -g therm 2>/dev/null)
@@ -234,5 +236,39 @@ therm_read() {
             (( lvl == 0 )) && THERM_OK=1
         fi
     fi
+    THERM_PM=$THERM_OK
+    therm_press_read
+    # Heavy (2) or higher: macOS says it is cutting performance for heat.
+    # Nominal (0) never makes an unknown state normal: macOS reports 0 too
+    # when it has no level.
+    [[ "$THERM_PRESS" == [234] ]] && THERM_OK=0
+    return 0
+}
+
+# therm_press_read — the thermal pressure level macOS posts for apps
+# (kOSThermalNotificationPressureLevelName, libkern/OSThermalNotification.h:
+# 0 Nominal, 1 Moderate, 2 Heavy, 3 Trapping, 4 Sleeping) and the thermal
+# part of the System Load Advisory (pmset -g sysload: Great, OK, Bad;
+# IOPMLib.h). Both without root. notifyutil -g prints 0 for a key nobody
+# posts, so 0 is not proof of anything.
+# Research: docs/research/verification/thermal_pressure.md.
+# THERM_PRESS: 0-4, the digits of a level macopt does not know, or empty
+# (no notifyutil, no answer, or not a number). THERM_PEAK: the highest
+# level 0-4 read while macopt runs (collectors run in the main shell).
+# THERM_LOAD: Great, OK, Bad or empty.
+THERM_PEAK=""
+therm_press_read() {
+    local v=""
+    if command -v notifyutil > /dev/null 2>&1; then
+        v=$(notifyutil -g com.apple.system.thermalpressurelevel 2>/dev/null \
+            | awk '$1 == "com.apple.system.thermalpressurelevel" { print $2; exit }')
+    fi
+    [[ "$v" =~ ^[0123456789]{1,3}$ ]] || v=""
+    THERM_PRESS=$v
+    if [[ "$v" == [01234] ]] && { [[ -z "$THERM_PEAK" ]] || (( v > THERM_PEAK )); }; then
+        THERM_PEAK=$v
+    fi
+    THERM_LOAD=$(pmset -g sysload 2>/dev/null | awk -F'= *' '/^ *- thermal level =/ { print $2; exit }')
+    [[ "$THERM_LOAD" == Great || "$THERM_LOAD" == OK || "$THERM_LOAD" == Bad ]] || THERM_LOAD=""
     return 0
 }
