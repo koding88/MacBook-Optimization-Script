@@ -192,6 +192,14 @@ jobs:
             export TEST_SKIP=walk
           fi
           tests/run.sh ${CASES:-}
+      - name: Names an artifact can hold
+        # Cases make files named like the real ones (an Ollama blob
+        # tiny:latest, a ByHost domain, a home path with * or a newline);
+        # the upload refuses a path with " : < > | * ? or a line break. Each
+        # one removed is named in the log.
+        if: always() && needs.changes.outputs.code != 'false'
+        run: |
+          find out -depth -name $'*[":<>|*?\r\n]*' -print -exec rm -rf {} + 2>/dev/null || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always() && needs.changes.outputs.code != 'false'
         with:
