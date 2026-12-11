@@ -149,12 +149,48 @@ tw_steps() {
         fi
     done
     for p in $TW_PENDING; do
-        task_run "$(printf "$(t K_tw_s_restart)" "$p")" killall "$p"
+        task_run "$(printf "$(t K_tw_s_restart)" "$p")" tw_kick "$p"
         r=$?
         (( r != 0 && rc == 0 )) && rc=$r
     done
     TW_PENDING=""
     return "$rc"
+}
+
+# tw_kick <process> — restart the user's Dock, Finder or SystemUIServer:
+# killall, then wait up to 5 s for the old process to end, and kill -KILL
+# it while it is still that process, as Restart a service does. A stuck one
+# never handles the quit request, and launchd starts a new one only once it
+# has ended. The PIDs come from killall -d (it sends nothing), so they are
+# the processes killall itself matches. Fails when one of them stays. When
+# killall -d lists none it understands, the step is only killall, as before.
+tw_kick() {
+    local pids p n
+    pids=$(killall -d "$1" 2>/dev/null | sed -n 's/^sig:.*[ ,]pid:\([0123456789][0123456789]*\).*/\1/p')
+    killall "$1" || return
+    for (( n = 0; n < 10; n++ )); do
+        tw_kick_left "$1" $pids || return 0
+        sleep 0.5
+    done
+    for p in $pids; do
+        tw_kick_left "$1" "$p" && kill -KILL "$p" 2>/dev/null
+    done
+    for (( n = 0; n < 4; n++ )); do
+        tw_kick_left "$1" $pids || return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# tw_kick_left <name> <pid>... — 0 when one of the PIDs is still that process
+tw_kick_left() {
+    local name="$1" p c
+    shift
+    for p in "$@"; do
+        c=$(ps -p "$p" -o comm= 2>/dev/null) || continue
+        [[ "$c" == "$name" || "$c" == */"$name" ]] && return 0
+    done
+    return 1
 }
 
 # tw_after_text — what the user still has to do, for the result card
