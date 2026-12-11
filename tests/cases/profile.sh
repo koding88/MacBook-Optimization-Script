@@ -178,7 +178,7 @@ check "a: mineffect, search scope, path bar" \
     eq "$(val com.apple.dock mineffect) $(val com.apple.finder FXDefaultSearchScope) $(val com.apple.finder ShowPathbar)" "genie SCsp true"
 check "a: launchanim absent in the file and here: untouched" eval '[[ ! -e "$D/com.apple.dock/launchanim" ]]'
 check "a: originals kept" eq "$(kept tw.dock.mineffect) $(kept tw.finder.FXDefaultSearchScope) $(kept tw.finder.ShowPathbar)" "scale SCcf absent"
-check "a: Dock and Finder restarted once each" eq "$(grep -c '^killall' "$CALLS")" 2
+check "a: Dock and Finder restarted once each" eq "$(grep -c '^killall [^-]' "$CALLS")" 2
 out=$(pf "HOME=\"$H2\"; PLAT_OS=1400; pf_apply \"$P\"" <<< $'\n')
 check "again: nothing left to change" eval 'has "$(txt K_pf_none)" "$out"'
 
