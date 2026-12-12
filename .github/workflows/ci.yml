@@ -154,7 +154,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.changes.outputs.code != 'false' && matrix.os || 'ubuntu-latest' }}
-    timeout-minutes: 60
+    # The full tier on an Intel runner takes about an hour (59-60 min for
+    # 2.1.0), so 60 cut it off as the last case passed.
+    timeout-minutes: 90
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
