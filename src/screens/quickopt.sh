@@ -169,7 +169,8 @@ qo_scan_fw() {
 # 7. Developer caches: npm's cache and Xcode DerivedData (both emptied, so
 # their size is what goes), Homebrew when its own dry run lists something,
 # unavailable simulators when simctl lists one. pnpm and Go stay on
-# Cleanup › Developer caches.
+# Cleanup › Developer caches; so do uv, bun, Hugging Face and Docker, which
+# are not even asked here (dc_read qo).
 qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove nothing
     local out sz
     out=$(dc_in env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return 1
@@ -183,7 +184,7 @@ qo_sim_n() { dc_in xcrun simctl list devices unavailable 2>/dev/null | grep -c '
 
 qo_scan_dev() {
     local i id s lines=""
-    dc_read
+    dc_read qo
     DC_SEL=()
     for (( i = 0; i < ${#DC_IDS[@]}; i++ )); do
         id=${DC_IDS[i]}
@@ -206,7 +207,7 @@ qo_scan_dev() {
     return 0
 }
 
-# 8. Installers older than 30 days, as Cleanup › Trash, installers, builds
+# 8. Installers older than 30 days, as Cleanup › Trash, large and old files
 # lists them (attached images and open installers are left out there).
 # qo_inst_ok <path> — an installer by name and kind, older than 30 days
 qo_inst_ok() {

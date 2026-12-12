@@ -119,14 +119,8 @@ qc_draw() {
         *)        mon_row "SMART" "$(st "$C_MUTED" "$DISK_SMART")" ;;
     esac
 
-    if (( THERM_OK == 1 )); then
-        mon_row "$(t K_th_state)" "$(st "$C_GREEN" "$(t K_th_ok)")"
-    elif (( THERM_OK == 0 )); then
-        mon_row "$(t K_th_state)" "$(st "$C_YELLOW" "$(t K_th_warn)")"
-        adv "$C_YELLOW" "$(t K_slow_hot)"
-    else
-        mon_row "$(t K_th_state)" "$(st "$C_MUTED" "$(t K_th_unknown)")"
-    fi
+    therm_rows
+    (( THERM_OK == 0 )) && adv "$C_YELLOW" "$(t K_slow_hot)"
 
     read -r d h m <<< "$(sys_uptime)"
     if [[ "${d:-}" =~ ^[0-9]+$ ]]; then
@@ -152,12 +146,68 @@ qc_draw() {
 screen_quick() { view_static qc_collect qc_draw; }
 
 # ---------------------------------------------------------------- Intel-only apps
-ia_collect() { apps_scan; }
+# Rosetta readiness: apps, plug-ins and command-line programs with Intel code
+# only, what Apple says about Rosetta on this macOS, and an offer to install
+# Rosetta. Research: docs/research/verification/rosetta_readiness.md.
+# IA_ROOT moves the system folders (the tests point it into their folder).
+IA_ROOT=""
+
+ia_collect() {
+    local d
+    SCAN_DENIED=(); SCAN_CUT=0; SCAN_NOREAD=0
+    for d in "$IA_ROOT/Applications" "$HOME/Applications"; do
+        scan_dir_ok "$d" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$d"
+    done
+    apps_scan "$IA_ROOT/Applications" "$HOME/Applications"
+    plugins_scan "$IA_ROOT/Library/Audio/Plug-Ins/Components" "$IA_ROOT/Library/Audio/Plug-Ins/VST" \
+        "$IA_ROOT/Library/Audio/Plug-Ins/VST3" "$HOME/Library/Audio/Plug-Ins/Components" \
+        "$HOME/Library/Audio/Plug-Ins/VST" "$HOME/Library/Audio/Plug-Ins/VST3" \
+        "$IA_ROOT/Library/QuickLook" "$HOME/Library/QuickLook" \
+        "$IA_ROOT/Library/Spotlight" "$HOME/Library/Spotlight" \
+        "$IA_ROOT/Library/PreferencePanes" "$HOME/Library/PreferencePanes"
+    tools_scan "$IA_ROOT/usr/local/bin"
+}
 
 ia_name() { local n="${1##*/}"; printf '%s' "${n%.app}"; }
 
+# ia_list <colour> <path...> — one name per line, made safe to print
+ia_list() {
+    local c="$1" p
+    shift
+    for p in "$@"; do
+        printf '  %s%s%s %s\n' "$c" "$G_DOT" "$C_RESET" \
+            "$(trunc_text "$(( W - 4 ))" "$(cc_disp "$(ia_name "$p")")")"
+    done
+}
+
+# ia_need — how many items found need Rosetta
+ia_need() { printf '%s' $(( ${#APP_INTEL[@]} + ${#PLUG_INTEL[@]} + ${#TOOL_INTEL[@]} )); }
+
+# ia_scan_part — 0 when part of what was looked for could not be read
+ia_scan_part() { (( ${#SCAN_DENIED[@]} > 0 || SCAN_CUT == 1 || SCAN_NOREAD > 0 )); }
+
+# ia_count <n> — the number: yellow when something needs Rosetta, green 0
+# only when everything was read to the end
+ia_count() {
+    if (( $1 > 0 )); then st "$C_YELLOW" "$1"
+    elif ia_scan_part; then st "$C_MUTED" 0
+    else st "$C_GREEN" 0
+    fi
+}
+
+# ia_when — what Apple says for this macOS (Apple 102527, 148830, developer
+# news w5ngl9k2): 27 is the last release for every app, 26.4 warns, an
+# upgrade to 27 before 27.2 may have removed Rosetta, 28 keeps it for games.
+ia_when() {
+    if (( PLAT_OS >= 2800 )); then t K_ia_m_28
+    elif (( PLAT_OS >= 2700 )); then t K_ia_m_27
+    elif (( PLAT_OS >= 2604 )); then t K_ia_m_264
+    else t K_ia_m_old
+    fi
+}
+
 ia_draw() {
-    local app n_intel=${#APP_INTEL[@]}
+    local d said=0
     if rosetta_installed; then
         mon_row "Rosetta" "$(t K_ia_ros_yes)"
     else
@@ -165,30 +215,105 @@ ia_draw() {
     fi
     mon_row "$(t K_ia_uni)" "$APP_UNI"
     mon_row "$(t K_ia_arm)" "$APP_ARM"
-    if (( n_intel > 0 )); then
-        mon_row "$(t K_ia_intel)" "$(st "$C_YELLOW" "$n_intel")"
-        section "$(t K_ia_list)" "${C_HUE[CUR_G]}"
-        printf '\n'
-        for app in "${APP_INTEL[@]}"; do
-            printf '  %s%s%s %s\n' "$C_YELLOW" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$(ia_name "$app")")"
-        done
-    else
-        mon_row "$(t K_ia_intel)" "$(st "$C_GREEN" 0)"
+    mon_row "$(t K_ia_intel)" "$(ia_count "${#APP_INTEL[@]}")"
+    mon_row "$(t K_ia_plug)" "$(ia_count "${#PLUG_INTEL[@]}")"
+    mon_row "$(t K_ia_tool)" "$(ia_count "${#TOOL_INTEL[@]}")"
+    if (( ${#APP_INTEL[@]} > 0 )); then
+        section "$(t K_ia_list)" "${C_HUE[CUR_G]}"; printf '\n'
+        ia_list "$C_YELLOW" "${APP_INTEL[@]}"
+    fi
+    if (( ${#PLUG_INTEL[@]} > 0 )); then
+        section "$(t K_ia_plug_list)" "${C_HUE[CUR_G]}"; printf '\n'
+        ia_list "$C_YELLOW" "${PLUG_INTEL[@]}"
+    fi
+    if (( ${#TOOL_INTEL[@]} > 0 )); then
+        section "$(t K_ia_tool_list)" "${C_HUE[CUR_G]}"; printf '\n'
+        ia_list "$C_YELLOW" "${TOOL_INTEL[@]}"
     fi
     if (( ${#APP_OLD[@]} > 0 )); then
-        section "$(t K_ia_old)" "${C_HUE[CUR_G]}"
-        printf '\n'
-        for app in "${APP_OLD[@]}"; do
-            printf '  %s%s%s %s\n' "$C_RED" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 4 ))" "$(ia_name "$app")")"
-        done
+        section "$(t K_ia_old)" "${C_HUE[CUR_G]}"; printf '\n'
+        ia_list "$C_RED" "${APP_OLD[@]}"
     fi
     printf '\n'
-    (( n_intel == 0 && ${#APP_OLD[@]} == 0 )) && { ok "$(t K_ia_none)"; printf '\n'; }
+    for d in ${SCAN_DENIED[@]+"${SCAN_DENIED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_ia_denied)" "$(cf_show "$d")")"; said=1
+    done
+    (( SCAN_CUT == 1 )) && { finding "$C_YELLOW" "$(printf "$(t K_ia_cut)" "$SCAN_MAX")"; said=1; }
+    (( SCAN_NOREAD > 0 )) && { finding "$C_YELLOW" "$(printf "$(t K_ia_noread)" "$SCAN_NOREAD")"; said=1; }
+    if (( $(ia_need) == 0 && ${#APP_OLD[@]} == 0 )) && ! ia_scan_part; then
+        ok "$(t K_ia_none)"; said=1
+    fi
+    (( said == 1 )) && printf '\n'
+    note "$(ia_when)"
+    (( ${#PLUG_INTEL[@]} > 0 )) && note "$(t K_ia_plug_note)"
     note "$(t K_ia_note)"
     note "$(t K_ia_scope)"
 }
 
-screen_intelapps() { view_static ia_collect ia_draw; }
+# ia_offer — the install row under the list. 0 when it can be chosen; 1 when
+# there is nothing to choose (Rosetta is there, or the row is greyed out).
+ia_offer() {
+    rosetta_installed && return 1
+    printf '\n'
+    if ! item_req "as upto:27 cmd:softwareupdate"; then
+        ui_item_off 1 "$(t K_ia_inst)" "$REQ_WHY"
+        return 1
+    fi
+    if (( $(ia_need) == 0 )); then
+        ui_item_off 1 "$(t K_ia_inst)" "$(t K_ia_inst_none)"
+        return 1
+    fi
+    ui_item 1 "$(t K_ia_inst)" "$(t K_ia_inst_d)"
+    return 0
+}
+
+# ia_install — Rosetta cannot be removed again (Apple gives no way to), so
+# the screen says so and shows the command before asking. The license is
+# agreed to on the user's behalf: that is said too.
+ia_install() {
+    local rc
+    act_open "$(t K_ia_inst_body)"
+    section "$(t K_ia_inst_need)" "${C_HUE[CUR_G]}"; printf '\n'
+    ia_list "$C_YELLOW" ${APP_INTEL[@]+"${APP_INTEL[@]}"} ${PLUG_INTEL[@]+"${PLUG_INTEL[@]}"} \
+        ${TOOL_INTEL[@]+"${TOOL_INTEL[@]}"}
+    printf '\n'
+    note "$(t K_ia_inst_cmd)"
+    printf '    %s\n      %s\n\n' "sudo softwareupdate --install-rosetta" "--agree-to-license"
+    finding "$C_YELLOW" "$(t K_ia_inst_warn)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    task_run "$(t K_ia_inst_run)" sudo -n softwareupdate --install-rosetta --agree-to-license
+    rc=$?
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" rosetta_installed || rc=1
+    fi
+    act_result "$rc" K_act_install "$(t K_ia_inst_ok)"
+}
+
+screen_intelapps() {
+    while :; do
+        if (( UI_COLOR == 1 )); then
+            act_open ""
+            printf '  %s%s%s\n' "$C_MUTED" "$(t K_mon_wait)" "$C_RESET"
+        fi
+        ia_collect
+        act_open ""
+        ia_draw
+        if ! ia_offer; then
+            pause "$(t K_press_enter)"
+            return 0
+        fi
+        printf '\n'
+        mon_hint "$(t K_ia_hint)"
+        printf '\n'
+        ui_prompt
+        case "$REPLY" in
+            1) ia_install ;;
+            q|Q|__quit__) ui_quit ;;
+            *) return 0 ;;
+        esac
+    done
+}
 
 # ---------------------------------------------------------------- report
 # Plain text, built from the same draw functions with colours off. Only values
@@ -214,7 +339,7 @@ report_body() {
             section "$(t K_it_battm)"; printf '\n'; mon_batt_draw
         fi
         if [[ "$PLAT_ARCH" == as ]]; then
-            apps_scan
+            ia_collect
             section "$(t K_it_intelapps)"; printf '\n'; ia_draw
         fi
     )

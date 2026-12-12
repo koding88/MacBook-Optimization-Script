@@ -36,6 +36,8 @@ ITEMS=(
     "2|K_it_awake||K_it_awake_d|screen_awake"
     "2|K_it_smc||K_it_smc_d|screen_smc"
     "2|K_it_sms|sms|K_it_sms_d|screen_sms"
+    "2|K_it_sleeplog||K_it_sleeplog_d|screen_sleeplog"
+    "2|K_it_wakeset||K_it_wakeset_d|screen_wakeset"
 
     "3|K_it_netq|min:1200 cmd:networkQuality|K_it_netq_d|screen_netq"
     "3|K_it_dns||K_it_dns_d|screen_dns"
@@ -60,11 +62,14 @@ ITEMS=(
     "5|K_it_snap||K_it_snap_d|screen_snap"
     "5|K_it_ds||K_it_ds_d|screen_dsstore"
     "5|K_it_spot||K_it_spot_d|screen_spot"
+    "5|K_it_ai||K_it_ai_d|screen_ai"
 
     "6|K_it_anim||K_it_anim_d|screen_anim"
     "6|K_it_dock||K_it_dock_d|screen_dock"
     "6|K_it_glass|min:2600|K_it_glass_d|screen_glass"
     "6|K_it_finder||K_it_finder_d|screen_finder"
+    "6|K_it_windows||K_it_windows_d|screen_windows"
+    "6|K_it_profile||K_it_profile_d|screen_profile"
 
     "7|K_it_cpu||K_it_cpu_d|screen_mon_cpu"
     "7|K_it_gpu||K_it_gpu_d|screen_mon_gpu"
@@ -145,7 +150,10 @@ menu_prepare() {
 
     # Pass 2: the lines of each group screen.
     for (( g = 0; g < GROUP_COUNT; g++ )); do
-        GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n\n'
+        # A group of 11 rows or more drops the blank under its title, so the
+        # screen still fits a 24-line terminal (Power & battery has 11).
+        GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n'
+        (( GROUP_N[g] <= 10 )) && GROUP_BODY[g]+=$'\n'
         for (( n = 1; n <= GROUP_N[g]; n++ )); do
             k=$(( GROUP_FIRST[g] + n - 1 ))
             label="$(t "${ITEM_LABEL[k]}")"

@@ -50,7 +50,7 @@ running() { # running <process> [old pid] — running, under a new pid when give
     return 1
 }
 
-# Screen order (tweak.sh, parts finder shot kb). rec 1: recommended.
+# Screen order (tweak.sh, parts finder shot kb text). rec 1: recommended.
 ROWS=(
     "NSGlobalDomain|AppleShowAllExtensions|bool|1|1"
     "com.apple.finder|FXEnableExtensionChangeWarning|bool|0|0"
@@ -65,6 +65,11 @@ ROWS=(
     "NSGlobalDomain|KeyRepeat|int|2|0"
     "NSGlobalDomain|InitialKeyRepeat|int|15|0"
     "NSGlobalDomain|ApplePressAndHoldEnabled|bool|0|0"
+    "NSGlobalDomain|NSAutomaticQuoteSubstitutionEnabled|bool|0|0"
+    "NSGlobalDomain|NSAutomaticDashSubstitutionEnabled|bool|0|0"
+    "NSGlobalDomain|NSAutomaticSpellingCorrectionEnabled|bool|0|0"
+    "NSGlobalDomain|NSAutomaticCapitalizationEnabled|bool|0|0"
+    "NSGlobalDomain|NSAutomaticPeriodSubstitutionEnabled|bool|0|0"
 )
 # KeyRepeat 1 is faster than macopt's 2: the start value from here on.
 orig_kr=$(rd NSGlobalDomain KeyRepeat)

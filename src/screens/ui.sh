@@ -1,5 +1,7 @@
 # shellcheck shell=bash
-# ui.sh — Interface group: animations, Dock, Liquid Glass, Finder. Each
+# ui.sh — Interface group: animations, Dock, Liquid Glass, Finder (with
+# typing), windows, Mission Control, menu bar spacing, and a settings
+# profile to copy the switches to another Mac. Each
 # screen lists its switches (core/tweak.sh) with their current value. A
 # number changes one switch, or puts it back when it is already set; r
 # applies the recommended set; u puts back everything macopt changed here.
@@ -110,16 +112,26 @@ tw_line() {
 # tw_steps <set|default|restore> <id>... — one step per switch, then each
 # restart once. Leaves TW_LATER (what the user still has to do) and
 # TW_FAILED (the ids that did not work); returns the first failure.
+# tw_steps to <id>=<value>... — the same with a value per switch (a settings
+# profile); each value is checked against the row's import range
+# (tw_valid_from), then by tw_set.
 tw_steps() {
     local mode="$1" id r rc=0 p to pre
     shift
     TW_PENDING=""; TW_LATER=""; TW_FAILED=""
     for id in "$@"; do
+        if [[ "$mode" == to ]]; then
+            to="${id#*=}"; id="${id%%=*}"
+            # Empty would make tw_set write macopt's own value.
+            [[ -n "$to" ]] || to="?"
+        fi
         tw_row "$id" || continue
         case "$mode" in
             set)     to="$TW_WANT" ;;
             default) to=absent ;;
             restore) to=$(saved_get "tw.$id") || to="?" ;;
+            # A value from a file: only what pf_read would offer.
+            to)      tw_valid_from "$to" || to="?" ;;
         esac
         pre=$(tw_get "$id")
         if [[ "$mode" == restore ]]; then
@@ -137,12 +149,48 @@ tw_steps() {
         fi
     done
     for p in $TW_PENDING; do
-        task_run "$(printf "$(t K_tw_s_restart)" "$p")" killall "$p"
+        task_run "$(printf "$(t K_tw_s_restart)" "$p")" tw_kick "$p"
         r=$?
         (( r != 0 && rc == 0 )) && rc=$r
     done
     TW_PENDING=""
     return "$rc"
+}
+
+# tw_kick <process> — restart the user's Dock, Finder or SystemUIServer:
+# killall, then wait up to 5 s for the old process to end, and kill -KILL
+# it while it is still that process, as Restart a service does. A stuck one
+# never handles the quit request, and launchd starts a new one only once it
+# has ended. The PIDs come from killall -d (it sends nothing), so they are
+# the processes killall itself matches. Fails when one of them stays. When
+# killall -d lists none it understands, the step is only killall, as before.
+tw_kick() {
+    local pids p n
+    pids=$(killall -d "$1" 2>/dev/null | sed -n 's/^sig:.*[ ,]pid:\([0123456789][0123456789]*\).*/\1/p')
+    killall "$1" || return
+    for (( n = 0; n < 10; n++ )); do
+        tw_kick_left "$1" $pids || return 0
+        sleep 0.5
+    done
+    for p in $pids; do
+        tw_kick_left "$1" "$p" && kill -KILL "$p" 2>/dev/null
+    done
+    for (( n = 0; n < 4; n++ )); do
+        tw_kick_left "$1" $pids || return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# tw_kick_left <name> <pid>... — 0 when one of the PIDs is still that process
+tw_kick_left() {
+    local name="$1" p c
+    shift
+    for p in "$@"; do
+        c=$(ps -p "$p" -o comm= 2>/dev/null) || continue
+        [[ "$c" == "$name" || "$c" == */"$name" ]] && return 0
+    done
+    return 1
 }
 
 # tw_after_text — what the user still has to do, for the result card
@@ -213,25 +261,29 @@ tw_saved_ids() { # tw_saved_ids <part>...
 
 # tw_screen <screen> <body key> <part>...
 tw_screen() {
-    local name="$1" body="$2" i nums need saved
+    local name="$1" body="$2" i nums need saved anyrec
     shift 2
     while :; do
         act_open "$(t "$body")"
         tw_draw "$@"
 
         # The recommended rows, by number, and which still need a change.
-        nums=""; need=()
+        # A screen of preferences only (no row recommended) has no r line.
+        nums=""; need=(); anyrec=0
         for (( i = 0; i < ${#TW_SHOWN[@]}; i++ )); do
-            [[ "${TW_CURS[i]}" == "-" ]] && continue
             tw_row "${TW_SHOWN[i]}"
             [[ "$TW_RECF" == q || "$TW_RECF" == s ]] || continue
+            anyrec=1
+            [[ "${TW_CURS[i]}" == "-" ]] && continue
             nums+="${nums:+$(t K_tw_list_sep)}$(( i + 1 ))"
             [[ "${TW_CURS[i]}" != "?" ]] && ! tw_good "${TW_CURS[i]}" && need[${#need[@]}]="${TW_SHOWN[i]}"
         done
         saved=$(tw_saved_ids "$@")
 
         printf '\n'
-        if [[ -z "$nums" ]]; then
+        if (( anyrec == 0 )); then
+            :
+        elif [[ -z "$nums" ]]; then
             ui_item_off r "$(t K_tw_o_rec)" "$(t K_tw_rec_none)"
         elif (( ${#need[@]} == 0 )); then
             ui_item_off r "$(t K_tw_o_rec)" "$(t K_tw_rec_done)"
@@ -274,7 +326,11 @@ tw_notes() {
         dock)
             [[ "${TW_CURS[0]}" == 1 ]] || note "$(t K_dk_note)" ;;   # row 1: autohide
         finder)
-            note "$(t K_fd_note)" ;;
+            note "$(t K_fd_note)"
+            note "$(t K_tx_note)" ;;
+        windows)
+            note "$(t K_wn_note)"
+            note "$(t K_wn_mb_note)" ;;
     esac
 }
 
@@ -295,7 +351,8 @@ tw_open_ua() {
 # ---------------------------------------------------------------- screens
 screen_anim()   { tw_screen anim K_an_body anim; }
 screen_dock()   { tw_screen dock K_dk_body dock; }
-screen_finder() { tw_screen finder K_fd_body finder shot kb; }
+screen_finder() { tw_screen finder K_fd_body finder shot kb text; }
+screen_windows() { tw_screen windows K_wn_body windows menubar; }
 
 # Liquid Glass: Apple's own control is in Appearance (26.1+). The debug flag
 # is unsupported, so it is never part of a recommended set.
@@ -335,6 +392,291 @@ screen_glass() {
                       finding "$C_YELLOW" "$(t K_gl_warn)"
                       if ui_confirm; then tw_run set "$id"; else act_cancel "$(t K_cancelled)"; fi ;;
                esac ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------- settings profile
+# The switches above as a text file, to copy them to another Mac: Export
+# writes this Mac's values, Import shows how a file differs and sets only
+# the rows the user types, each through tw_set (original kept for u and Put
+# everything back, read back). Per-host rows (host:) belong to one Mac and
+# are left out both ways. A file is untrusted: read line by line, never
+# sourced; each line is matched against TW_ROWS and its allowed values, and
+# only the parsed values are used. Research:
+# docs/research/verification/settings_profile.md.
+PF_HEAD="macopt-profile 1"
+PF_MAX=65536    # bytes; a full profile is under 2 KB
+# Every character an id or a value may have, spelled out: in a UTF-8 locale
+# [0-9] also matches ½ and ², which 10# cannot read.
+PF_CH='[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-]'
+PF_GLASS=g.com.apple.SwiftUI.DisableSolarium
+
+pf_ids() { # the switches a profile carries, in screen order
+    local r id dom
+    for r in "${TW_ROWS[@]}"; do
+        IFS='|' read -r _ id dom _ <<< "$r"
+        [[ "$dom" == host:* ]] || printf '%s\n' "$id"
+    done
+}
+
+# pf_collect — PF_BODY (the file), PF_N rows in it; PF_LEFT rows left out
+# (not on this macOS, a value macopt cannot read or write back, or one
+# outside the range a profile may carry: tw_valid_from)
+pf_collect() {
+    local id v usable=()
+    PF_BODY="$PF_HEAD"$'\n'"meta os $PLAT_OS"$'\n'; PF_N=0; PF_LEFT=0
+    while read -r id; do
+        [[ -n "$id" ]] || continue
+        if tw_ok "$id"; then usable[${#usable[@]}]="$id"; else PF_LEFT=$(( PF_LEFT + 1 )); fi
+    done < <(pf_ids)
+    tw_snap ${usable[@]+"${usable[@]}"}
+    for id in ${usable[@]+"${usable[@]}"}; do
+        tw_row "$id"    # tw_cur runs in a subshell: tw_valid needs the row here
+        v=$(tw_cur "$id")
+        # Never a value Import would refuse (tw_valid_from).
+        if [[ "$v" == "?" ]] || ! tw_valid_from "$v"; then
+            PF_LEFT=$(( PF_LEFT + 1 ))
+            continue
+        fi
+        PF_BODY+="tw $id $v"$'\n'
+        PF_N=$(( PF_N + 1 ))
+    done
+}
+
+pf_write() { # pf_write <file> — PF_BODY to it, then read back
+    printf '%s' "$PF_BODY" | file_write "$1" || return 1
+    [[ "$(cat "$1" 2>/dev/null)" == "${PF_BODY%$'\n'}" ]]
+}
+
+pf_export() {
+    local name file rc ok
+    act_open "$(t K_pf_ex_body)"
+    pf_collect
+    (( PF_N > 0 )) || { act_cancel "$(t K_pf_ex_none)"; return 0; }
+    # As the diagnostic report: the Desktop can be refused, macopt's own
+    # folder works (Import looks in both).
+    name="macopt-profile-$(date +%Y%m%d-%H%M).txt"
+    file="$HOME/Desktop/$name"
+    task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" pf_write "$file"
+    rc=$?
+    if (( rc != 0 )); then
+        file="$STATE_DIR/$name"
+        task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" pf_write "$file"
+        rc=$?
+    fi
+    ok=$(printf "$(t K_pf_ex_ok)" "$PF_N")
+    (( PF_LEFT > 0 )) && ok+=" $(printf "$(t K_pf_ex_left)" "$PF_LEFT")"
+    ok+=" $(printf "$(t K_pf_ex_where)" "$(cf_show "$file")")"
+    act_result "$rc" K_act_run "$ok"
+}
+
+# pf_find — PF_FILES: profiles on the Desktop, in Downloads and in macopt's
+# folder; PF_DENIED: those folders macOS would not let the terminal list
+pf_find() {
+    local d f
+    PF_FILES=(); PF_DENIED=()
+    for d in "$HOME/Desktop" "$HOME/Downloads" "$STATE_DIR"; do
+        [[ -d "$d" ]] || continue
+        ls "$d" > /dev/null 2>&1 || { PF_DENIED[${#PF_DENIED[@]}]="$d"; continue; }
+        for f in "$d"/macopt-profile*.txt; do
+            [[ -f "$f" && ! -L "$f" && "$f" != *$'\n'* ]] && PF_FILES[${#PF_FILES[@]}]="$f"
+        done
+    done
+    return 0
+}
+
+# pf_skip <label> <why> — a row of the file that is left out, and why
+pf_skip() {
+    PF_SKL[${#PF_SKL[@]}]="$1"
+    PF_SKW[${#PF_SKW[@]}]="$2"
+}
+
+# pf_read <file> — what the file would change here: PF_ID, PF_TO, PF_CUR
+# (in file order), rows left out (PF_SKL, PF_SKW), PF_SAME rows already
+# as in the file, PF_BAD lines not understood, PF_OS the macOS it was made
+# on. 1 when it cannot be read, 2 when it is not a profile.
+pf_read() {
+    local file="$1" line id v size n=0 seen=" " cur ids=() re
+    PF_ID=(); PF_TO=(); PF_CUR=(); PF_SKL=(); PF_SKW=(); PF_SAME=0; PF_BAD=0; PF_OS=""
+    [[ -f "$1" && ! -L "$1" && -r "$1" ]] || return 1
+    size=$(stat -f %z "$file" 2>/dev/null) || return 1
+    [[ "$size" =~ ^[0123456789]+$ ]] && (( size <= PF_MAX )) || return 2
+    { IFS= read -r line; } < "$file" || [[ -n "$line" ]] || return 2
+    [[ "${line%$'\r'}" == "$PF_HEAD" ]] || return 2
+
+    # One read per domain for the current values.
+    while read -r id; do
+        [[ -n "$id" ]] && tw_ok "$id" && ids[${#ids[@]}]="$id"
+    done < <(pf_ids)
+    tw_snap ${ids[@]+"${ids[@]}"}
+
+    re="^tw ($PF_CH{1,80}) ($PF_CH{1,40})\$"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        n=$(( n + 1 ))
+        (( n == 1 )) && continue
+        line="${line%$'\r'}"
+        [[ -z "$line" || "$line" == "#"* ]] && continue
+        if [[ "$line" =~ ^meta\ os\ ([123456789][0123456789]{3})$ ]]; then
+            PF_OS="${BASH_REMATCH[1]}"
+            continue
+        fi
+        if ! [[ "$line" =~ $re ]]; then
+            PF_BAD=$(( PF_BAD + 1 ))
+            continue
+        fi
+        id="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
+        # Unknown, or named twice (which one is meant is not known).
+        if ! tw_row "$id" || [[ "$seen" == *" $id "* ]]; then
+            PF_BAD=$(( PF_BAD + 1 ))
+            continue
+        fi
+        seen+="$id "
+        if [[ "$TW_DOM" == host:* ]]; then
+            pf_skip "$(t "$TW_LABEL")" "$(t K_pf_w_host)"
+        elif ! tw_valid_from "$v"; then
+            pf_skip "$(t "$TW_LABEL")" "$(t K_pf_w_value)"
+        elif ! tw_ok "$id"; then
+            pf_skip "$(t "$TW_LABEL")" "$REQ_WHY"
+        else
+            cur=$(tw_cur "$id")
+            if [[ "$cur" == "?" ]]; then
+                pf_skip "$(t "$TW_LABEL")" "$(t K_pf_w_cur)"
+            elif tw_same "$cur" "$v"; then
+                PF_SAME=$(( PF_SAME + 1 ))
+            else
+                PF_ID[${#PF_ID[@]}]="$id"
+                PF_TO[${#PF_TO[@]}]="$v"
+                PF_CUR[${#PF_CUR[@]}]="$cur"
+            fi
+        fi
+    done < "$file"
+    return 0
+}
+
+# pf_draw <file> — the preview: numbered rows that would change (now → in
+# the file), then the rows left out with the reason, then the counts
+pf_draw() {
+    local i kw=${#PF_ID[@]} from
+    kw=${#kw}
+    from=$(cf_show "$1")
+    if [[ -n "$PF_OS" ]]; then
+        note "$(printf "$(t K_pf_im_from_os)" "$from" "$(plat_os_label "$PF_OS")")"
+    else
+        note "$(printf "$(t K_pf_im_from)" "$from")"
+    fi
+    printf '\n'
+    for (( i = 0; i < ${#PF_ID[@]}; i++ )); do
+        tw_row "${PF_ID[i]}"
+        tw_line "$(( i + 1 ))" "$(t "$TW_LABEL")" \
+            "$(tw_value_name "${PF_CUR[i]}") ${C_MUTED}→${C_RESET} $(tw_value_name "${PF_TO[i]}")" 0 0 "$kw"
+    done
+    if (( ${#PF_SKL[@]} > 0 )); then
+        printf '\n'
+        section "$(t K_pf_left)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        for (( i = 0; i < ${#PF_SKL[@]}; i++ )); do
+            tw_line "" "${PF_SKL[i]}" "${PF_SKW[i]}" 1 0 "$kw"
+        done
+    fi
+    printf '\n'
+    (( PF_SAME > 0 )) && note "$(printf "$(t K_pf_same)" "$PF_SAME")"
+    (( PF_BAD > 0 )) && finding "$C_YELLOW" "$(printf "$(t K_pf_bad)" "$PF_BAD")"
+    return 0
+}
+
+# pf_apply <file> — preview, the user's pick (nothing chosen by default),
+# then one tw_set per picked row
+pf_apply() {
+    local file="$1" rc i bad=0 pairs=() glass=0
+    pf_read "$file"
+    rc=$?
+    if (( rc != 0 )); then
+        act_open ""
+        if (( rc == 1 )); then act_cancel "$(t K_pf_e_read)"; else act_cancel "$(t K_pf_e_fmt)"; fi
+        return 0
+    fi
+    while :; do
+        act_open ""
+        pf_draw "$file"
+        if (( ${#PF_ID[@]} == 0 )); then
+            # "Matches" only when no switch of the file was left out (lines
+            # not understood are counted above either way).
+            if (( ${#PF_SKL[@]} > 0 )); then
+                act_cancel "$(t K_pf_none_left)"
+            elif (( PF_SAME > 0 )); then
+                act_cancel "$(t K_pf_none)"
+            else
+                act_cancel "$(t K_pf_empty)"
+            fi
+            return 0
+        fi
+        for (( i = 0; i < ${#PF_ID[@]}; i++ )); do
+            [[ "${PF_ID[i]}" == "$PF_GLASS" && "${PF_TO[i]}" == 1 ]] && finding "$C_YELLOW" "$(t K_pf_gl_warn)"
+        done
+        note "$(t K_pf_im_note)"
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        note "$(t K_pf_pick)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        cl_pick "${#PF_ID[@]}" "$REPLY" && break
+        bad=1
+    done
+    for i in "${CL_PICK[@]}"; do
+        pairs[${#pairs[@]}]="${PF_ID[i]}=${PF_TO[i]}"
+        [[ "${PF_ID[i]}" == "$PF_GLASS" && "${PF_TO[i]}" == 1 ]] && glass=1
+    done
+    # The same question as on the Liquid Glass screen, never skipped.
+    if (( glass == 1 )); then
+        act_open ""
+        finding "$C_YELLOW" "$(t K_pf_gl_warn)"
+        ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
+    fi
+    tw_run to "${pairs[@]}"
+}
+
+pf_import() {
+    local i n
+    pf_find
+    act_open "$(t K_pf_im_body)"
+    for (( i = 0; i < ${#PF_DENIED[@]}; i++ )); do
+        finding "$C_YELLOW" "$(printf "$(t K_pf_denied)" "$(cf_show "${PF_DENIED[i]}")")"
+    done
+    (( ${#PF_FILES[@]} > 0 )) || { act_cancel "$(t K_pf_im_nofile)"; return 0; }
+    for (( i = 0; i < ${#PF_FILES[@]}; i++ )); do
+        ui_item "$(( i + 1 ))" "$(cf_tail "$(( W - 8 ))" "$(cf_show "${PF_FILES[i]}")")"
+    done
+    ui_item 0 "$(t K_menu_back)"
+    ui_prompt
+    case "$REPLY" in
+        q|Q|__quit__) ui_quit ;;
+    esac
+    [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] || return 0
+    n=$(( 10#$REPLY ))
+    (( n >= 1 && n <= ${#PF_FILES[@]} )) || return 0
+    pf_apply "${PF_FILES[n - 1]}"
+}
+
+# No u here: an import is undone where each switch is shown (u on its own
+# screen) or by Put everything back, so nothing is put back unseen.
+screen_profile() {
+    while :; do
+        act_open "$(printf "$(t K_pf_body)" "$(pf_ids | grep -c .)")"
+        ui_item 1 "$(t K_pf_o_export)"
+        ui_item 2 "$(t K_pf_o_import)"
+        ui_item 0 "$(t K_menu_back)"
+        printf '\n'
+        note "$(t K_pf_note)"
+        ui_prompt
+        case "$REPLY" in
+            1) pf_export ;;
+            2) pf_import ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

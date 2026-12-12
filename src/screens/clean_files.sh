@@ -106,8 +106,9 @@ cf_row() { # cf_row <index> <number shown>
     printf '       %s%s%s\n' "$c" "$(trunc_text "$(( W - 9 ))" "$d")" "$C_RESET"
 }
 
-# cf_choose <head fn> [tail fn] — the numbered list, then the picks. 0 with
-# CL_PICK set; 1 to go back. A wrong answer changes nothing and redraws.
+# cf_choose <head fn> [tail fn] [what typing does] — the numbered list, then
+# the picks. 0 with CL_PICK set; 1 to go back. A wrong answer changes
+# nothing and redraws.
 cf_choose() {
     local bad=0 i
     while :; do
@@ -117,7 +118,7 @@ cf_choose() {
         [[ -n "${2:-}" ]] && "$2"
         printf '\n'
         (( bad == 1 )) && note "$(t K_jk_bad)"
-        note "$(t K_jk_pick)"
+        note "${3:-$(t K_jk_pick)}"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
@@ -135,7 +136,9 @@ cf_picked_marked() {
     return 1
 }
 
-# cf_confirm [warning] — what goes to the Trash, then y. 1 when cancelled.
+# cf_confirm [warning] [colour] — what goes to the Trash, then y. 1 when
+# cancelled. The warning is a note, or a finding in <colour> when a colour is
+# passed (even an empty one, as without colours: the dot still sets it apart).
 cf_confirm() {
     local k
     act_open ""
@@ -144,7 +147,11 @@ cf_confirm() {
     printf '\n'
     for k in "${CL_PICK[@]}"; do cf_row "$k" "$(( k + 1 ))"; done
     printf '\n'
-    [[ -n "${1:-}" ]] && note "$1"
+    if [[ -n "${1:-}" ]] && (( $# >= 2 )); then
+        finding "$2" "$1"
+    elif [[ -n "${1:-}" ]]; then
+        note "$1"
+    fi
     note "$(t K_jk_conf_note)"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 1; }
 }
@@ -531,7 +538,7 @@ jk_bd_run() { # jk_bd_run <folder>...
     cf_trash_run ""
 }
 
-jk_bd_other() {
+jk_bd_other() { # jk_bd_other [run fn] — jk_bd_run unless given
     local bad=0
     while :; do
         act_open "$(t K_jk_bd_ask)"
@@ -542,17 +549,338 @@ jk_bd_other() {
             q|Q|__quit__) ui_quit ;;
         esac
         if jk_bd_custom_ok "$REPLY"; then
-            jk_bd_run "$JK_CUSTOM"
+            "${1:-jk_bd_run}" "$JK_CUSTOM"
             return 0
         fi
         bad=1
     done
 }
 
+# ---------------------------------------------------------------- build folders out of Time Machine
+# `tmutil addexclusion` without -p or -v: a "sticky" exclusion, an extended
+# attribute on the folder itself, set as the user (no root, no Full Disk
+# Access). It follows the folder when it is moved or copied, and is lost
+# when a tool deletes the folder and makes it again. macopt records each
+# folder it marked (device:inode and path, tm-excluded.txt) and its Undo
+# and Put everything back remove only those: a mark macopt did not add is
+# never touched. Only the inode is compared: the path already fixes the
+# volume, a folder made again gets a new inode, and the device number is the
+# disk's node number, which can change when disks attach in another order.
+# The state is read from the attribute, not only from
+# `tmutil isexcluded`, which also says "[Excluded]" for a folder inside an
+# excluded one. docs/research/verification/tm_build_exclusion.md
+JK_TX_ATTR=com.apple.metadata:com_apple_backup_excludeItem
+JK_TX_FILE="$STATE_DIR/tm-excluded.txt"
+JK_TX_REQ="cmd:tmutil cmd:xattr"   # overridable, so tests can grey it out
+
+# jk_tx_ok <record line> — JK_TXI, JK_TXP: device:inode and path, when the
+# line is one macopt writes: a build folder inside the home folder
+jk_tx_ok() {
+    local re=$'^([0123456789]+:[0123456789]+)\t(/.+)$' home
+    [[ "$1" =~ $re ]] || return 1
+    JK_TXI="${BASH_REMATCH[1]}"; JK_TXP="${BASH_REMATCH[2]}"
+    [[ "$JK_TXP" != *[[:cntrl:]]* ]] || return 1
+    case "$JK_TXP/" in */../*|*/./*|*//*) return 1 ;; esac
+    case "${JK_TXP##*/}" in node_modules|target|.build) ;; *) return 1 ;; esac
+    home=$(cd -P "$HOME" 2>/dev/null && pwd -P) || return 1
+    [[ "$JK_TXP" == "$home"/?* ]]
+}
+
+# jk_tx_recs — JK_RI, JK_RP: the folders macopt marked; JK_RBAD: lines not
+# understood. 1 when the list cannot be read.
+jk_tx_recs() {
+    local line
+    JK_RI=(); JK_RP=(); JK_RBAD=0
+    [[ -e "$JK_TX_FILE" ]] || return 0
+    [[ -f "$JK_TX_FILE" && -r "$JK_TX_FILE" ]] || return 1
+    # An empty line counts as one not understood, so a file of them goes too.
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if jk_tx_ok "$line"; then
+            JK_RI[${#JK_RI[@]}]="$JK_TXI"; JK_RP[${#JK_RP[@]}]="$JK_TXP"
+        else
+            JK_RBAD=$(( JK_RBAD + 1 ))
+        fi
+    done < "$JK_TX_FILE"
+}
+
+# jk_tx_kept — macopt has marked something it has not put back
+jk_tx_kept() { [[ -s "$JK_TX_FILE" ]]; }
+
+# jk_tx_lines <path> [ok] — the list without <path>; with "ok", only the
+# lines macopt understands
+jk_tx_lines() {
+    local line
+    [[ -f "$JK_TX_FILE" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -n "$line" ]] || continue
+        [[ "$line" == *$'\t'* && "${line#*$'\t'}" == "$1" ]] && continue
+        [[ -z "${2:-}" ]] || jk_tx_ok "$line" || continue
+        printf '%s\n' "$line"
+    done < "$JK_TX_FILE"
+}
+
+# jk_tx_put — the list becomes stdin; an empty one is removed
+jk_tx_put() {
+    local s
+    s=$(cat)
+    if [[ -z "$s" ]]; then
+        rm -f "$JK_TX_FILE" && [[ ! -e "$JK_TX_FILE" ]]
+    else
+        printf '%s\n' "$s" | file_write "$JK_TX_FILE"
+    fi
+}
+
+# jk_tx_rec <path> [device:inode] — record <path>, or forget it without one;
+# "" as path drops the lines not understood. Under the state lock, so two
+# macopt windows do not drop each other's lines.
+jk_tx_rec() {
+    local rc
+    [[ ! -e "$JK_TX_FILE" || -r "$JK_TX_FILE" ]] || return 1
+    state_lock || return 1
+    if [[ -z "$1" ]]; then
+        jk_tx_lines "" ok | jk_tx_put
+    else
+        { jk_tx_lines "$1"; [[ -z "${2:-}" ]] || printf '%s\t%s\n' "$2" "$1"; } | jk_tx_put
+    fi
+    rc=$?
+    state_unlock
+    return "$rc"
+}
+
+# jk_tx_has <folder> — 0 Time Machine's mark is on it, 1 it is not, 2 unknown
+jk_tx_has() {
+    local names
+    names=$(xattr "$1" 2>/dev/null) || return 2
+    grep -Fxq -- "$JK_TX_ATTR" <<< "$names" && return 0
+    return 1
+}
+
+jk_tx_id() { stat -f '%d:%i' "$1" 2>/dev/null; }
+
+# jk_tx_same <folder> <device:inode> — still the folder recorded: same inode
+jk_tx_same() {
+    local id
+    id=$(jk_tx_id "$1") && [[ "${id#*:}" == "${2#*:}" ]]
+}
+
+# jk_tx_ours <folder> — macopt recorded this very folder (not one made again
+# at the same path)
+jk_tx_ours() {
+    local id line lines
+    id=$(jk_tx_id "$1") || return 1
+    jk_tx_ok "$id"$'\t'"$1" && [[ -f "$JK_TX_FILE" ]] || return 1
+    lines=$(grep -F -- ":${id#*:}"$'\t'"$1" "$JK_TX_FILE") || return 1
+    while IFS= read -r line; do
+        [[ "${line#*:}" == "${id#*:}"$'\t'"$1" ]] && jk_tx_ok "$line" && return 0
+    done <<< "$lines"
+    return 1
+}
+
+# jk_tx_state <folder> — in (backed up), ours, other (marked, not by macopt),
+# parent (left out with a folder above it, or by a setting or macOS), unk
+jk_tx_state() {
+    local out r
+    jk_tx_has "$1"
+    r=$?
+    if (( r == 0 )); then
+        if jk_tx_ours "$1"; then printf ours; else printf other; fi
+        return 0
+    fi
+    (( r == 1 )) || { printf unk; return 0; }
+    # One folder per call, and only the tag is read: tmutil prints the path
+    # its own way (/System/Volumes/Data in front, accents decomposed).
+    out=$(tmutil isexcluded "$1" 2>/dev/null) || { printf unk; return 0; }
+    case "${out%%$'\n'*}" in
+        "[Included]"[[:space:]]*) printf in ;;
+        "[Excluded]"[[:space:]]*) printf parent ;;
+        *) printf unk ;;
+    esac
+}
+
+# jk_tx_step <key> <folder> — a task_run line that keeps the folder's end
+jk_tx_step() {
+    local l
+    l="$(t "$1") $G_SEP "
+    printf '%s%s' "$l" "$(cf_tail "$(( W - 6 - $(disp_width "$l") ))" "$(cf_show "$2")")"
+}
+
+# jk_tx_add_one <folder> — a task_run step: record it first (a Ctrl-C after
+# the mark still leaves Undo its line), mark it, read the mark back
+jk_tx_add_one() {
+    local id rc r
+    id=$(jk_tx_id "$1") && jk_tx_ok "$id"$'\t'"$1" && jk_tx_rec "$1" "$id" \
+        || { printf '%s\n' "$(t K_jk_tx_e_save)"; return 1; }
+    tmutil addexclusion "$1"
+    rc=$?
+    jk_tx_has "$1"
+    r=$?
+    (( r == 0 )) && return "$rc"
+    # Not marked: nothing for Undo to do.
+    (( r == 1 )) && { jk_tx_rec "$1" || printf '%s\n' "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
+    printf '%s\n' "$(t K_jk_tx_e_verify)"
+    return 1
+}
+
+# jk_tx_rm_one <folder> — a task_run step: remove the mark, read back, forget.
+# tmutil says 0 whether or not there was a mark: the attribute decides.
+jk_tx_rm_one() {
+    local r
+    jk_tx_has "$1"
+    r=$?
+    if (( r == 0 )); then
+        tmutil removeexclusion "$1"
+        jk_tx_has "$1"
+        r=$?
+        (( r == 1 )) || { printf '%s\n' "$(t K_jk_tx_e_left)"; return 1; }
+    elif (( r == 2 )); then
+        printf '%s\n' "$(t K_jk_tx_e_read)"
+        return 1
+    fi
+    jk_tx_rec "$1" || { printf '%s\n' "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; return 1; }
+}
+
+jk_tx_head() {
+    note "$(t K_jk_tx_body)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_tx_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_tx_tail() { # build folders already out of Time Machine: shown, not numbered
+    local i
+    (( ${#JK_XT[@]} > 0 )) || return 0
+    printf '\n'
+    for i in "${!JK_XT[@]}"; do
+        printf '  %s%3s%s  %s\n' "$C_MUTED" "-" "$C_RESET" "$(cf_tail "$(( W - 8 ))" "${JK_XT[i]}")"
+        printf '       %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 9 ))" "${JK_XD[i]}")" "$C_RESET"
+    done
+    printf '\n'
+    note "$(t K_jk_tx_tail_note)"
+}
+
+jk_tx_confirm() {
+    local k
+    act_open ""
+    cf_sum "${CL_PICK[@]}"
+    cf_section "$(printf "$(t K_jk_tx_conf)" "${#CL_PICK[@]}" "$CF_SUM")"
+    printf '\n'
+    for k in "${CL_PICK[@]}"; do cf_row "$k" "$(( k + 1 ))"; done
+    printf '\n'
+    note "$(t K_jk_tx_note)"
+    ui_confirm || { act_cancel "$(t K_cancelled)"; return 1; }
+}
+
+# jk_tx_apply — mark the picked rows, after checking each is still a folder
+# Time Machine backs up. Its breadcrumb and History line name the marks
+# (CUR_ITEM), not the whole item, whose other rows move files to the Trash.
+jk_tx_apply() {
+    local k p rc=0 r marked=() CUR_ITEM=K_jk_tx_ra
+    act_open ""
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        if [[ -L "$p" || ! -d "$p" ]] || ! cf_parent_ok "$p" || [[ "$(jk_tx_state "$p")" != in ]]; then
+            act_cancel "$(printf "$(t K_jk_tx_changed)" "$(cf_show "$p")")"
+            return 0
+        fi
+    done
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        task_run "$(jk_tx_step K_jk_tx_s_add "$p")" jk_tx_add_one "$p"
+        r=$?
+        (( r != 0 && rc == 0 )) && rc=$r
+        # Read here, not from the step: it ran apart from this shell.
+        [[ "$(jk_tx_state "$p")" == ours ]] && marked[${#marked[@]}]=$k
+    done
+    cf_sum ${marked[@]+"${marked[@]}"}
+    if (( rc != 0 && ${#marked[@]} > 0 )); then
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_partial)" "${#marked[@]}" "${#CL_PICK[@]}" "$CF_SUM")"
+    fi
+    act_result "$rc" K_act_apply "$(printf "$(t K_jk_tx_ok)" "${#marked[@]}" "$CF_SUM")"
+}
+
+# jk_tx_run <folder>... — the build folders Time Machine backs up, numbered;
+# the others shown with why they are not
+jk_tx_run() {
+    local i st P=() T=() K=() D=() M=()
+    cf_wait
+    jk_bd_scan "$@"
+    JK_XT=(); JK_XD=()
+    for i in ${CF_P[@]+"${!CF_P[@]}"}; do
+        st=$(jk_tx_state "${CF_P[i]}")
+        # A path macopt could not record is never marked.
+        jk_tx_ok "0:0"$'\t'"${CF_P[i]}" || st=unk
+        if [[ "$st" == in ]]; then
+            P[${#P[@]}]="${CF_P[i]}"; T[${#T[@]}]="${CF_T[i]}"; K[${#K[@]}]="${CF_KB[i]}"
+            D[${#D[@]}]="${CF_D[i]}"; M[${#M[@]}]=""
+        else
+            JK_XT[${#JK_XT[@]}]="${CF_T[i]}"
+            JK_XD[${#JK_XD[@]}]="$(t "K_jk_tx_st_$st") $G_SEP ${CF_D[i]}"
+        fi
+    done
+    CF_P=(${P[@]+"${P[@]}"}); CF_T=(${T[@]+"${T[@]}"}); CF_KB=(${K[@]+"${K[@]}"})
+    CF_D=(${D[@]+"${D[@]}"}); CF_M=(${M[@]+"${M[@]}"})
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        if (( ${#JK_XT[@]} == 0 )); then
+            act_cancel "$(t K_jk_bd_none)"
+        else
+            jk_tx_tail
+            act_cancel "$(t K_jk_tx_none)"
+        fi
+        return 0
+    fi
+    cf_choose jk_tx_head jk_tx_tail "$(t K_jk_tx_pick)" || return 0
+    jk_tx_confirm || return 0
+    jk_tx_apply
+}
+
+# jk_tx_undo — Time Machine backs up again every folder macopt marked and
+# that is still the same folder; Undo on the screen and Put everything back
+# (named as in jk_tx_apply)
+jk_tx_undo() {
+    local i p r rc=0 n=0 gone=0 CUR_ITEM=K_jk_tx_ra
+    act_open ""
+    if ! jk_tx_recs; then
+        act_cancel "$(printf "$(t K_jk_tx_e_list)" "$(tilde "$JK_TX_FILE")")"
+        return 0
+    fi
+    if (( ${#JK_RP[@]} + JK_RBAD == 0 )); then
+        act_cancel "$(t K_jk_tx_nothing)"
+        return 0
+    fi
+    for (( i = 0; i < ${#JK_RP[@]}; i++ )); do
+        p="${JK_RP[i]}"
+        if [[ -d "$p" && ! -L "$p" ]] && jk_tx_same "$p" "${JK_RI[i]}"; then
+            task_run "$(jk_tx_step K_jk_tx_s_back "$p")" jk_tx_rm_one "$p"
+            r=$?
+            if (( r == 0 )); then n=$(( n + 1 )); elif (( rc == 0 )); then rc=$r; fi
+        else
+            # Moved, renamed, deleted or made again: not the folder macopt
+            # marked, so nothing of it is touched.
+            gone=$(( gone + 1 ))
+            jk_tx_rec "$p" || rc=1
+        fi
+    done
+    if (( JK_RBAD > 0 )); then
+        jk_tx_rec "" || rc=1
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_bad)" "$JK_RBAD")"
+    fi
+    if (( gone > 0 )); then
+        printf '\n'
+        note "$(printf "$(t K_jk_tx_gone)" "$gone")"
+    fi
+    jk_tx_kept && (( rc == 0 )) && rc=1
+    act_result "$rc" K_act_undo "$(printf "$(t K_jk_tx_back_ok)" "$n")"
+}
+
 jk_build() {
-    local r list
+    local r list tx why
     while :; do
         jk_bd_roots
+        tx=1; why=""
+        item_req "$JK_TX_REQ" || { tx=0; why="$REQ_WHY"; }
         act_open "$(t K_jk_bd_body)"
         list=""
         for r in ${JK_ROOTS[@]+"${JK_ROOTS[@]}"}; do list+="${list:+, }$(cf_show "$r")"; done
@@ -564,15 +892,293 @@ jk_build() {
             ui_item_off 1 "$(t K_jk_bd_o_scan)" "$(t K_jk_bd_noroot)"
         fi
         ui_item 2 "$(t K_jk_bd_o_other)"
+        printf '\n'
+        if (( tx == 1 )); then
+            cf_section "$(t K_it_tm)"
+            printf '\n'
+            if (( ${#JK_ROOTS[@]} > 0 )); then
+                ui_item 3 "$(t K_jk_tx_o_scan)"
+            else
+                ui_item_off 3 "$(t K_jk_tx_o_scan)" "$(t K_jk_tx_noroot)"
+            fi
+            ui_item 4 "$(t K_jk_tx_o_other)"
+            if jk_tx_kept; then
+                ui_item 5 "$(t K_jk_tx_o_back)"
+            else
+                ui_item_off 5 "$(t K_jk_tx_o_back)" "$(t K_jk_tx_nothing)"
+            fi
+        else
+            # One row: the reason (a missing command) would not fit beside three.
+            ui_item_off 3 "$(t K_it_tm)" "$why"
+        fi
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
             1) (( ${#JK_ROOTS[@]} > 0 )) && jk_bd_run "${JK_ROOTS[@]}" ;;
             2) jk_bd_other ;;
+            3) (( tx == 1 && ${#JK_ROOTS[@]} > 0 )) && jk_tx_run "${JK_ROOTS[@]}" ;;
+            4) (( tx == 1 )) && jk_bd_other jk_tx_run ;;
+            5) (( tx == 1 )) && jk_tx_kept && jk_tx_undo ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
     done
+}
+
+# ---------------------------------------------------------------- large files, old downloads
+# The user's own files, by size or by age. Sizes are the space each file
+# takes on this disk (st_blocks), not its length: a file kept only in
+# iCloud or a sparse disk image takes less, and the Trash frees only that.
+# Ages are the creation date: macOS keeps no trustworthy "last opened"
+# (Spotlight may be off; reading a file changes its access time). Found
+# with find, so Spotlight indexing is not needed.
+# docs/research/verification/large_old_files.md
+JK_MAX=30
+
+# jk_f_find <folder> [find tests…] — prints the files below <folder>, NUL
+# ended, on this volume only. Never entered: ~/Library, hidden folders,
+# node_modules, and bundles kept as one item (apps, Photos/Music/TV/iMovie
+# libraries, Final Cut, Logic, GarageBand, disk image bundles, virtual
+# machines, documents saved as a folder: Keynote, Pages, Numbers, RTFD,
+# Lightroom, Capture One, Aperture, DEVONthink; Xcode archives, bundles,
+# frameworks, plug-ins, kernel extensions): one file taken out of those
+# breaks the whole. The document kinds are pruned only as folders: Keynote,
+# Pages and Numbers also save as one plain file, which is listed. ~/Library
+# is a -path pattern, so glob characters in the home path are escaped.
+jk_f_find() {
+    local d="$1" lib
+    shift
+    lib=$(printf '%s' "$HOME/Library" | sed 's/[][*?\\]/\\&/g')
+    find -P -x "$d" \( -path "$lib" -o \( -type d -name '.?*' \) -o -name node_modules \
+        -o -iname '*.app' -o -iname '*.photoslibrary' -o -iname '*.photolibrary' -o -iname '*.musiclibrary' \
+        -o -iname '*.tvlibrary' -o -iname '*.imovielibrary' -o -iname '*.fcpbundle' -o -iname '*.logicx' \
+        -o -iname '*.band' -o -iname '*.sparsebundle' -o -iname '*.vmwarevm' -o -iname '*.pvm' -o -iname '*.utm' \
+        -o \( -type d \( -iname '*.pkg' -o -iname '*.mpkg' -o -iname '*.key' -o -iname '*.pages' \
+        -o -iname '*.numbers' -o -iname '*.rtfd' -o -iname '*.lrlibrary' -o -iname '*.cocatalog' \
+        -o -iname '*.aplibrary' -o -iname '*.dtBase2' -o -iname '*.xcarchive' -o -iname '*.bundle' \
+        -o -iname '*.framework' -o -iname '*.plugin' -o -iname '*.kext' \) \) \) -prune \
+        -o -type f ! -name '.*' "$@" -print0 2>/dev/null
+}
+
+# jk_f_denied <folder>... — JK_DENIED: those macOS does not let this
+# terminal read; JK_LINKED: those that are a link, which find does not follow
+jk_f_denied() {
+    local d
+    for d in "$@"; do
+        if [[ -L "$d" ]]; then
+            JK_LINKED[${#JK_LINKED[@]}]="$d"
+            continue
+        fi
+        [[ -d "$d" ]] || continue
+        ls "$d" > /dev/null 2>&1 || JK_DENIED[${#JK_DENIED[@]}]="$d"
+    done
+}
+
+# jk_f_add <path> — a row from one stat: the space it takes, the days since
+# it was created, and a mark when moving it frees less than that: only in
+# iCloud, another name for the same data (hard link), or sparse. JK_SP and
+# JK_SS keep its length and modification time, to see before the Trash that
+# it is the same file. JK_SKIP counts the files stat could not read.
+jk_f_add() {
+    local z b m bt fl nl kb mark=""
+    [[ "$1" == *$'\n'* ]] && return 0
+    read -r z b m bt fl nl <<< "$(stat -f '%z %b %m %B %Xf %l' "$1" 2>/dev/null)"
+    if ! [[ "$z" =~ ^[0123456789]{1,19}$ && "$b" =~ ^[0123456789]{1,19}$ && "$m" =~ ^[0123456789]{1,19}$ \
+        && "$bt" =~ ^[0123456789]{1,19}$ && "${fl:-}" =~ ^[0123456789abcdefABCDEF]{1,8}$ \
+        && "${nl:-}" =~ ^[0123456789]{1,9}$ ]]; then
+        JK_SKIP=$(( JK_SKIP + 1 ))
+        return 0
+    fi
+    kb=$(( b / 2 ))
+    # SF_DATALESS (sys/stat.h): the data is only in iCloud.
+    if (( (16#$fl & 0x40000000) != 0 )); then
+        mark="$(t K_jk_f_cloud)"
+    elif (( 10#$nl > 1 )); then
+        mark="$(t K_jk_f_hard)"
+    elif (( z > b * 512 + 1048576 )); then
+        mark="$(printf "$(t K_jk_f_less)" "$(cl_size "$(( z / 1024 ))")")"
+    fi
+    cf_add "$1" "$(cf_show "$1")" "$kb" "$(cl_size "$kb") $G_SEP $(cf_age "$(cf_days "$bt")")" "$mark"
+    JK_SP[${#JK_SP[@]}]="$1"
+    JK_SS[${#JK_SS[@]}]="$z $m"
+}
+
+jk_f_reset() {
+    cf_list_reset
+    JK_SP=(); JK_SS=(); JK_DENIED=(); JK_LINKED=(); JK_SKIP=0; JK_MORE=0
+    CF_NOW=$(date +%s)
+}
+
+# jk_f_cap — biggest first, at most JK_MAX rows; JK_MORE: how many were left out
+jk_f_cap() {
+    cf_sort
+    (( ${#CF_P[@]} > JK_MAX )) || return 0
+    JK_MORE=$(( ${#CF_P[@]} - JK_MAX ))
+    CF_P=("${CF_P[@]:0:JK_MAX}"); CF_T=("${CF_T[@]:0:JK_MAX}"); CF_KB=("${CF_KB[@]:0:JK_MAX}")
+    CF_D=("${CF_D[@]:0:JK_MAX}"); CF_M=("${CF_M[@]:0:JK_MAX}")
+}
+
+jk_lg_scan() { # jk_lg_scan <MB> — files longer than <MB> million bytes in the home folder
+    local f
+    jk_f_reset
+    jk_f_denied "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads"
+    while IFS= read -r -d '' f; do
+        jk_f_add "$f"
+    done < <(jk_f_find "$HOME" -size +"${1}000000c")
+    jk_f_cap
+}
+
+# jk_od_scan — files in Downloads (two folders deep) created more than 90
+# days ago; installers are left to their own row
+jk_od_scan() {
+    local f d="$HOME/Downloads"
+    jk_f_reset
+    jk_f_denied "$d"
+    [[ -d "$d" ]] && (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} == 0 )) || return 0
+    while IFS= read -r -d '' f; do
+        jk_f_add "$f"
+    done < <(jk_f_find "$d" -maxdepth 2 -Btime +90d ! -iname '*.dmg' ! -iname '*.pkg' \
+        ! -iname '*.mpkg' ! -iname '*.iso' ! -iname '*.xip')
+    jk_f_cap
+}
+
+jk_f_denied_draw() {
+    local d
+    for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_jk_denied)" "$(cf_show "$d")")"
+        printf '\n'
+    done
+    for d in ${JK_LINKED[@]+"${JK_LINKED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_jk_f_link)" "$(cf_show "$d")")"
+        printf '\n'
+    done
+}
+
+jk_lg_head() {
+    jk_f_denied_draw
+    (( ${#CF_P[@]} > 0 )) || return 0
+    note "$(t K_jk_f_note)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_lg_title)" "$JK_LG_MB" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_od_head() {
+    jk_f_denied_draw
+    (( ${#CF_P[@]} > 0 )) || return 0
+    note "$(t K_jk_od_note) $(t K_jk_f_note)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_jk_od_title)" "${#CF_P[@]}" "$CF_SUM")"
+    printf '\n'
+}
+
+jk_f_tail() {
+    (( JK_MORE > 0 )) && { printf '\n'; note "$(printf "$(t K_jk_f_more)" "$JK_MORE" "$JK_MAX")"; }
+    (( JK_SKIP > 0 )) && { printf '\n'; note "$(printf "$(t K_jk_f_skip)" "$JK_SKIP")"; }
+    return 0
+}
+
+# jk_f_closed <path> — 0 only when lsof ran and no process of this user has
+# it open; lsof missing or failing counts as open. -w drops warnings about
+# other file systems (a stale network mount), which are not about this file.
+jk_f_closed() {
+    local out rc
+    command -v lsof > /dev/null 2>&1 || return 1
+    out=$(lsof -w -t -- "$1" 2>&1)
+    rc=$?
+    (( rc == 1 )) && [[ -z "$out" ]]
+}
+
+# jk_f_recheck — right before the Trash: each pick has the length and
+# modification time it had at the scan, no app has it open, and it is not
+# an attached disk image
+jk_f_recheck() {
+    local k i p sig att=1
+    jk_att_read || att=0
+    for k in "${CL_PICK[@]}"; do
+        p="${CF_P[k]}"
+        sig=""
+        for i in "${!JK_SP[@]}"; do
+            [[ "${JK_SP[i]}" == "$p" ]] && { sig="${JK_SS[i]}"; break; }
+        done
+        if [[ -z "$sig" || "$(stat -f '%z %m' "$p" 2>/dev/null)" != "$sig" ]]; then
+            act_cancel "$(printf "$(t K_jk_changed)" "$(cf_show "$p")")"
+            return 1
+        fi
+        if ! jk_f_closed "$p" || { (( att == 1 )) && jk_attached "$p"; } || { (( att == 0 )) && jk_is_dmg "$p"; }; then
+            act_cancel "$(printf "$(t K_jk_f_open)" "$(cf_show "$p")")"
+            return 1
+        fi
+    done
+    return 0
+}
+
+# jk_f_pick <head fn> <none text> — the list, the picks, the warnings, the Trash
+jk_f_pick() {
+    local warn
+    if (( ${#CF_P[@]} == 0 )); then
+        act_open ""
+        "$1"
+        jk_f_tail
+        # Folders it could not read or did not enter may hold some: do not say there are none.
+        if (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} > 0 )); then act_cancel "$(t K_jk_f_none_part)"; else act_cancel "$2"; fi
+        return 0
+    fi
+    cf_choose "$1" jk_f_tail || return 0
+    warn="$(t K_jk_f_sync)"
+    cf_picked_marked && warn+=" $(t K_jk_f_marked)"
+    cf_confirm "$warn" || return 0
+    cf_trash_run jk_f_recheck
+}
+
+jk_lg_run() { # jk_lg_run <MB>
+    JK_LG_MB="$1"
+    cf_wait
+    jk_lg_scan "$1"
+    jk_f_pick jk_lg_head "$(printf "$(t K_jk_lg_none)" "$1")"
+}
+
+# jk_lg_size — another size, 100 to 10000 MB
+jk_lg_size() {
+    local bad=0
+    while :; do
+        act_open "$(t K_jk_lg_ask)"
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if [[ "$REPLY" =~ ^[0123456789]{3,5}$ ]] && (( 10#$REPLY >= 100 && 10#$REPLY <= 10000 )); then
+            jk_lg_run "$(( 10#$REPLY ))"
+            return 0
+        fi
+        bad=1
+    done
+}
+
+jk_large() {
+    while :; do
+        act_open "$(t K_jk_lg_body)"
+        note "$(t K_jk_lg_tcc)"
+        printf '\n'
+        ui_item 1 "$(printf "$(t K_jk_lg_o_scan)" 500)"
+        ui_item 2 "$(t K_jk_lg_o_size)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            1) jk_lg_run 500 ;;
+            2) jk_lg_size ;;
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+    done
+}
+
+jk_old() {
+    cf_wait
+    jk_od_scan
+    jk_f_pick jk_od_head "$(t K_jk_od_none)"
 }
 
 screen_junk() {
@@ -581,12 +1187,16 @@ screen_junk() {
         ui_item 1 "$(t K_jk_o_trash)" "$(t K_jk_o_trash_d)"
         ui_item 2 "$(t K_jk_o_inst)" "$(t K_jk_o_inst_d)"
         ui_item 3 "$(t K_jk_o_build)" "$(t K_jk_o_build_d)"
+        ui_item 4 "$(t K_jk_o_large)" "$(t K_jk_o_large_d)"
+        ui_item 5 "$(t K_jk_o_old)" "$(t K_jk_o_old_d)"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
             1) jk_trash ;;
             2) jk_inst ;;
             3) jk_build ;;
+            4) jk_large ;;
+            5) jk_old ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac
@@ -644,17 +1254,22 @@ un_try() {
     cf_add "$p" "$(cf_show "$p")" "$kb" "$(cl_size "$kb")"
 }
 
+# With no app path and no name (the app is already deleted) only the files
+# named after the bundle ID, never the containers: another app of the same
+# developer can share them (docs/research/verification/deleted_app_files.md).
 un_collect() { # un_collect <app path> <name> <id>
-    local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s
+    local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s sys
     cf_list_reset
     UN_SEEN=" "
     UN_SYS=()
-    kb=$(cl_kb "$a")
-    cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
+    if [[ -n "$a" ]]; then
+        kb=$(cl_kb "$a")
+        cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
+    fi
     un_try "$L/Application Support/$id"
-    un_try "$L/Application Support/$n"
+    [[ -n "$n" ]] && un_try "$L/Application Support/$n"
     un_try "$L/Caches/$id"
-    un_try "$L/Caches/$n"
+    [[ -n "$n" ]] && un_try "$L/Caches/$n"
     un_try "$L/Preferences/$id.plist"
     # ByHost: <id>.<hardware UUID>.plist only, so com.x.App.helper.… stays.
     # Group containers by suffix only for a dotted id ("app" would match X.app).
@@ -664,20 +1279,25 @@ un_collect() { # un_collect <app path> <name> <id>
             [[ "$s" =~ ^[0-9A-Fa-f-]+$ ]] && un_try "$f"
         done
     fi
-    un_try "$L/Containers/$id" nosize
-    if [[ "$id" == *.* ]]; then
-        for f in "$L/Group Containers/"*".$id"; do un_try "$f" nosize; done
+    if [[ -n "$a" ]]; then
+        un_try "$L/Containers/$id" nosize
+        if [[ "$id" == *.* ]]; then
+            for f in "$L/Group Containers/"*".$id"; do un_try "$f" nosize; done
+        fi
     fi
     un_try "$L/Saved Application State/$id.savedState"
     un_try "$L/HTTPStorages/$id"
     un_try "$L/WebKit/$id"
     un_try "$L/Cookies/$id.binarycookies"
-    un_try "$L/Logs/$n"
+    [[ -n "$n" ]] && un_try "$L/Logs/$n"
     un_try "$L/LaunchAgents/$id.plist"
-    for s in "$CF_LIB_DIR/LaunchDaemons/$id.plist" "$CF_LIB_DIR/LaunchAgents/$id.plist" \
-        "$CF_LIB_DIR/PrivilegedHelperTools/$id" "$CF_LIB_DIR/Application Support/$n"; do
+    sys=("$CF_LIB_DIR/LaunchDaemons/$id.plist" "$CF_LIB_DIR/LaunchAgents/$id.plist" \
+        "$CF_LIB_DIR/PrivilegedHelperTools/$id")
+    [[ -n "$n" ]] && sys[${#sys[@]}]="$CF_LIB_DIR/Application Support/$n"
+    for s in "${sys[@]}"; do
         [[ -e "$s" || -L "$s" ]] && UN_SYS[${#UN_SYS[@]}]="$s"
     done
+    return 0
 }
 
 un_head() {
@@ -690,7 +1310,7 @@ un_head() {
 un_tail() {
     local s i unk=0
     for i in "${!CF_KB[@]}"; do [[ -n "${CF_KB[i]}" ]] || unk=1; done
-    (( ${#CF_P[@]} == 1 )) && { printf '\n'; note "$(t K_un_noleft)"; }
+    (( ${#CF_P[@]} == 1 )) && [[ -n "$UN_CUR_APP" ]] && { printf '\n'; note "$(t K_un_noleft)"; }
     (( unk == 1 )) && { printf '\n'; note "$(t K_un_q_note)"; }
     (( ${#UN_SYS[@]} > 0 )) || return 0
     cf_section "$(t K_un_sys)"
@@ -716,7 +1336,7 @@ un_recheck() { # right before the Trash: still not running
 
 un_app() { # un_app <index in UN_P>
     local k j m
-    UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"
+    UN_CUR_NAME="${UN_N[$1]}"; UN_CUR_ID="${UN_ID[$1]}"; UN_CUR_APP="${UN_P[$1]}"
     act_open ""
     if ! cl_run_read; then
         act_cancel "$(t K_un_run_unk)"
@@ -744,6 +1364,212 @@ un_app() { # un_app <index in UN_P>
     CF_APP=""
 }
 
+# ---------------------------------------------------------------- an app already deleted
+# Never a scan that proposes deletions: the user names one bundle ID that no
+# installed app, running app or launchd job has, and macopt lists the files
+# named after it, as for an installed app but without the app and without the
+# containers. Nothing proves that no other program uses them, so the screens
+# say only that no installed app was found
+# (docs/research/verification/deleted_app_files.md).
+
+# Folders whose entries are named after a bundle ID, and the ending to drop.
+# Containers and Group Containers are never read.
+UN_G_DIRS=("Application Support|" "Caches|" "Preferences|.plist" "Saved Application State|.savedState"
+    "HTTPStorages|" "WebKit|" "Cookies|.binarycookies")
+
+# un_g_idlike <name> — shaped like a bundle ID (letters, digits, hyphens,
+# reverse-DNS with three parts or more: com.example.app), so file names such
+# as data.json or 1234.log are not taken for one. Letters spelled out: in a
+# UTF-8 locale [A-Za-z] also takes accented ones.
+UN_G_AZ=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+un_g_idlike() { [[ "$1" =~ ^[$UN_G_AZ][${UN_G_AZ}0123456789-]*(\.[${UN_G_AZ}0123456789-]+){2,}$ ]]; }
+
+# un_gone_apps — UN_G_APPS: the lower-case bundle IDs of the apps in
+# /Applications and ~/Applications, three folders deep (an app inside an app
+# is not opened), one per line
+un_gone_apps() {
+    local a id
+    UN_G_APPS=""
+    while IFS= read -r -d '' a; do
+        id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$a/Contents/Info.plist" 2>/dev/null)
+        un_id_ok "$id" && UN_G_APPS+="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"$'\n'
+    done < <(find -P "$CF_APPS_DIR" "$HOME/Applications" -maxdepth 3 -type d -name '*.app' -prune -print0 2>/dev/null)
+    return 0
+}
+
+# un_gone_filter <id>... — prints the IDs that nothing found uses: no app
+# LaunchServices knows (src/jxa/appids.js), no app of UN_G_APPS, no running
+# app, no loaded launchd job of this user (a running app shows there as
+# application.<id>.<n>.<n>), no job file in ~/Library/LaunchAgents (one that
+# is not loaded still names a program that may exist) and no system job or
+# helper file in /Library (launchctl as the user does not see those), whether
+# its ID is the same, one under it (<id>.helper) or one it sits under. 1 when
+# one of these could not be read; Finder must always come back, so a
+# LaunchServices that answers nothing counts as unread.
+un_gone_filter() {
+    local have jobs
+    (( $# > 0 )) || return 0
+    have=$(cl_apps_exist com.apple.finder "$@") || return 1
+    printf '%s\n' "$have" | grep -qixF com.apple.finder || return 1
+    cl_run_read || return 1
+    jobs=$(launchctl list 2>/dev/null) || return 1
+    awk 'NR == FNR { if ($0 != "") s[$0] = 1; next }
+        { lc = tolower($0); ok = 1
+          for (k in s) if (lc == k || index(lc, k ".") == 1 || index(k, lc ".") == 1) { ok = 0; break }
+          if (ok) print }' \
+        <({ printf '%s\n' "$have" | tr '[:upper:]' '[:lower:]'; printf '%s\n' "$UN_G_APPS" "$CL_RUN"
+            awk -F '\t' 'NR > 1 { l = tolower($3)
+                if (sub(/^application\./, "", l)) sub(/\.[0-9]+\.[0-9]+$/, "", l)
+                print l }' <<< "$jobs"
+            un_gone_sys; }) \
+        <(printf '%s\n' "$@")
+}
+
+# un_gone_sys — the lower-case names of the launchd job files of this user
+# and of the system jobs and helpers in /Library, ".plist" dropped, one per
+# line
+un_gone_sys() {
+    local f n
+    for f in "$HOME/Library/LaunchAgents/"* "$CF_LIB_DIR/LaunchDaemons/"* "$CF_LIB_DIR/LaunchAgents/"* \
+        "$CF_LIB_DIR/PrivilegedHelperTools/"*; do
+        [[ -e "$f" || -L "$f" ]] || continue
+        n="${f##*/}"; n="${n%.plist}"
+        printf '%s\n' "$n"
+    done | tr '[:upper:]' '[:lower:]'
+}
+
+# un_gone_scan — UN_G_ID/UN_G_W/UN_G_M: the IDs under ~/Library that nothing
+# uses (un_gone_filter), the folders they are in, and a mark when an
+# installed app has the same first two parts (com.example.). Never Apple's,
+# app groups, local or printing IDs. UN_G_DENY: folders macOS did not let
+# the terminal read. 1 when what is installed or running could not be read.
+un_gone_scan() {
+    local L="$HOME/Library" e d x f n raw keep id w v ids=()
+    UN_G_ID=(); UN_G_W=(); UN_G_M=(); UN_G_DENY=()
+    raw=""
+    for e in "${UN_G_DIRS[@]}"; do
+        d="${e%|*}"; x="${e#*|}"
+        [[ -d "$L/$d" && ! -L "$L/$d" ]] || continue
+        if ! ls "$L/$d" > /dev/null 2>&1; then
+            UN_G_DENY[${#UN_G_DENY[@]}]="~/Library/$d"
+            continue
+        fi
+        while IFS= read -r -d '' f; do
+            n="${f##*/}"; n="${n%"$x"}"
+            # HTTPStorages also holds <id>.binarycookies: a file, not an ID
+            [[ -z "$x" && "$n" == *.binarycookies ]] && continue
+            un_g_idlike "$n" || continue
+            raw+="$n"$'\t'"$d"$'\n'
+        done < <(find -P "$L/$d" -mindepth 1 -maxdepth 1 ! -type l -name "*$x" -print0 2>/dev/null)
+    done
+    # One line per ID whatever its case: "<id>\t<folder>, <folder>"
+    raw=$(printf '%s' "$raw" | awk -F '\t' '
+        { lc = tolower($1) }
+        lc ~ /^(com\.apple|group|systemgroup|local|org\.cups)\./ { next }
+        !(lc in w) { o[++n] = lc; id[lc] = $1; w[lc] = $2; next }
+        index(", " w[lc] ", ", ", " $2 ", ") == 0 { w[lc] = w[lc] ", " $2 }
+        END { for (i = 1; i <= n; i++) print id[o[i]] "\t" w[o[i]] }' | sort -f)
+    [[ -n "$raw" ]] || return 0
+    while IFS=$'\t' read -r id w; do ids[${#ids[@]}]="$id"; done <<< "$raw"
+    un_gone_apps
+    keep=$(un_gone_filter "${ids[@]}") || return 1
+    keep=$'\n'"$keep"$'\n'
+    while IFS=$'\t' read -r id w; do
+        [[ "$keep" == *$'\n'"$id"$'\n'* ]] || continue
+        UN_G_ID[${#UN_G_ID[@]}]="$id"; UN_G_W[${#UN_G_W[@]}]="$w"
+        v=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]' | cut -d. -f1-2).
+        if [[ $'\n'"$UN_G_APPS" == *$'\n'"$v"* ]]; then
+            UN_G_M[${#UN_G_M[@]}]="$(t K_un_g_vendor)"
+        else
+            UN_G_M[${#UN_G_M[@]}]=""
+        fi
+    done <<< "$raw"
+    return 0
+}
+
+un_g_head() {
+    note "$(t K_un_g_pick)"
+    cf_sum "${!CF_P[@]}"
+    cf_section "$(printf "$(t K_un_found)" "$UN_CUR_NAME" "$CF_SUM")"
+    printf '\n'
+}
+
+un_g_recheck() { # right before the Trash: still no app, nothing running with that ID
+    local left
+    un_gone_apps
+    if ! left=$(un_gone_filter "$UN_CUR_ID"); then
+        act_cancel "$(t K_un_g_unk)"
+        return 1
+    fi
+    if [[ "$left" != "$UN_CUR_ID" ]]; then
+        act_cancel "$(printf "$(t K_un_g_now)" "$UN_CUR_ID")"
+        return 1
+    fi
+    return 0
+}
+
+un_gone_id() { # un_gone_id <index in UN_G_ID>
+    local k
+    UN_CUR_NAME="${UN_G_ID[$1]}"; UN_CUR_ID="${UN_G_ID[$1]}"; UN_CUR_APP=""
+    act_open ""
+    cf_wait
+    un_collect "" "" "$UN_CUR_ID"
+    if (( ${#CF_P[@]} == 0 )); then
+        act_cancel "$(printf "$(t K_un_g_gone)" "$UN_CUR_ID")"
+        return 0
+    fi
+    for k in "${!CF_P[@]}"; do CF_M[k]="${UN_G_M[$1]}"; done
+    cf_choose un_g_head un_tail || return 0
+    cf_confirm "$(t K_un_g_warn)" || return 0
+    CF_APP=""
+    cf_trash_run un_g_recheck
+}
+
+un_gone() {
+    local bad=0 i d
+    cf_wait
+    if ! un_gone_scan; then
+        act_open ""
+        act_cancel "$(t K_un_g_unk)"
+        return 0
+    fi
+    while :; do
+        act_open "$(t K_un_g_body)"
+        if (( ${#UN_G_DENY[@]} > 0 )); then
+            note "$(printf "$(t K_un_g_deny)" "$(printf '%s, ' "${UN_G_DENY[@]}" | sed 's/, $//')")"
+        fi
+        if (( ${#UN_G_ID[@]} == 0 )); then
+            act_cancel "$(t K_un_g_none)"
+            return 0
+        fi
+        cf_section "$(printf "$(t K_un_g_title)" "${#UN_G_ID[@]}")"
+        printf '\n'
+        for i in "${!UN_G_ID[@]}"; do
+            printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "${UN_G_ID[i]}")"
+            wrap_text "$(( W - 9 ))" "${UN_G_W[i]}"
+            for d in "${WRAPPED[@]}"; do printf '       %s%s%s\n' "$C_MUTED" "$d" "$C_RESET"; done
+            [[ -n "${UN_G_M[i]}" ]] && printf '       %s%s%s\n' "$C_YELLOW" "${UN_G_M[i]}" "$C_RESET"
+        done
+        printf '\n'
+        (( bad == 1 )) && note "$(t K_jk_bad)"
+        note "$(t K_un_g_ask)"
+        ui_item 0 "$(t K_menu_back)"
+        ui_prompt
+        case "$REPLY" in
+            0|b|B|"") return 0 ;;
+            q|Q|__quit__) ui_quit ;;
+        esac
+        if [[ "$REPLY" =~ ^[0123456789]{1,4}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#UN_G_ID[@]} )); then
+            bad=0
+            un_gone_id "$(( 10#$REPLY - 1 ))"
+            cf_wait
+            un_gone_scan || { act_open ""; act_cancel "$(t K_un_g_unk)"; return 0; }
+        else
+            bad=1
+        fi
+    done
+}
+
 screen_uninstall() {
     local bad=0 i n
     if [[ ! -x /usr/libexec/PlistBuddy ]]; then
@@ -756,23 +1582,25 @@ screen_uninstall() {
     while :; do
         act_open "$(t K_un_body)"
         if (( ${#UN_P[@]} == 0 )); then
-            act_cancel "$(t K_un_none)"
-            return 0
+            note "$(t K_un_none)"
+        else
+            cf_section "$(printf "$(t K_un_title)" "${#UN_P[@]}")"
+            printf '\n'
+            for i in "${!UN_P[@]}"; do
+                n="${UN_N[i]}"
+                [[ "${UN_P[i]}" == "$HOME"/* ]] && n+="  ($(t K_un_home))"
+                printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "$n")"
+            done
         fi
-        cf_section "$(printf "$(t K_un_title)" "${#UN_P[@]}")"
-        printf '\n'
-        for i in "${!UN_P[@]}"; do
-            n="${UN_N[i]}"
-            [[ "${UN_P[i]}" == "$HOME"/* ]] && n+="  ($(t K_un_home))"
-            printf '  %s%3s%s  %s\n' "$C_BOLD" "$(( i + 1 ))" "$C_RESET" "$(trunc_text "$(( W - 8 ))" "$n")"
-        done
         (( UN_SKIP > 0 )) && { printf '\n'; note "$(printf "$(t K_un_skip)" "$UN_SKIP")"; }
         printf '\n'
         (( bad == 1 )) && note "$(t K_jk_bad)"
-        note "$(t K_un_ask)"
+        (( ${#UN_P[@]} > 0 )) && note "$(t K_un_ask)"
+        ui_item d "$(t K_un_o_gone)" "$(t K_un_o_gone_d)"
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
         case "$REPLY" in
+            d|D) bad=0; un_gone; continue ;;
             0|b|B|"") return 0 ;;
             q|Q|__quit__) ui_quit ;;
         esac

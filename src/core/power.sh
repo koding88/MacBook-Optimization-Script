@@ -184,6 +184,11 @@ wake_explain() {
         *wifi*|*[Ww]i[Ff]i*|*[Bb]luetooth*)       printf K_wk_net ;;
         *[Rr][Tt][Cc]*|*[Mm]aintenance*)         printf K_wk_timer ;;
         *[Kk]eyboard*|*HID*|*[Tt]rackpad*)       printf K_wk_input ;;
+        # Seen in powerd's log on Apple silicon (docs/research/verification/
+        # sleep_history.md); Apple documents none of them.
+        *AOP.*|*spu_queue_overflow*)             printf K_wk_aop ;;
+        *Notification*)                          printf K_wk_notif ;;
+        *UserActivity*)                          printf K_wk_user ;;
     esac
 }
 
@@ -247,6 +252,7 @@ pm_ok() {
     case "$1:$2" in
         mode:0|mode:1|mode:2|hibernatemode:0|hibernatemode:3|hibernatemode:25) return 0 ;;
         standby:0|standby:1|autopoweroff:0|autopoweroff:1) return 0 ;;
+        womp:[01]|powernap:[01]|tcpkeepalive:[01]|ttyskeepawake:[01]|proximitywake:[01]) return 0 ;;
     esac
     return 1
 }
@@ -324,6 +330,8 @@ pm_saved() {
 # pm_restore <key>... — write back the kept values (sudo), check them, forget them
 pm_restore() {
     local s k v name
+    # pmset read nothing: a kept value is never dropped unwritten.
+    [[ -n "$PM_SECS" ]] || return 1
     for s in $PM_SECS; do
         for k in "$@"; do
             v=$(saved_get "pm.$s.$k") || continue

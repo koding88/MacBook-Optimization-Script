@@ -77,13 +77,13 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 
 | Group | Items |
 |---|---|
-| **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps · Time Machine · Export a diagnostic report |
-| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake · SMC/NVRAM reset guide · Hard drive protection |
+| **1 Overview** | Quick check · Used Mac check (SSD lifetime, battery age, locks) · Intel-only apps (Rosetta readiness: apps, plug-ins, /usr/local/bin; install Rosetta) · Time Machine · Export a diagnostic report |
+| **2 Power & battery** | Energy mode · Keep awake · Sleep mode · Start up on lid open · Battery and charging · Charge limit · Why the Mac stays awake (with energy per app) · SMC/NVRAM reset guide · Hard drive protection · Sleep history (sleeps, wakes and battery drain) · Wake settings (network wake, Power Nap and the like, for battery and adapter apart) |
 | **3 Network** | Network quality test · Flush DNS cache · DNS and interfaces · Renew DHCP lease · Wi-Fi diagnostics · TCP settings (advanced) |
 | **4 Security** | Security status · Firewall · MDM check · Touch ID for sudo · Login and background items · Reset an app's privacy |
-| **5 Cleanup** | Disk usage · App caches · Developer caches · Old logs · Trash, installers, builds · Uninstall an app fully · Snapshots, iPhone backups · .DS_Store on network drives · Spotlight |
-| **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys |
-| **7 Monitoring** | CPU · GPU · Memory · Battery · Disk · Network · Temperature · Mac slow or hot (live) |
+| **5 Cleanup** | Disk usage (and what sits outside your folders) · App caches · Developer caches · Old logs · Trash, large and old files · Uninstall an app fully · Snapshots, iPhone backups (deletes Time Machine local snapshots when asked) · .DS_Store on network drives · Spotlight · AI models |
+| **6 Interface** | Animations · Dock · Liquid Glass · Finder, screenshots, keys (with smart quotes, dashes and autocorrect) · Windows, Mission Control (tiling on macOS 15+, Spaces order, menu bar icon spacing on macOS 14) · Settings profile (export these switches to a text file, import it on another Mac with a preview and undo) |
+| **7 Monitoring** | CPU · GPU · Memory (and the apps using the most) · Battery · Disk · Network (and traffic per process) · Temperature (with the heat pressure level macOS reports) · Mac slow or hot (live) |
 | **8 Troubleshooting** | Crashes and kernel panics · Restart a stuck service · Laggy Electron apps · Font problems (Safe Mode) · Repair home permissions · Verify the disk · Purge disk cache · Open file limit · TRIM for SATA SSDs · Run periodic scripts |
 | **9 Displays** | Display info and modes · Change resolution (reverts after 15 s unless kept) · HiDPI on external displays |
 
@@ -107,15 +107,35 @@ own screen, with one admin prompt when a step needs it.
   password is never stored.
 - **Shows before it changes.** An action explains what it will change before
   it runs. Cleanup shows what it found and how big it is before deleting;
-  old installers, builds and uninstalled apps go to the Trash, so Put Back
-  works.
+  old installers, builds, large files, old downloads, uninstalled apps and
+  the Xcode extras you pick (old DeviceSupport folders, Archives) go to the
+  Trash, so Put Back works. Simulator runtimes are only listed, with where
+  Xcode removes them. For an app already deleted you pick its bundle ID
+  from those no installed app, running app or background job has; macopt
+  cannot prove nothing else uses the files, so it says so, and never
+  touches containers. Sizes are the space a file takes on the disk, and an
+  old download's age is the day it was created: macOS keeps no reliable
+  "last opened" date. Build folders can instead be left out of Time
+  Machine: only the ones you pick, kept for Undo and `R`, and a mark macopt
+  did not add is never removed. A tool that deletes and remakes the folder
+  (`npm ci`) brings it back into the backup.
+  The stores of developer tools (npm, pnpm, Go, Homebrew, uv, bun, Hugging
+  Face) are cleaned only by each tool's own command; for Docker that is its
+  build cache unused for 7 days and untagged images, never containers,
+  volumes or tagged images.
+  AI models shows what Ollama, Hugging Face, PyTorch Hub, Whisper, LM Studio,
+  Claude Code and Codex keep and how big it is; only Ollama and Hugging Face
+  models can be deleted there, with `ollama rm` and `hf cache rm`, from a list
+  where nothing is picked, after a warning that a model must be downloaded
+  again.
 - **Real results.** Every step shows its own exit status (`✓`, or `✗` with
   the error). Nothing reports a success it did not see.
 - **Undo.** Most settings keep their original value before they change, and
   the same screen puts it back. Where that is not possible the screen says so
-  first: a privacy reset, caches deleted for good, an emptied Trash. *Start up
-  on lid open* saves no original value, and TCP changes last until a restart.
-  Every run is listed under `H`.
+  first: a privacy reset, caches and AI models deleted for good, an emptied
+  Trash, deleted Time Machine local snapshots, installing Rosetta. *Start up
+  on lid open* saves no original value, and TCP changes last until a
+  restart. Every run is listed under `H`.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
 
@@ -130,9 +150,12 @@ for example *Charge limit* hands over to System Settings on Apple silicon
 with macOS 26.4 and later, *Laggy Electron apps* only applies to macOS 26, and *TRIM* is for Intel
 Macs with a third-party SATA SSD.
 
-Every change is tested on GitHub's macOS 15 and 26 machines (Apple silicon
-and Intel) before it is merged. Not covered by those tests: macOS 10.15–14,
-T2 Macs, real batteries and displays. Reports from those Macs are welcome.
+Changes are tested on GitHub's macOS 15 and 26 machines (Apple silicon and
+Intel) before they are merged, where such a machine can make them. Some are
+checked against stand-in commands only, among them Wake settings, menu bar
+icon spacing on macOS 14, installing Rosetta and deleting AI models. Not
+covered by those tests: macOS 10.15–14, T2 Macs, real batteries and
+displays. Reports from those Macs are welcome.
 
 ## FAQ
 
@@ -160,6 +183,15 @@ change it keeps track of, asks once, and runs each screen's own Undo, one
 after the other; whatever does not go back is listed at the end. A display
 resolution is put back on its own screen, because you have to see the trial.
 The few things that cannot be undone say so before they run.
+
+**Why is System Data so big, and can macopt shrink it?**
+Storage settings puts there whatever it cannot place elsewhere, and its
+number cannot be rebuilt from outside. *Disk usage › Outside your folders*
+only reads: it shows macOS's own volumes, then the big system folders it can
+measure without a password (sleep image, system log, system downloads,
+temporary files, iOS updates, Xcode device support; the Spotlight index is
+named but cannot be read), each with what it is and which screen deals with
+it. It deletes nothing there.
 
 **Where does it keep its files?**
 History and saved values in `~/Library/Application Support/macopt`, the

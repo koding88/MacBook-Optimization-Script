@@ -90,8 +90,9 @@ inventory() {
             esac
             [[ -n "$k" && "$k" != res.* ]] && fixable=$(( fixable + 1 ))
             case "$k" in
-                tw.*)                           add "Interface: animations, Dock, Finder or Liquid Glass" ;;
+                tw.*)                           add "Interface: animations, Dock, Finder, typing, windows, menu bar or Liquid Glass" ;;
                 pm.*.hibernatemode|pm.*.standby|pm.*.autopoweroff) add "Power & battery › Sleep mode" ;;
+                pm.*.womp|pm.*.powernap|pm.*.tcpkeepalive|pm.*.ttyskeepawake|pm.*.proximitywake) add "Power & battery › Wake settings" ;;
                 pm.*)                           add "Power & battery › Energy mode" ;;
                 fw.*)                           add "Security › Firewall" ;;
                 tid.*)                          add "Security › Touch ID for sudo" ;;
@@ -106,6 +107,12 @@ inventory() {
                 ?*)                             add "$k (saved value)" ;;
             esac
         done < "$STATE_DIR/saved.tsv"
+    fi
+    # Build folders macopt left out of Time Machine (an attribute on each
+    # folder, listed in tm-excluded.txt): Put everything back removes them.
+    if [[ -s "$STATE_DIR/tm-excluded.txt" ]]; then
+        add "Cleanup › Trash, large and old files › Build folders left out of Time Machine"
+        fixable=$(( fixable + 1 ))
     fi
     if pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" && $2 == 1 { f = 1 } END { exit !f }'; then
         add "Power & battery › Keep awake (sleep is turned off for the whole system)"
@@ -178,6 +185,31 @@ if (( fixable > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/nu
         else
             say "Everything macopt keeps track of is put back."
         fi
+    fi
+fi
+# Copies macopt made of the user's own files, and settings profiles Export
+# could not put on the Desktop, go too: name them, after Put everything back,
+# which can make one (an edited open file limit daemon).
+if (( purge )); then
+    n=0
+    for x in "$STATE_DIR"/maxfiles-*.plist "$STATE_DIR"/home-permissions-*.txt \
+        "$STATE_DIR"/macopt-profile-*.txt; do
+        [[ -e "$x" ]] || continue
+        (( n == 0 )) && { say ""; say "--purge also deletes these copies; move them elsewhere first to keep them:"; }
+        say "  • $x"
+        n=$(( n + 1 ))
+    done
+    # Time Machine's mark stays on each build folder macopt left out, and
+    # the list of them goes: name them, with the command that undoes each.
+    # docs/research/verification/tm_build_exclusion.md
+    if [[ -s "$STATE_DIR/tm-excluded.txt" ]]; then
+        say ""
+        say "--purge also deletes the list of build folders macopt left out of Time"
+        say "Machine. They stay left out; to back one up again, run its line:"
+        while IFS=$'\t' read -r _ x || [[ -n "$x" ]]; do
+            [[ "$x" == /?* && "$x" != *[[:cntrl:]]* ]] || continue
+            say "  tmutil removeexclusion $(quote "$x")"
+        done < "$STATE_DIR/tm-excluded.txt"
     fi
 fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then

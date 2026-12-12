@@ -39,6 +39,8 @@ plat_os_label() {
 #   as | intel | batt     chip or hardware
 #   min:1500              macOS 15.0 or later
 #   upto:14               macOS 14.x or earlier
+#   (min:1400 upto:14 together: one version, said as "macOS 14 only";
+#   docs/research/verification/menubar_spacing.md)
 #   cmd:<name>            the command exists
 #   autoboot              a laptop: Intel 2016+, or Apple silicon on macOS 15+
 #   lpm                   pmset has Low Power Mode (lowpowermode or powermode)
@@ -58,13 +60,21 @@ item_req() {
             min:*)
                 n="${tok#min:}"
                 if (( PLAT_OS < n )); then
-                    printf -v REQ_WHY "$(t K_why_os_min)" "$(plat_os_label "$n")"
+                    if (( n % 100 == 0 )) && [[ " $1 " == *" upto:$(( n / 100 )) "* ]]; then
+                        printf -v REQ_WHY "$(t K_why_os_only)" "$(( n / 100 ))"
+                    else
+                        printf -v REQ_WHY "$(t K_why_os_min)" "$(plat_os_label "$n")"
+                    fi
                     return 1
                 fi ;;
             upto:*)
                 n="${tok#upto:}"
                 if (( PLAT_OS >= (n + 1) * 100 )); then
-                    printf -v REQ_WHY "$(t K_why_os_max)" "$n"
+                    if [[ " $1 " == *" min:${n}00 "* ]]; then
+                        printf -v REQ_WHY "$(t K_why_os_only)" "$n"
+                    else
+                        printf -v REQ_WHY "$(t K_why_os_max)" "$n"
+                    fi
                     return 1
                 fi ;;
             cmd:*)

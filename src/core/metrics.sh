@@ -35,12 +35,18 @@ cpu_static() {
     fi
 }
 
-# top_read <cpu|power> — two top samples one second apart; the first one is not
-# reliable. Sets CPU_USER CPU_SYS CPU_BUSY CPU_LOAD and TOP_PCT[] TOP_CMD[]: the
-# 5 processes highest in that column, not counting top itself.
+# top_read <cpu|power|mem> — the processes highest in that column of top.
+# cpu: two samples one second apart (the first one is not reliable); sets
+# CPU_USER CPU_SYS CPU_BUSY CPU_LOAD and TOP_PCT[] TOP_CMD[]: the 5 processes
+# highest, not counting top itself.
+# power and mem: see top_apps.
 top_read() {
     local col="$1" out line i=0 in_procs=0 pid name pids=""
     local -a top_pid=()
+    if [[ "$col" != cpu ]]; then
+        top_apps "$col"
+        return 0
+    fi
     out=$(top -l 2 -n 6 -s 1 -o "$col" -stats "pid,$col,command" 2>/dev/null)
     CPU_USER=""; CPU_SYS=""; CPU_BUSY=""; CPU_LOAD=""
     TOP_PCT=(); TOP_CMD=()
@@ -81,6 +87,83 @@ top_read() {
 }
 
 cpu_read() { cpu_static; top_read cpu; }
+
+# top_apps <power|mem> — the 5 apps highest in that column of top, each the
+# sum over its processes. A process counts for the first "<name>.app" in its
+# path (ps), so helpers inside the bundle add up with their app; processes
+# outside a bundle add up by executable name (three "node" are one line,
+# "node (3)"), not with the app that started them; a program named exactly
+# like an app shares that app's line. Over every process top lists.
+# power: top's power score (POWER: CPU time weighted with wakeups, not watts)
+# and idle wakeups (IDLEW), both over one 2-second sample in delta mode:
+# without -c d IDLEW is the total since the process started.
+# mem: top's MEM (each process's memory footprint) in bytes, one sample.
+# Sets TOP_PCT[] (the sum) TOP_WAKE[] (wakeups per second, power only)
+# TOP_N[] (processes added up) TOP_CMD[], and TOP_OK: 1 when top gave the
+# whole sample, 2 when it did but macopt understood none of its rows (a
+# format it does not know: no list, said so), else 0 and no list. A row
+# macopt does not understand is left out, never counted as 0.
+# Research: docs/research/verification/top_processes.md.
+TOP_OK=0; TOP_PCT=(); TOP_WAKE=(); TOP_N=(); TOP_CMD=()
+top_apps() {
+    local col="$1" out paths v w n name
+    local -a args=(-l 1 -o mem -stats pid,mem,command)
+    [[ "$col" == power ]] && args=(-l 2 -s 2 -c d -o power -stats pid,power,idlew,command)
+    TOP_OK=0; TOP_PCT=(); TOP_WAKE=(); TOP_N=(); TOP_CMD=()
+    out=$(top "${args[@]}" 2>/dev/null)
+    paths=$(ps -axo pid=,comm= 2>/dev/null)
+    while IFS=$'\t' read -r v w n name; do
+        [[ "$v" == ok ]] && { TOP_OK=1; continue; }
+        [[ "$v" == unread ]] && { TOP_OK=2; continue; }
+        TOP_PCT+=("$v"); TOP_WAKE+=("$w"); TOP_N+=("$n"); TOP_CMD+=("$name")
+    done < <(printf '%s\n' "$paths" '--top--' "$out" | awk -v col="$col" -v want="${args[1]}" '
+        function app(c,   s) {
+            s = c
+            if (match(c, /\.app\//)) s = substr(c, 1, RSTART - 1)
+            sub(/.*\//, "", s)
+            if (s == "") s = c
+            gsub(/[[:cntrl:]]/, "?", s)
+            return s
+        }
+        $0 == "--top--" { t = 1; next }
+        !t { c = $0; if (sub(/^ *[0-9]+ /, "", c)) path[$1] = c; next }
+        /^PID/ { blocks++; next }
+        blocks != want || $1 !~ /^[0-9]+$/ { next }
+        {
+            c = $0
+            if (col == "power") {
+                if ($2 !~ /^[0-9]+(\.[0-9]+)?$/ || $3 !~ /^[0-9]+[+-]?$/) next
+                v = $2 + 0; w = $3 + 0
+                sub(/^ *[^ ]+ +[^ ]+ +[^ ]+ +/, "", c)
+            } else {
+                if ($2 !~ /^[0-9]+(\.[0-9]+)?[BKMGT][+-]?$/) next
+                u = $2; sub(/[+-]$/, "", u); x = substr(u, length(u), 1)
+                v = substr(u, 1, length(u) - 1) * (x == "K" ? 1024 : x == "M" ? 1048576 : x == "G" ? 1073741824 : x == "T" ? 1099511627776 : 1)
+                w = 0
+                sub(/^ *[^ ]+ +[^ ]+ +/, "", c)
+            }
+            sub(/ +$/, "", c)
+            rows++
+            # top lists itself; it is the sampler, not the load.
+            if (c == "top") next
+            g = app(($1 in path) ? path[$1] : c)
+            sum[g] += v; wk[g] += w; cnt[g]++
+        }
+        END {
+            if (blocks != want) exit
+            if (!rows) { print "unread"; exit }
+            print "ok"
+            for (k = 1; k <= 5; k++) {
+                best = ""
+                for (g in sum) if (!(g in done) && sum[g] > 0 && (best == "" || sum[g] > sum[best])) best = g
+                if (best == "") break
+                done[best] = 1
+                if (col == "power") printf "%.1f\t%.1f\t%d\t%s\n", sum[best], wk[best] / 2, cnt[best], best
+                else printf "%.0f\t-\t%d\t%s\n", sum[best], cnt[best], best
+            }
+        }')
+    return 0
+}
 
 # ---------------------------------------------------------------- GPU
 # One row per accelerator: model, cores (Apple silicon), busy %, memory in use.
@@ -211,13 +294,61 @@ net_bytes() {
         | awk '$3 ~ /^<Link#/ { print $(NF-4), $(NF-1); exit }')"
 }
 
+# net_top_read — the 5 processes that moved the most bytes in one second:
+# nettop prints a header and one line per process ("<name>.<pid>,<in>,<out>,")
+# per sample; in delta mode the first block holds the totals since each
+# process started and the second the bytes of the second between them.
+# Fields are taken from the right: a name may hold dots and commas.
+# Sets NTOP_IN[] NTOP_OUT[] (bytes) NTOP_CMD[], and NTOP_OK: 1 when the
+# second block was read, 2 when it came but none of its rows could be read,
+# else 0 and no list. Addresses are never asked for.
+# Research: docs/research/verification/top_processes.md.
+NTOP_OK=0; NTOP_IN=(); NTOP_OUT=(); NTOP_CMD=()
+net_top_read() {
+    local i o name
+    NTOP_OK=0; NTOP_IN=(); NTOP_OUT=(); NTOP_CMD=()
+    command -v nettop > /dev/null 2>&1 || return 0
+    while IFS=$'\t' read -r i o name; do
+        [[ "$i" == ok ]] && { NTOP_OK=1; continue; }
+        [[ "$i" == unread ]] && { NTOP_OK=2; continue; }
+        NTOP_IN+=("$i"); NTOP_OUT+=("$o"); NTOP_CMD+=("$name")
+    done < <(nettop -P -L 2 -d -s 1 -n -x -J bytes_in,bytes_out 2>/dev/null | awk '
+        $0 == ",bytes_in,bytes_out," { h++; next }
+        h != 2 { next }
+        {
+            n = split($0, f, ",")
+            if (n < 4 || f[n] != "" || f[n-1] !~ /^[0-9]+$/ || f[n-2] !~ /^[0-9]+$/) next
+            name = substr($0, 1, length($0) - length(f[n-1]) - length(f[n-2]) - 3)
+            rows++
+            sub(/\.[0-9]+$/, "", name)
+            gsub(/[[:cntrl:]]/, "?", name)
+            if (name == "" || f[n-2] + f[n-1] == 0) next
+            r++; in_[r] = f[n-2]; out[r] = f[n-1]; nm[r] = name
+        }
+        END {
+            if (h < 2) exit
+            if (!rows) { print "unread"; exit }
+            print "ok"
+            for (k = 1; k <= 5; k++) {
+                best = 0
+                for (j = 1; j <= r; j++) if (!(j in done) && (best == 0 || in_[j] + out[j] > in_[best] + out[best])) best = j
+                if (best == 0) break
+                done[best] = 1
+                printf "%s\t%s\t%s\n", in_[best], out[best], nm[best]
+            }
+        }')
+    return 0
+}
+
 # ---------------------------------------------------------------- thermal
 # Intel reports a CPU speed limit (100 = full speed); Apple silicon only
 # prints notes. Neither gives a CPU temperature without sudo.
 # THERM_LIMIT: Intel speed limit or empty. THERM_OK: 1 when macOS reports
 # full speed or warning level 0 (normal), 0 when it reports a limit or a
 # higher level, 2 when it reports none ("No ... has been recorded", as on
-# Apple silicon, or no output): unknown, not normal.
+# Apple silicon, or no output): unknown, not normal. THERM_PM keeps what
+# pmset alone said; THERM_OK is then 0 also when the pressure level below
+# is Heavy or higher.
 therm_read() {
     local out lvl
     out=$(pmset -g therm 2>/dev/null)
@@ -234,5 +365,39 @@ therm_read() {
             (( lvl == 0 )) && THERM_OK=1
         fi
     fi
+    THERM_PM=$THERM_OK
+    therm_press_read
+    # Heavy (2) or higher: macOS says it is cutting performance for heat.
+    # Nominal (0) never makes an unknown state normal: macOS reports 0 too
+    # when it has no level.
+    [[ "$THERM_PRESS" == [234] ]] && THERM_OK=0
+    return 0
+}
+
+# therm_press_read — the thermal pressure level macOS posts for apps
+# (kOSThermalNotificationPressureLevelName, libkern/OSThermalNotification.h:
+# 0 Nominal, 1 Moderate, 2 Heavy, 3 Trapping, 4 Sleeping) and the thermal
+# part of the System Load Advisory (pmset -g sysload: Great, OK, Bad;
+# IOPMLib.h). Both without root. notifyutil -g prints 0 for a key nobody
+# posts, so 0 is not proof of anything.
+# Research: docs/research/verification/thermal_pressure.md.
+# THERM_PRESS: 0-4, the digits of a level macopt does not know, or empty
+# (no notifyutil, no answer, or not a number). THERM_PEAK: the highest
+# level 0-4 read while macopt runs (collectors run in the main shell).
+# THERM_LOAD: Great, OK, Bad or empty.
+THERM_PEAK=""
+therm_press_read() {
+    local v=""
+    if command -v notifyutil > /dev/null 2>&1; then
+        v=$(notifyutil -g com.apple.system.thermalpressurelevel 2>/dev/null \
+            | awk '$1 == "com.apple.system.thermalpressurelevel" { print $2; exit }')
+    fi
+    [[ "$v" =~ ^[0123456789]{1,3}$ ]] || v=""
+    THERM_PRESS=$v
+    if [[ "$v" == [01234] ]] && { [[ -z "$THERM_PEAK" ]] || (( v > THERM_PEAK )); }; then
+        THERM_PEAK=$v
+    fi
+    THERM_LOAD=$(pmset -g sysload 2>/dev/null | awk -F'= *' '/^ *- thermal level =/ { print $2; exit }')
+    [[ "$THERM_LOAD" == Great || "$THERM_LOAD" == OK || "$THERM_LOAD" == Bad ]] || THERM_LOAD=""
     return 0
 }

@@ -154,7 +154,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.changes.outputs.code != 'false' && matrix.os || 'ubuntu-latest' }}
-    timeout-minutes: 60
+    # The full tier on an Intel runner takes about an hour (59-60 min for
+    # 2.1.0), so 60 cut it off as the last case passed.
+    timeout-minutes: 90
     env:
       LANG: en_US.UTF-8
       TEST_OUT: ${{ github.workspace }}/out
@@ -192,6 +194,14 @@ jobs:
             export TEST_SKIP=walk
           fi
           tests/run.sh ${CASES:-}
+      - name: Names an artifact can hold
+        # Cases make files named like the real ones (an Ollama blob
+        # tiny:latest, a ByHost domain, a home path with * or a newline);
+        # the upload refuses a path with " : < > | * ? or a line break. Each
+        # one removed is named in the log.
+        if: always() && needs.changes.outputs.code != 'false'
+        run: |
+          find out -depth -name $'*[":<>|*?\r\n]*' -print -exec rm -rf {} + 2>/dev/null || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always() && needs.changes.outputs.code != 'false'
         with:

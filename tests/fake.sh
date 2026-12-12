@@ -45,6 +45,8 @@ app_load() {
         # shellcheck source=/dev/null
         . "src/$f.sh" || exit 3
     done
+    # The same glyphs on every terminal (TERM=dumb or MACOPT_ASCII give ASCII).
+    unset MACOPT_ASCII; TERM=xterm-256color
     theme_init > /dev/null
     i18n_load en
     TASK_LOG="$TMPDIR/task.log"; TASK_ERR="$TASK_LOG.err"
@@ -60,7 +62,8 @@ app_load() {
     CHG_DIR="$CASE_OUT/root/PrivilegedHelperTools"
     CHG_PLIST="$MF_DAEMONS/$CHG_LABEL.plist"; CHG_JS="$CHG_DIR/$CHG_LABEL.js"
     HD_DIR="$CASE_OUT/root/Overrides"
-    for v in STATE_DIR TID_DIR TID_MOD MF_DAEMONS MF_SYSCTL PD_LOGS CHG_DIR CHG_PLIST CHG_JS HD_DIR; do
+    IA_ROOT="$CASE_OUT/root"; ROSETTA_LIB="$CASE_OUT/root/oah/libRosettaRuntime"
+    for v in STATE_DIR TID_DIR TID_MOD MF_DAEMONS MF_SYSCTL PD_LOGS CHG_DIR CHG_PLIST CHG_JS HD_DIR IA_ROOT ROSETTA_LIB; do
         [[ "${!v}" == "$CASE_OUT"/* ]] || { echo "fake.sh: $v is outside the case folder" >&2; exit 3; }
     done
 }
@@ -77,7 +80,7 @@ export FAKE_READY=1
 # $CASE_OUT/sudo-k.rc when that file exists. A command with a fake of its
 # name runs the fake; rm, rmdir, cat, chmod, mkdir and mv run only on paths
 # inside CASE_OUT; "/bin/sh -c" runs with the fakes in place of the absolute
-# paths it names. Anything else is refused (exit 97).
+# paths it names. Anything else is refused (exit 97), and so logged.
 fake sudo '
 k=0
 while (( $# )); do
@@ -92,10 +95,11 @@ done
 (( $# > 0 )) || exit 1
 if (( k == 1 )) && [[ -f "$CASE_OUT/sudo-k.rc" ]]; then exit "$(cat "$CASE_OUT/sudo-k.rc")"; fi
 inside() { [[ "$1" == "$CASE_OUT"/* && "$1" != *../* ]]; }
+no() { echo "fake sudo: refused $*" | tee -a "$CALLS" >&2; exit 97; }
 cmd="$1"; shift
 if [[ "$cmd" == /bin/sh && "${1:-}" == -c ]]; then
     s="$2"; shift 2
-    for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || { echo "fake sudo: refused $a" >&2; exit 97; }; done
+    for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || no "$a"; done
     for f in "$FAKE"/*; do
         for d in /usr/sbin /usr/bin /sbin /bin; do p="$d/${f##*/}"; s=${s//$p/$f}; done
     done
@@ -105,11 +109,10 @@ fi
 [[ -x "$FAKE/${cmd##*/}" ]] && exec "$FAKE/${cmd##*/}" "$@"
 case "$cmd" in
     /bin/rm|/bin/rmdir|/bin/cat|/bin/chmod|/bin/mkdir|/bin/mv)
-        for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || { echo "fake sudo: refused $cmd $a" >&2; exit 97; }; done
+        for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || no "$cmd $a"; done
         exec "$cmd" "$@" ;;
 esac
-echo "fake sudo: refused $cmd" >&2
-exit 97'
+no "$cmd"'
 
 # chown — as the user it could only fail; files stay the user's
 fake chown 'exit 0'
@@ -193,9 +196,15 @@ case "${1:-}" in
        printf "%s\t%s\n" "$1" "$(cat "$d/$1")" ;;
 esac'
 
-# defaults — one file per domain and key in $CASE_OUT/defaults
+# defaults — one file per domain and key in $CASE_OUT/defaults; with
+# -currentHost the domain's folder is host:<domain>. A domain written
+# host:<domain> without -currentHost does not exist, as with the real one.
 fake defaults '
-d="$CASE_OUT/defaults/${2:-}"
+h=""; [[ "${1:-}" == -currentHost ]] && { h="host:"; shift; }
+[[ -z "$h" && "${2:-}" == host:* ]] && {
+    if [[ -n "${3:-}" ]]; then echo "The domain/default pair of ($2, $3) does not exist"; else echo "Domain $2 does not exist"; fi >&2
+    exit 1; }
+d="$CASE_OUT/defaults/$h${2:-}"
 case "${1:-}" in
     read)
         if [[ -z "${3:-}" ]]; then [[ -d "$d" ]] || exit 1; ls "$d"; exit 0; fi
@@ -215,3 +224,52 @@ esac'
 
 # killall — nothing is restarted
 fake killall 'exit 0'
+
+# tmutil — Time Machine's sticky exclusion only. addexclusion and
+# removeexclusion (no -p or -v, paths inside CASE_OUT only) add or remove a
+# file .fake-tm-excluded inside the folder, so a folder deleted and made
+# again loses it as the real attribute does; tmutil.<verb>.rc makes the verb
+# fail with that code, tmutil.<verb>.lie makes it say 0 and do nothing.
+# isexcluded prints one line per path as macOS does (/System/Volumes/Data in
+# front, accents decomposed): [Excluded] when the folder or one above it
+# inside CASE_OUT holds the file or is listed in tm.excluded; anything when
+# tmutil.isexcluded.odd exists.
+fake tmutil '
+v="${1:-}"; shift
+inside() { [[ "$1" == "$CASE_OUT"/* && "$1" != *../* ]]; }
+case "$v" in
+    addexclusion|removeexclusion)
+        [[ "${1:-}" == -* ]] && { echo "fake tmutil: refused $v $1" | tee -a "$CALLS" >&2; exit 97; }
+        for p in "$@"; do inside "$p" || { echo "fake tmutil: refused $p" | tee -a "$CALLS" >&2; exit 97; }; done
+        [[ -f "$CASE_OUT/tmutil.$v.rc" ]] && { echo "tmutil: $v failed (error 1)"; exit "$(cat "$CASE_OUT/tmutil.$v.rc")"; }
+        [[ -f "$CASE_OUT/tmutil.$v.lie" ]] && exit 0
+        for p in "$@"; do
+            [[ -d "$p" ]] || { echo "$p: No such file or directory (error 2)"; exit 2; }
+            if [[ "$v" == addexclusion ]]; then : > "$p/.fake-tm-excluded"; else rm -f "$p/.fake-tm-excluded"; fi
+        done ;;
+    isexcluded)
+        [[ -f "$CASE_OUT/tmutil.isexcluded.odd" ]] && { echo "Unknown state"; exit 0; }
+        rc=0
+        for p in "$@"; do
+            [[ -e "$p" ]] || { echo "$p: No such file or directory (error 2)" >&2; rc=2; continue; }
+            x=Included; q="$p"
+            while [[ "$q" == "$CASE_OUT"/* ]]; do
+                if [[ -e "$q/.fake-tm-excluded" ]] || grep -Fxq -- "$q" "$CASE_OUT/tm.excluded" 2>/dev/null; then x=Excluded; break; fi
+                q="${q%/*}"
+            done
+            printf "[%s]    /System/Volumes/Data%s\n" "$x" "$(printf "%s" "$p" | iconv -f UTF-8 -t UTF-8-MAC 2>/dev/null)"
+        done
+        exit "$rc" ;;
+    *) echo "fake tmutil: unhandled $v" >&2; exit 1 ;;
+esac'
+
+# xattr — only the list form, "xattr <path>": the name of Time Machine's
+# exclusion when the fake tmutil marked the folder; fails like a denied read
+# when xattr.fail exists, or when the path is not there.
+fake xattr '
+[[ $# -eq 1 && "$1" != -* ]] || { echo "fake xattr: only the list form" >&2; exit 1; }
+[[ -f "$CASE_OUT/xattr.fail" ]] && { echo "xattr: [Errno 1] Operation not permitted: $1" >&2; exit 1; }
+[[ -e "$1" || -L "$1" ]] || { echo "xattr: No such file: $1" >&2; exit 1; }
+echo com.apple.provenance
+[[ -d "$1" && -e "$1/.fake-tm-excluded" ]] && echo com.apple.metadata:com_apple_backup_excludeItem
+exit 0'
