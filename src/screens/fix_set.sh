@@ -686,7 +686,17 @@ mf_save() {
 mf_rm() { sudo -n /bin/rm -f "$MF_DAEMONS/$1" && [[ ! -e "$MF_DAEMONS/$1" ]]; }
 
 # mf_copy <dest> — the file at macopt's path, kept before it is removed
-mf_copy() { file_write "$1" < "$MF_DAEMONS/$MF_LABEL.plist" && cmp -s "$MF_DAEMONS/$MF_LABEL.plist" "$1"; }
+# Read as root: a file that is not macopt's may be root's alone (mode 600).
+mf_copy() {
+    local tmp rc=1
+    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 1
+    if sudo -n /bin/cat "$MF_DAEMONS/$MF_LABEL.plist" > "$tmp" \
+        && file_write "$1" < "$tmp" && cmp -s "$tmp" "$1"; then
+        rc=0
+    fi
+    rm -f "$tmp"
+    return "$rc"
+}
 
 # mf_install <content> <basename> — a root daemon from the text macopt
 # generated, linted first, then put in place by root_put.
