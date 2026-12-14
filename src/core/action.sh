@@ -94,7 +94,7 @@ act_open() {
 # result. The output of the first step that fails is kept in TASK_ERR for the
 # result card.
 task_run() {
-    local text rc i=0 stop=""
+    local text rc i=0 stop="" tty=0
     # The status line holds a spinner and maybe an exit code: keep it one row.
     text=$(trunc_text "$(( W - 6 ))" "$1")
     shift
@@ -117,11 +117,17 @@ task_run() {
     (( UI_COLOR == 1 )) && printf '\033[?25l'
     while kill -0 "$TASK_PID" 2>/dev/null; do
         # In its own process group a step that reads the terminal is stopped
-        # (T) and would never end: about once a second, end it as failed.
-        if (( i % 12 == 11 )) && [[ "$(ps -o stat= -p "$TASK_PID" 2>/dev/null)" == T* ]]; then
-            kill -CONT -- "-$TASK_PID" 2>/dev/null
-            kill -- "-$TASK_PID" 2>/dev/null
-            printf '%s\n' "$(t K_task_tty)" >> "$TASK_ERR"
+        # (T) and would never end: about once a second, end it as failed;
+        # KILL when it is still there a second later.
+        if (( i % 12 == 11 )); then
+            if (( tty == 1 )); then
+                kill -KILL -- "-$TASK_PID" 2>/dev/null
+            elif [[ "$(ps -o stat= -p "$TASK_PID" 2>/dev/null)" == T* ]]; then
+                tty=1
+                kill -CONT -- "-$TASK_PID" 2>/dev/null
+                kill -- "-$TASK_PID" 2>/dev/null
+                printf '%s\n' "$(t K_task_tty)" >> "$TASK_ERR"
+            fi
         fi
         # Ctrl-C was heard: say so while the step ends.
         if (( TASK_STOP == 1 )) && [[ -z "$stop" ]]; then
