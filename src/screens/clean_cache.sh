@@ -406,6 +406,11 @@ dc_in_limit() {
         sleep 0.1
     done
     wait "$pid"
+    i=$?
+    # What it left behind in its group goes too: still holding the output,
+    # it would keep a $( ) waiting past the limit.
+    kill -KILL -- "-$pid" 2>/dev/null
+    return "$i"
 }
 
 # dc_bun_new — bun 1.4 or newer: 1.3.14's documentation has no
