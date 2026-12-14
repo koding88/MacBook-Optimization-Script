@@ -101,7 +101,7 @@ if [[ "$cmd" == /bin/sh && "${1:-}" == -c ]]; then
     s="$2"; shift 2
     for a in "$@"; do [[ "$a" != /* ]] || inside "$a" || no "$a"; done
     for f in "$FAKE"/*; do
-        for d in /usr/sbin /usr/bin /sbin /bin; do p="$d/${f##*/}"; s=${s//$p/$f}; done
+        for d in /usr/sbin /usr/bin /sbin /bin; do p="$d/${f##*/}"; s=${s//$p/$(printf "%q" "$f")}; done
     done
     exec /bin/sh -c "$s" "$@"
 fi
