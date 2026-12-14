@@ -213,3 +213,22 @@ printf 'pm.c.womp\t1\n' > "$S"
 out=$(ws screen_wakeset <<< $'6\n\n0\n')
 check "pmset fails: Undo fails and keeps the record" \
     eval '[[ "$(last_rc K_it_wakeset)" == 1 && "$(keys)" == "pm.c.womp " ]]'
+
+# Undo records and a read that fails once (pmset works again here).
+fake pmset 'exec "$FAKE/pmset-stock" "$@"'
+# a) The value to change cannot be read: no write without an undo record.
+rm -f "$S" "$CASE_OUT/pmset.fail" "$CASE_OUT/pmset.noop"; mac | grep -v "^ womp" > "$P.custom"
+: > "$CALLS"
+out=$(ws 'ws_apply womp b 1' <<< $'y\n\n')
+check "unread value: nothing written" eval '! called "^sudo -n pmset -b womp"'
+check "unread value: History apply failed" eq "$(last_rc K_it_wakeset)" 1
+# b) Undo writes back, then pmset reads nothing: the records stay.
+mac > "$P.custom"; printf 'pm.b.womp\t1\n' > "$S"
+mv "$FAKE/pmset" "$FAKE/pmset-ws"
+fake pmset '
+[[ "${1:-}" == -b ]] && : > "$CASE_OUT/pmset.blind"
+[[ "${1:-} ${2:-}" == "-g custom" && -f "$CASE_OUT/pmset.blind" ]] && exit 0
+exec "$FAKE/pmset-ws" "$@"'
+check "blind read after Undo: not called done" eq "$(ws 'pm_read; pm_restore womp; echo $?' < /dev/null | tail -n 1)" 1
+check "blind read after Undo: the record kept" eq "$(cat "$S")" $'pm.b.womp\t1'
+mv "$FAKE/pmset-ws" "$FAKE/pmset"; rm -f "$CASE_OUT/pmset.blind"

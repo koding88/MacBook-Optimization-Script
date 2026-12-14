@@ -343,6 +343,8 @@ pm_restore() {
         done
     done
     pm_read
+    # Nothing read back is no proof: the records stay.
+    [[ -n "$PM_SECS" ]] || return 1
     for s in $PM_SECS; do
         for k in "$@"; do
             v=$(saved_get "pm.$s.$k") || continue

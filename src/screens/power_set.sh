@@ -545,6 +545,12 @@ ws_apply() {
 
     had=$(pm_kept "$k")
     task_run "$(t K_ds_s_save)" ws_save "$s" "$k" || { pm_forget "$had" "$k"; act_result 1 K_act_apply ""; return 0; }
+    # pm_save passes over a value it could not read: no change without its undo.
+    saved_get "pm.$s.$k" > /dev/null || {
+        printf "$(t K_fw_unknown)\n" "$k" > "$TASK_ERR"
+        act_result 1 K_act_apply ""
+        return 0
+    }
     task_run "$(t K_ds_s_write)" sudo -n pmset "-$s" "$k" "$want"
     rc=$?
     if (( rc == 0 )); then
