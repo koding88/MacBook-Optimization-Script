@@ -235,6 +235,13 @@ trunc_text() {
     while [[ "${2:${#s}:1}" == [![:ascii:]] ]] && (( $(disp_width "${2:${#s}:1}") == 0 )); do
         s="${2:0:${#s}+1}"
     done
+    # A mark can widen its letter (U+FE0F after ❤): then both go.
+    while [[ -n "$s" ]] && (( $(disp_width "$s") > width - 1 )); do
+        s="${s%?}"
+        while [[ -n "$s" && "${2:${#s}:1}" == [![:ascii:]] ]] && (( $(disp_width "${2:${#s}:1}") == 0 )); do
+            s="${s%?}"
+        done
+    done
     printf '%s%s' "$s" "$G_ELL"
 }
 
