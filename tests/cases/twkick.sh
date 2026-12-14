@@ -31,7 +31,8 @@ kick() { app 'tw_kick Dock; printf "rc=%s" $?' < /dev/null; }
 start_dock; printf quits > "$S/mode"; t0=$SECONDS
 check "quits on killall: rc 0" eq "$(kick)" rc=0
 check "quits on killall: gone" eval '! alive $DOCK'
-check "quits on killall: no wait" test $(( SECONDS - t0 )) -lt 3
+# Under the 5 s a stuck one waits (a slow runner took 3 s to start macopt).
+check "quits on killall: no wait" test $(( SECONDS - t0 )) -lt 5
 
 start_dock; printf stuck > "$S/mode"; t0=$SECONDS
 check "stuck: rc 0" eq "$(kick)" rc=0
