@@ -253,13 +253,18 @@ check "dc_in_limit: within 5 s" test $(( SECONDS - start )) -lt 5
 # 9. Quick optimize's two slow questions (brew's dry run, simctl's list) are
 # cut off at QO_DEV_LIMIT, a brew that ignores TERM included: the row is
 # left out of the plan instead of the screen waiting.
-fake brew 'trap "" TERM; sleep 40'
-fake xcrun 'sleep 40 & wait'
+fake brew 'trap "" TERM; sleep 41'
+fake xcrun 'sleep 42 & wait'
 t0=$SECONDS
 out=$(app 'QO_DEV_LIMIT=2; qo_brew_free && echo "brew row"; s=$(qo_sim_n); printf "sim[%s]\n" "$s"' < /dev/null)
 el=$(( SECONDS - t0 ))
 printf '     %s s: %s\n' "$el" "$(flat "$out")"
 check "Quick optimize: a hung brew and simctl are cut off" eval '(( el < 15 ))'
 check "Quick optimize: neither row offered then" eq "$out" "sim[]"
-check "Quick optimize: no brew or sleep left running" eval '! pgrep -f "$FAKE/(brew|xcrun)" > /dev/null'
+# Matched as fixed text: the fakes and their sleep children.
+# The paths go through the environment, so awk's own line holds none.
+left() {
+    ps -axo command= | A="$FAKE/brew" B="$FAKE/xcrun" awk 'index($0, ENVIRON["A"]) || index($0, ENVIRON["B"]) || $0 == "sleep 41" || $0 == "sleep 42"'
+}
+check "Quick optimize: no brew or sleep left running" eval '[[ -z "$(left)" ]]'
 rm -f "$FAKE/brew" "$FAKE/xcrun"
