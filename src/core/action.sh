@@ -110,8 +110,10 @@ task_run() {
         ACT_TRAP=1
         trap 'TASK_STOP=1' INT
     fi
+    # Bash 3.2 can warn "child setpgid ... Operation not permitted" when the
+    # step started first: not to the screen, where it cut into the status line.
     set -m
-    "$@" >> "$TASK_LOG" 2>&1 < /dev/null &
+    { "$@" >> "$TASK_LOG" 2>&1 < /dev/null & } 2>/dev/null
     TASK_PID=$!
     set +m
     (( UI_COLOR == 1 )) && printf '\033[?25l'
