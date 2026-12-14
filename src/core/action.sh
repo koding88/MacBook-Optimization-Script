@@ -126,11 +126,12 @@ task_run() {
         # KILL when it is still there a second later.
         if (( i % 12 == 11 )); then
             if (( tty == 1 )); then
-                kill -KILL -- "-$TASK_PID" 2>/dev/null
+                kill -KILL -- "-$TASK_PID" 2>/dev/null; kill -KILL "$TASK_PID" 2>/dev/null
             elif [[ "$(ps -o stat= -p "$TASK_PID" 2>/dev/null)" == T* ]]; then
                 tty=1
-                kill -CONT -- "-$TASK_PID" 2>/dev/null
-                kill -- "-$TASK_PID" 2>/dev/null
+                # The group, and the step itself should set -m not have made one.
+                kill -CONT -- "-$TASK_PID" 2>/dev/null; kill -CONT "$TASK_PID" 2>/dev/null
+                kill -- "-$TASK_PID" 2>/dev/null; kill "$TASK_PID" 2>/dev/null
                 printf '%s\n' "$(t K_task_tty)" >> "$TASK_ERR"
             fi
         fi
