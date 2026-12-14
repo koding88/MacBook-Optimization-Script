@@ -120,6 +120,8 @@ tw_steps() {
     shift
     TW_PENDING=""; TW_LATER=""; TW_FAILED=""
     for id in "$@"; do
+        # Ctrl-C: no next switch; what changed still gets its restart below.
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         if [[ "$mode" == to ]]; then
             to="${id#*=}"; id="${id%%=*}"
             # Empty would make tw_set write macopt's own value.

@@ -153,6 +153,7 @@ fi
 if (( CLI_RESTORE == 1 )); then
     theme_width
     screen_restore_all
+    task_quit_if_stopped
     exit "$RA_RC"
 fi
 

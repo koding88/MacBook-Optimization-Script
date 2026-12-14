@@ -62,6 +62,7 @@ mon_hint() { # mon_hint <text> — "↵  text", wrapped under itself, no final n
 mon_live() {
     local collect="$1" draw="$2" every="$3" hint="${4:-K_press_enter}" body frame rows cols lines line n prompt
     MON_KEY=""
+    task_quit_if_stopped
 
     if (( UI_COLOR == 0 )) || [[ "${MACOPT_NO_CLEAR:-0}" == "1" ]]; then
         "$collect"
