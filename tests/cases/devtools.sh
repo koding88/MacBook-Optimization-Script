@@ -249,3 +249,17 @@ start=$SECONDS
 check "dc_in_limit: stops a command that hangs (124)" \
     eq "$(app 'dc_in_limit 1 sleep 20; printf "%s" $?' < /dev/null)" 124
 check "dc_in_limit: within 5 s" test $(( SECONDS - start )) -lt 5
+
+# 9. Quick optimize's two slow questions (brew's dry run, simctl's list) are
+# cut off at QO_DEV_LIMIT, a brew that ignores TERM included: the row is
+# left out of the plan instead of the screen waiting.
+fake brew 'trap "" TERM; sleep 40'
+fake xcrun 'sleep 40 & wait'
+t0=$SECONDS
+out=$(app 'QO_DEV_LIMIT=2; qo_brew_free && echo "brew row"; s=$(qo_sim_n); printf "sim[%s]\n" "$s"' < /dev/null)
+el=$(( SECONDS - t0 ))
+printf '     %s s: %s\n' "$el" "$(flat "$out")"
+check "Quick optimize: a hung brew and simctl are cut off" eval '(( el < 15 ))'
+check "Quick optimize: neither row offered then" eq "$out" "sim[]"
+check "Quick optimize: no brew or sleep left running" eval '! pgrep -f "$FAKE/(brew|xcrun)" > /dev/null'
+rm -f "$FAKE/brew" "$FAKE/xcrun"
