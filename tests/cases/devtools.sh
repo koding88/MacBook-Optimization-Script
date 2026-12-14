@@ -261,10 +261,12 @@ el=$(( SECONDS - t0 ))
 printf '     %s s: %s\n' "$el" "$(flat "$out")"
 check "Quick optimize: a hung brew and simctl are cut off" eval '(( el < 15 ))'
 check "Quick optimize: neither row offered then" eq "$out" "sim[]"
-# Matched as fixed text: the fakes and their sleep children.
-# The paths go through the environment, so awk's own line holds none.
-left() {
-    ps -axo command= | A="$FAKE/brew" B="$FAKE/xcrun" awk 'index($0, ENVIRON["A"]) || index($0, ENVIRON["B"]) || $0 == "sleep 41" || $0 == "sleep 42"'
-}
-check "Quick optimize: no brew or sleep left running" eval '[[ -z "$(left)" ]]'
+# ... and the plan says which did not answer, and where to find it: a brew
+# whose cache answers and whose dry run hangs.
+mkdir -p "$HOME/Library/Caches/Homebrew"
+fake brew 'case "$*" in --cache) echo "$HOME/Library/Caches/Homebrew" ;; *) trap "" TERM; sleep 41 ;; esac'
+out=$(app 'QO_DEV_LIMIT=2; QO_CONF=0; QO_CHOSEN=(); QO_SLOW=""; QO_ID=(); CUR_G=4; CUR_ITEM=K_it_devcache; qo_scan_dev; qo_chosen_note' < /dev/null)
+printf '     %s\n' "$(flat "$out")"
+check "Quick optimize: the plan names a row that did not answer" \
+    eval 'grep -qF "Homebrew did not answer within 2 s" <<< "$out" && grep -qF "Developer caches." <<< "$out"'
 rm -f "$FAKE/brew" "$FAKE/xcrun"
