@@ -162,3 +162,19 @@ check "Put back: one action ran and was recorded" eq "$(grep -c 'K_act_ra' "$MAC
 check "Put back: one record left, the other's" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv" | wc -l | tr -d ' ')" 1
 check "Put back: the summary names what did not start" eval 'grep -qF "Not started (Ctrl-C):" "$S/ra.out"'
 mv "$FAKE/defaults0" "$FAKE/defaults"
+
+# A step that waits for an answer in the terminal is stopped by macOS (its
+# own process group is not the terminal's): it is ended, with KILL when it
+# ignores TERM, and the card says why. Under script(1), for a terminal.
+cat > "$S/tty.sh" <<'EOP'
+. tests/fake.sh
+app 'task_run "asks the terminal" sh -c "trap \"\" TERM; read x < /dev/tty"; echo "rc=$?"; cat "$TASK_ERR"' < /dev/null
+EOP
+( script -q /dev/null /bin/bash -c ". tests/lib.sh; . '$S/tty.sh'" < /dev/null > "$S/tty.out" 2>&1 ) &
+p=$!
+for (( i = 0; i < 100; i++ )); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+kill -0 "$p" 2>/dev/null && { pkill -P "$p"; kill "$p"; }
+wait "$p" 2>/dev/null
+check "a step asking the terminal: ended within 10 s" eval '(( i < 100 ))'
+check "a step asking the terminal: failed" eval 'grep -aq "rc=137" "$S/tty.out"'
+check "a step asking the terminal: the card says why" eval 'grep -aqF "waited for an answer in the terminal" "$S/tty.out"'
