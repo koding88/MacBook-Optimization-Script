@@ -49,6 +49,9 @@ junk_cleanup() {
     [[ -n "$dev" ]] && hdiutil detach -quiet "$dev" 2>/dev/null
     rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$MV"/macopttest-* "$BD" "$TXD"
     rm -f macopttest-ran "$HOME/macopttest-ran"
+    # A Trash that was not empty is not emptied (step 3 skipped): the seeds
+    # moved into it go by name.
+    (( ${trash0:-0} == 0 )) || rm -rf "$TR"/macopttest-*
 }
 trap junk_cleanup EXIT
 
