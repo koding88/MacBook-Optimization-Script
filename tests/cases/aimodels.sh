@@ -42,7 +42,17 @@ fake hf '
 printf "%s\n" "hf-env HF_HUB_DISABLE_UPDATE_CHECK=${HF_HUB_DISABLE_UPDATE_CHECK:-}" >> "$CALLS"
 a=("$@"); n=${#a[@]}
 [[ "$1 $2" == "cache rm" && "$3" == --help ]] && { cat "$S/hf.help"; exit 0; }
-[[ "$1 $2 $3" == "cache ls --cache-dir" ]] && { [[ "$4" == "$(cat "$S/hf.dir")" ]] || exit 9; cat "$S/hf.ls"; exit 0; }
+# As hf 2.6 does: a long ID cut to fit COLUMNS (80 when not set); rm of the
+# last repo leaves "No results found." alone.
+if [[ "$1 $2 $3" == "cache ls --cache-dir" ]]; then
+    [[ "$4" == "$(cat "$S/hf.dir")" ]] || exit 9
+    if (( ${COLUMNS:-80} < 200 )); then
+        sed -E "s|^([a-z]+/[^ ]{30})[^ ]{4,}|\1...|" "$S/hf.ls"
+    else
+        cat "$S/hf.ls"
+    fi
+    exit 0
+fi
 if [[ "$1 $2" == "cache rm" && "${a[n-2]}" == --cache-dir ]]; then
     [[ "${a[n-1]}" == "$(cat "$S/hf.dir")" ]] || exit 9
     ids=("${a[@]:2:n-5}")
@@ -55,6 +65,7 @@ if [[ "$1 $2" == "cache rm" && "${a[n-2]}" == --cache-dir ]]; then
         --yes) [[ -f "$S/hf.keep" ]] && exit 0
                for i in "${ids[@]}"; do
                    grep -v "^$i " "$S/hf.ls" > "$S/hf.new"; mv "$S/hf.new" "$S/hf.ls"
+                   grep -qE "^(model|dataset)/" "$S/hf.ls" || echo "No results found." > "$S/hf.ls"
                    t=${i%%/*}; r=${i#*/}; rm -rf "${a[n-1]}/${t}s--${r//\//--}"
                done; printf "Deleted %s repo(s) and %s revision(s); freed 400.0K.\n" "${#ids[@]}" "${#ids[@]}"; exit 0 ;;
     esac
@@ -348,6 +359,18 @@ for l in en vi zh; do for c in 50 78; do
     check "$l at $c: no line too wide" eval 'python3 tools/width.py "$c" "$f" > "$f.width" || { grep OVER "$f.width" | head -3; false; }'
     check "$l at $c: no raw key" eval '! grep -qE "(^|[^A-Za-z0-9_])K_[a-z]+_[A-Za-z0-9_]+" "$f"'
 done; done
+
+# 12b. A long ID, the folder's last repo: deleted under its whole ID (hf
+# cuts it into a pipe), then hf's "No results found." read as empty.
+seed; L=model/meta-llama/Meta-Llama-3.1-8B-Instruct
+{ printf 'ID                                          SIZE   LAST_ACCESSED LAST_MODIFIED REFS\n'
+  printf -- '------------------------------------------- ------ ------------- ------------- ----\n'
+  printf '%s 400.0K 4 days ago    4 days ago    main\n' "$L"
+  printf '\nFound 1 repo(s) for a total of 1 revision(s) and 400.0K on disk.\n'; } > "$S/hf.ls"
+rm -rf "$HFD/models--org--small" "$HFD/datasets--glue"; blob "$HFD/models--meta-llama--Meta-Llama-3.1-8B-Instruct/blobs/a" 400
+out=$(ai screen_ai <<< $'2\n1\ny\n\n0\n')
+check "hf: a long ID removed whole" eval 'grep -qxF "hf cache rm $L --yes --cache-dir $HFD" "$CALLS"'
+check "hf: the last repo gone reads as done (No results found.)" eq "$(last_rc K_it_ai)" 0
 
 # 13. No text of this screen calls these folders a cache (only hf's command).
 check "no K_ai_ text says cache" \
