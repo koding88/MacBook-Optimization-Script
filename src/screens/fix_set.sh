@@ -716,7 +716,7 @@ mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
 }
 
 mf_apply() {
-    local rc=0 changed=0 s="$MF_S" h="$MF_H"
+    local rc=0 changed=0 boot="" s="$MF_S" h="$MF_H"
     act_open ""
     # Higher than macOS gives this Mac (set by hand?): the daemon does not keep it.
     if (( s > MF_ES || h > MF_EH )); then
@@ -729,6 +729,12 @@ mf_apply() {
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
     task_run "$(t K_ds_s_save)" mf_save || { act_result 1 K_act_apply ""; return 0; }
+    # An undo kept the limits for this boot only (mf.rt.boot): with the files
+    # changed again, they are needed after a restart too. Forgotten before
+    # the files change: left behind, a restart would drop the limits to undo.
+    boot=$(saved_get mf.rt.boot) && {
+        task_run "$(t K_ds_s_save)" saved_del mf.rt.boot || { act_result 1 K_act_apply ""; return 0; }
+    }
     if [[ -n "$MF_REPL" ]]; then
         task_run "$(printf "$(t K_mf_s_rm)" "$MF_REPL")" mf_rm "$MF_REPL"
         rc=$?
@@ -739,9 +745,6 @@ mf_apply() {
         rc=$?
         (( rc == 0 )) && changed=1
     fi
-    # An undo kept the limits for this boot only (mf.rt.boot): with the files
-    # changed again, they are needed after a restart too.
-    (( changed == 1 )) && { saved_del mf.rt.boot || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
     if (( rc == 0 )); then
         task_run "$(printf "$(t K_mf_s_now)" "$s" "$h")" sudo -n /bin/launchctl limit maxfiles "$s" "$h"
         rc=$?
@@ -750,8 +753,10 @@ mf_apply() {
         task_run "$(t K_ds_s_verify)" mf_check "$s" "$h"
         rc=$?
     fi
-    # A failed step does not take back the ones before it: say so.
+    # A failed step does not take back the ones before it: say so. With
+    # nothing changed, the undo still ends at a restart.
     (( rc != 0 && changed == 1 )) && note "$(t K_mf_e_left)"
+    (( rc != 0 && changed == 0 )) && [[ -n "$boot" ]] && { saved_set mf.rt.boot "$boot" || true; }
     act_result "$rc" K_act_apply "$(t K_mf_ok)"
 }
 
