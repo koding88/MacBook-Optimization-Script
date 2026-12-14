@@ -766,7 +766,7 @@ mf_apply() {
     # A failed step does not take back the ones before it: say so. With
     # nothing changed, the undo still ends at a restart.
     (( rc != 0 && changed == 1 )) && note "$(t K_mf_e_left)"
-    (( rc != 0 && changed == 0 )) && [[ -n "$boot" ]] && { saved_set mf.rt.boot "$boot" || true; }
+    (( rc != 0 && changed == 0 )) && [[ -n "$boot" ]] && { saved_set mf.rt.boot "$boot" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
     act_result "$rc" K_act_apply "$(t K_mf_ok)"
 }
 
