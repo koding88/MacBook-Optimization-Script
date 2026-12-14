@@ -295,7 +295,8 @@ rz_run() {
     printf '\n'
     finding "$C_YELLOW" "$(printf "$(t K_rz_keep_q)" "$RZ_WAIT")"
     printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
-    if ! read -r -t "$RZ_WAIT" ans; then
+    # After a Ctrl-C the answer is no: the old size comes back.
+    if (( ${TASK_STOP:-0} == 1 )) || ! read -r -t "$RZ_WAIT" ans; then
         ans=""
         printf '\n'
     fi
