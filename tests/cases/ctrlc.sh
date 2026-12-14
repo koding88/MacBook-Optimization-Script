@@ -156,6 +156,8 @@ p=$!
 for (( i = 0; i < 300; i++ )); do [[ -f "$S/first" ]] && break; sleep 0.1; done
 sleep 0.5
 kill -INT "$p"
+for (( i = 0; i < 300; i++ )); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+kill -0 "$p" 2>/dev/null && { pkill -P "$p"; kill -KILL "$p"; }
 wait "$p"; rc=$?
 check "Put back: quits with 130" eq "$rc" 130
 check "Put back: one action ran and was recorded" eq "$(grep -c 'K_act_ra' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null)" 1
@@ -178,3 +180,4 @@ wait "$p" 2>/dev/null
 check "a step asking the terminal: ended within 10 s" eval '(( i < 100 ))'
 check "a step asking the terminal: failed" eval 'grep -aq "rc=137" "$S/tty.out"'
 check "a step asking the terminal: the card says why" eval 'grep -aqF "waited for an answer in the terminal" "$S/tty.out"'
+check "a step asking the terminal: no shell job line on the screen" eval '! grep -aq "Killed: 9\|Terminated: 15" "$S/tty.out"'
