@@ -173,11 +173,12 @@ qo_scan_fw() {
 # are not even asked here (dc_read qo). brew's dry run and simctl's list
 # may each take minutes (a big Cellar, a cold CoreSimulator: a CI runner
 # once kept this screen on "Looking at this Mac..." for over 3 minutes):
-# QO_DEV_LIMIT seconds each, then the row is left to Developer caches.
+# QO_DEV_LIMIT seconds each, then the row is left to Developer caches, and
+# the plan says so (QO_SLOW).
 QO_DEV_LIMIT=30
 qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove nothing
     local out sz
-    out=$(dc_in_limit "$QO_DEV_LIMIT" env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return 1
+    out=$(dc_in_limit "$QO_DEV_LIMIT" env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return $?
     printf '%s\n' "$out" | grep -Eq '^Would (remove|prune)' || return 1
     sz=$(printf '%s\n' "$out" | sed -n 's/.*would free approximately \([0-9.]*[KMGT]*B\) of disk space.*/\1/p' | tail -n 1)
     [[ -n "$sz" ]] && printf "$(t K_qo_about)" "$sz"
@@ -186,12 +187,12 @@ qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove no
 
 qo_sim_n() {
     local out
-    out=$(dc_in_limit "$QO_DEV_LIMIT" xcrun simctl list devices unavailable 2>/dev/null) || return 1
+    out=$(dc_in_limit "$QO_DEV_LIMIT" xcrun simctl list devices unavailable 2>/dev/null) || return $?
     printf '%s\n' "$out" | grep -c '(unavailable'
 }
 
 qo_scan_dev() {
-    local i id s lines=""
+    local i id s rc lines=""
     dc_read qo
     DC_SEL=()
     for (( i = 0; i < ${#DC_IDS[@]}; i++ )); do
@@ -201,11 +202,15 @@ qo_scan_dev() {
             npm|dd)
                 [[ "${DC_K[i]}" =~ ^[0-9]+$ ]] && (( DC_K[i] >= 1024 )) || continue
                 s=$(cl_size "${DC_K[i]}") ;;
-            brew)
-                s=$(qo_brew_free) || continue ;;
-            sim)
-                s=$(qo_sim_n)
-                [[ "$s" =~ ^[0-9]+$ ]] && (( s > 0 )) || continue ;;
+            brew|sim)
+                if [[ "$id" == brew ]]; then s=$(qo_brew_free); else s=$(qo_sim_n); fi
+                rc=$?
+                (( rc == 124 )) && QO_SLOW+="${QO_SLOW:+$(t K_tw_list_sep)}$(dc_name "$id")"
+                if [[ "$id" == brew ]]; then
+                    (( rc == 0 )) || continue
+                else
+                    [[ "$s" =~ ^[0-9]+$ ]] && (( s > 0 )) || continue
+                fi ;;
             *)  continue ;;
         esac
         DC_SEL[${#DC_SEL[@]}]=$i
@@ -300,7 +305,7 @@ qo_scan_ui() {
 }
 
 qo_scan() {
-    QO_ID=(); QO_ON=(); QO_SUDO=(); QO_SUB=(); QO_CHOSEN=()
+    QO_ID=(); QO_ON=(); QO_SUDO=(); QO_SUB=(); QO_CHOSEN=(); QO_SLOW=""
     qo_scan_tweak
     qo_scan_cache
     qo_scan_logs
@@ -476,6 +481,7 @@ qo_row() {
 qo_chosen_note() {
     local k list=""
     (( QO_CONF == 1 )) && { printf '\n'; note "$(t K_qo_tcp_conf)"; }
+    [[ -z "${QO_SLOW:-}" ]] || { printf '\n'; note "$(printf "$(t K_qo_slow)" "$QO_SLOW" "$QO_DEV_LIMIT" "$(qo_where K_it_devcache)")"; }
     (( ${#QO_CHOSEN[@]} > 0 )) || return 0
     for k in "${QO_CHOSEN[@]}"; do list+="${list:+$(t K_tw_list_sep)}$(qo_where "$k")"; done
     printf '\n'
