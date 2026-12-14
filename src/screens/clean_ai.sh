@@ -127,10 +127,11 @@ ai_hf_ok() {
 # ai_hf_parse <hf cache ls output> — AI_ID[] repo IDs (model/org/name),
 # AI_SZ[] hf's sizes: the rows between the dashes under the header and the
 # first blank or "Found" line. 1 when there is no header or a row is not an
-# ID macopt knows.
+# ID macopt knows. An empty folder is hf's "No results found." alone (2.6).
 ai_hf_parse() {
     local l id sz rest st=0
     AI_ID=(); AI_SZ=()
+    [[ "${1%%$'\n'*}" == "No results found." ]] && return 0
     while IFS= read -r l; do
         case $st in
             0) [[ "$l" =~ ^ID[[:space:]]+SIZE ]] && st=1 ;;
@@ -146,8 +147,10 @@ ai_hf_parse() {
     (( st == 2 ))
 }
 
-# ai_hf_ls <folder> — hf cache ls of that folder; never its update check
-ai_hf_ls() { dc_in_limit 120 env HF_HUB_DISABLE_UPDATE_CHECK=1 hf cache ls --cache-dir "$1" 2>/dev/null; }
+# ai_hf_ls <folder> — hf cache ls of that folder; never its update check.
+# Into a pipe hf takes the terminal as 80 columns and cuts a long ID
+# ("...8B-In..."): wide enough here for any ID.
+ai_hf_ls() { dc_in_limit 120 env COLUMNS=10000 HF_HUB_DISABLE_UPDATE_CHECK=1 hf cache ls --cache-dir "$1" 2>/dev/null; }
 
 # ai_hf_gone <folder> <id>... — read back: hf no longer lists them. hf cache
 # rm passes over an ID it does not find without an error.
