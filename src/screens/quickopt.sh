@@ -170,17 +170,25 @@ qo_scan_fw() {
 # their size is what goes), Homebrew when its own dry run lists something,
 # unavailable simulators when simctl lists one. pnpm and Go stay on
 # Cleanup › Developer caches; so do uv, bun, Hugging Face and Docker, which
-# are not even asked here (dc_read qo).
+# are not even asked here (dc_read qo). brew's dry run and simctl's list
+# may each take minutes (a big Cellar, a cold CoreSimulator: a CI runner
+# once kept this screen on "Looking at this Mac..." for over 3 minutes):
+# QO_DEV_LIMIT seconds each, then the row is left to Developer caches.
+QO_DEV_LIMIT=30
 qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove nothing
     local out sz
-    out=$(dc_in env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return 1
+    out=$(dc_in_limit "$QO_DEV_LIMIT" env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return 1
     printf '%s\n' "$out" | grep -Eq '^Would (remove|prune)' || return 1
     sz=$(printf '%s\n' "$out" | sed -n 's/.*would free approximately \([0-9.]*[KMGT]*B\) of disk space.*/\1/p' | tail -n 1)
     [[ -n "$sz" ]] && printf "$(t K_qo_about)" "$sz"
     return 0
 }
 
-qo_sim_n() { dc_in xcrun simctl list devices unavailable 2>/dev/null | grep -c '(unavailable'; }
+qo_sim_n() {
+    local out
+    out=$(dc_in_limit "$QO_DEV_LIMIT" xcrun simctl list devices unavailable 2>/dev/null) || return 1
+    printf '%s\n' "$out" | grep -c '(unavailable'
+}
 
 qo_scan_dev() {
     local i id s lines=""

@@ -378,14 +378,24 @@ dc_in() { (cd / && exec "$@") < /dev/null; }   # a tool, away from any project
 # macOS has no timeout(1). Used for the Docker engine, which may not answer.
 # The limit is clock time (SECONDS, whole seconds, so <seconds> to one more):
 # counting the 0.1 s sleeps ran long on a slow Mac, where each also forks.
+# Run in a process group of its own, stopped as a whole (a process left
+# holding the output would keep a $(...) waiting), and killed when TERM has
+# not ended it within 2 s.
 dc_in_limit() {
-    local end=$(( SECONDS + $1 + 1 )) pid
+    local end=$(( SECONDS + $1 + 1 )) pid i
     shift
+    set -m
     (cd / && exec "$@") < /dev/null &
     pid=$!
+    set +m
     while kill -0 "$pid" 2>/dev/null; do
         if (( SECONDS >= end )); then
-            kill "$pid" 2>/dev/null
+            kill -- "-$pid" 2>/dev/null
+            for (( i = 0; i < 20; i++ )); do
+                kill -0 -- "-$pid" 2>/dev/null || break
+                sleep 0.1
+            done
+            kill -0 -- "-$pid" 2>/dev/null && kill -KILL -- "-$pid" 2>/dev/null
             wait "$pid" 2>/dev/null
             return 124
         fi
