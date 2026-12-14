@@ -450,6 +450,9 @@ tcp_kept() {
     now=$(tcp_bootid)
     b=$(saved_get tcp.boot)
     [[ -z "$now" || "$b" == "$now" ]] && return 0
+    # A UUID kept, and only the boot time read now (the UUID read failed
+    # once): nothing says this is another boot, so the record stays.
+    [[ "$now" =~ ^[0123456789]+$ && "$b" =~ ^[0123456789ABCDEFabcdef-]{36}$ ]] && return 0
     # Older versions kept the boot time: still this boot, so keep the
     # record and tie it to the UUID from now on.
     if [[ "$b" =~ ^[0123456789]+$ && "$b" == "$(tcp_boot)" ]]; then
