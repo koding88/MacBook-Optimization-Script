@@ -54,7 +54,7 @@ screen_dsstore() {
 }
 
 ds_apply() {
-    local cur rc new=0
+    local cur rc wrc new=0
 
     act_open ""
     cur=$(ds_current)
@@ -73,12 +73,15 @@ ds_apply() {
 
     task_run "$(t K_ds_s_write)" defaults write "$DS_DOMAIN" "$DS_KEY" -bool true
     rc=$?
+    wrc=$rc
     if (( rc == 0 )); then
         task_run "$(t K_ds_s_verify)" ds_is 1
         rc=$?
     fi
-    # Refused and still as it was: nothing to undo.
-    (( rc != 0 && new == 1 )) && ds_is "$cur" && saved_del "$DS_SAVED"
+    # Refused and still as it was: nothing to undo. A write that went
+    # through keeps its record even when the check could not read it back
+    # (an unreadable value reads as "absent").
+    (( wrc != 0 && new == 1 )) && ds_is "$cur" && saved_del "$DS_SAVED"
     act_result "$rc" K_act_apply "$(t K_ds_relogin)"
 }
 
