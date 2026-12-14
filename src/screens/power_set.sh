@@ -662,6 +662,14 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
             rc=$?
         fi
         (( rc == 0 )) || { caff_end; act_result "$rc" K_act_run ""; return 0; }
+        # Ctrl-C during the write: sleep back on (the watcher's PID is known
+        # now) and the action ends here, recorded; then macopt quits.
+        if (( TASK_STOP == 1 )); then
+            task_run "$(t K_caff_s_on)" caff_sleep_on \
+                && task_run "$(t K_ds_s_verify)" caff_sd_is 0 && CAFF_LID=0
+            act_result 130 K_act_run ""
+            return 0
+        fi
     fi
 
     args=(-dims -w "$MACOPT_PID")

@@ -390,6 +390,7 @@ ai_ol() {
     b=$(ai_kb "$AI_OD"); pb=$?
     # One model per command: ollama rm stops at the first error.
     for n in "${AI_PICKED[@]}"; do
+        task_stopped && { (( r == 0 )) && r=130; break; }
         # Stopped since the list: ollama would open the app.
         if ! ai_ol_up; then
             finding "$C_YELLOW" "$(t K_ai_ol_stopped)"
