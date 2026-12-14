@@ -91,7 +91,31 @@ def pump(t):
         last = time.time()
 
 
+def tree():
+    """macopt's processes (it and what it started), as ps shows them: on a
+    timeout, what it was waiting for. Read before the kill, which leaves
+    the children to launchd."""
+    try:
+        out = subprocess.run(['ps', '-axo', 'pid=,ppid=,etime=,command='],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    rows = [l.split(None, 3) for l in out.splitlines() if l.strip()]
+    mine, grew = {str(pid)}, True
+    while grew:
+        grew = False
+        for r in rows:
+            if len(r) > 1 and r[1] in mine and r[0] not in mine:
+                mine.add(r[0])
+                grew = True
+    return '\n'.join(' '.join(r)[:200] for r in rows if r[0] in mine)
+
+
 def fail(code, why):
+    if code == 2:
+        ps = tree()
+        if ps:
+            why += '; still running:\n' + ps
     log.write(('\n<<drive: %s>>\n' % why).encode())
     log.close()
     sys.stderr.write('drive: %s\n' % why)
