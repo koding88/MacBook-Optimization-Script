@@ -207,3 +207,5 @@ ok printf '%s' 'caf\u00e9' | sed 's/\\u00e9/E/g'
 ok x=$(printf '%s' '{"t":"\u2026"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["t"])')
 # Last, an early pattern on a late line: reports come in line order.
 bad declare -A m
+bad printf '\u41\n'
+bad echo -e '\u41'
