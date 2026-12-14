@@ -384,8 +384,10 @@ dc_in() { (cd / && exec "$@") < /dev/null; }   # a tool, away from any project
 dc_in_limit() {
     local end=$(( SECONDS + $1 + 1 )) pid i
     shift
+    # Bash 3.2's setpgid warning goes nowhere; the command's own errors keep
+    # the caller's stderr (fd 8 holds it while the job starts).
     set -m
-    (cd / && exec "$@") < /dev/null &
+    { (exec 2>&8 8>&-; cd / && exec "$@") < /dev/null & } 8>&2 2>/dev/null
     pid=$!
     set +m
     while kill -0 "$pid" 2>/dev/null; do
