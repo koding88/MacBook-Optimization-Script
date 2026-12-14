@@ -173,9 +173,9 @@ um_draw() {
         [[ -n "$model_hi" ]] && (( model_hi > newest )) && newest=$model_hi
         (( setup_m > newest + UM_SETUP_GAP_MONTHS )) && adv "$C_BLUE" "$(t K_um_f6)"
     fi
-    # F0: a check that could not run is not an all-clear. Activation Lock only
-    # counts on Apple silicon: an Intel Mac without a T2 has none.
-    if (( gap == 1 || SM_OK == 0 )) || [[ "$PLAT_ARCH" == as && -z "$SEC_ALOCK" ]] \
+    # F0: a check that could not run is not an all-clear. Activation Lock
+    # counts on Apple silicon and T2 Macs: an Intel Mac without a T2 has none.
+    if (( gap == 1 || SM_OK == 0 )) || [[ ( "$PLAT_ARCH" == as || "${SEC_T2:-0}" == 1 ) && -z "$SEC_ALOCK" ]] \
         || { (( PLAT_BATT == 1 )) && [[ -z "$start_m$ser_m" ]]; }; then
         adv "$C_BLUE" "$(t K_um_f0)"
     fi
