@@ -5,8 +5,14 @@
 SUDO_KEEPALIVE=""
 SUDO_ASKED=0
 TASK_PID=""
-# Ctrl-C during a step (see task_run): quit once the step has ended.
-TASK_INT=0
+# Ctrl-C once an action has started its steps (see task_run): the step ends,
+# and so does the action (its other steps, its check, its result card and
+# History line); then macopt quits (task_quit_if_stopped). TASK_STOP: heard.
+# ACT_TRAP: 1 from the action's first step until it ends, with ACT_INT the
+# INT trap from before it.
+TASK_STOP=0
+ACT_TRAP=0
+ACT_INT=""
 # Put everything back runs several actions in a row: they share one screen
 # and do not wait for Enter. ACT_RC is the last one's result (cancel: stopped
 # before anything ran).
@@ -56,8 +62,10 @@ auth_end() {
         # A step that is a shell function runs in a subshell: stop what it
         # started too. Listed first, stopped after it, so it starts no more.
         kids=$(pgrep -P "$TASK_PID" 2>/dev/null)
-        # Out of the job table, so stopping it prints no notice.
+        # Out of the job table, so stopping it prints no notice. It leads
+        # its own process group (task_run): the group goes with it.
         disown "$TASK_PID" 2>/dev/null
+        kill -- "-$TASK_PID" 2>/dev/null
         kill "$TASK_PID" 2>/dev/null
         # shellcheck disable=SC2086
         [[ -z "$kids" ]] || kill $kids 2>/dev/null
@@ -86,44 +94,52 @@ act_open() {
 # result. The output of the first step that fails is kept in TASK_ERR for the
 # result card.
 task_run() {
-    local text rc i=0 old_int stop=""
+    local text rc i=0 stop=""
     # The status line holds a spinner and maybe an exit code: keep it one row.
     text=$(trunc_text "$(( W - 6 ))" "$1")
     shift
     : > "$TASK_LOG"
 
-    if (( UI_COLOR == 1 )); then
-        # Ctrl-C does not reach a step run in the background (bash ignores
-        # it there), and stopping a delete or an install halfway is worse
-        # than finishing it: the step ends and shows its result, then
-        # macopt quits.
-        TASK_INT=0
-        old_int=$(trap -p INT)
-        trap 'TASK_INT=1' INT
-        "$@" >> "$TASK_LOG" 2>&1 < /dev/null &
-        TASK_PID=$!
-        printf '\033[?25l'
-        while kill -0 "$TASK_PID" 2>/dev/null; do
-            # Ctrl-C was heard: say so on the status line while the step ends.
-            if (( TASK_INT == 1 )) && [[ -z "$stop" ]]; then
-                stop=$(trunc_text "$(( W - 6 ))" "$(t K_task_int)")
-                printf '\r\033[K'
-            fi
+    # Stopping a delete or an install halfway is worse than finishing it:
+    # from here until the action ends (act_trap_end), Ctrl-C only says to
+    # quit once it has. The step runs in a process group of its own (set
+    # -m), so the terminal's Ctrl-C does not reach it either, also when it
+    # would catch it (node, docker). The same without colours.
+    if (( ACT_TRAP == 0 )); then
+        ACT_INT=$(trap -p INT)
+        ACT_TRAP=1
+        trap 'TASK_STOP=1' INT
+    fi
+    set -m
+    "$@" >> "$TASK_LOG" 2>&1 < /dev/null &
+    TASK_PID=$!
+    set +m
+    (( UI_COLOR == 1 )) && printf '\033[?25l'
+    while kill -0 "$TASK_PID" 2>/dev/null; do
+        # In its own process group a step that reads the terminal is stopped
+        # (T) and would never end: about once a second, end it as failed.
+        if (( i % 12 == 11 )) && [[ "$(ps -o stat= -p "$TASK_PID" 2>/dev/null)" == T* ]]; then
+            kill -CONT -- "-$TASK_PID" 2>/dev/null
+            kill -- "-$TASK_PID" 2>/dev/null
+            printf '%s\n' "$(t K_task_tty)" >> "$TASK_ERR"
+        fi
+        # Ctrl-C was heard: say so while the step ends.
+        if (( TASK_STOP == 1 )) && [[ -z "$stop" ]]; then
+            stop=$(trunc_text "$(( W - 6 ))" "$(t K_task_int)")
+            if (( UI_COLOR == 1 )); then printf '\r\033[K'; else printf '  %s\n' "$stop"; fi
+        fi
+        if (( UI_COLOR == 1 )); then
             printf '\r  %s%s%s %s%s%s' \
                 "$C_ACCENT" "${G_SPIN[i % ${#G_SPIN[@]}]}" "$C_RESET" \
                 "$C_MUTED" "${stop:-$text}" "$C_RESET"
-            sleep 0.08
-            i=$(( i + 1 ))
-        done
-        wait "$TASK_PID"
-        rc=$?
-        TASK_PID=""
-        printf '\r\033[K\033[?25h'
-        if [[ -n "$old_int" ]]; then eval "$old_int"; else trap - INT; fi
-    else
-        "$@" >> "$TASK_LOG" 2>&1 < /dev/null
-        rc=$?
-    fi
+        fi
+        i=$(( i + 1 ))
+        sleep 0.08
+    done
+    wait "$TASK_PID"
+    rc=$?
+    TASK_PID=""
+    (( UI_COLOR == 1 )) && printf '\r\033[K\033[?25h'
     # The tests look for shell errors in what each step printed: only into
     # a .task log they made (a plain file, never through a link).
     [[ "${MACOPT_TEST_ERRLOG:-}" == *.task && -f "$MACOPT_TEST_ERRLOG" && ! -L "$MACOPT_TEST_ERRLOG" ]] \
@@ -136,8 +152,33 @@ task_run() {
         printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$G_FAIL" "$C_RESET" "$(trunc_text "$(( W - 22 ))" "$text")" \
             "$C_MUTED" "$(printf "$(t K_exit_code)" "$rc")" "$C_RESET"
     fi
-    (( TASK_INT == 1 )) && { TASK_INT=0; kill -INT $$; }
     return "$rc"
+}
+
+# task_stopped — at the top of a loop over items that do not depend on each
+# other (caches, logs, models): 0 after a Ctrl-C, so no new item starts. The
+# result card says the rest was left as it was.
+task_stopped() {
+    (( TASK_STOP == 1 )) || return 1
+    printf '%s\n' "$(t K_task_left)" >> "$TASK_ERR"
+    return 0
+}
+
+# act_trap_end — the action is over: Ctrl-C quits at once again.
+act_trap_end() {
+    (( ACT_TRAP == 1 )) || return 0
+    if [[ -n "$ACT_INT" ]]; then eval "$ACT_INT"; else trap - INT; fi
+    ACT_TRAP=0
+}
+
+# task_quit_if_stopped — the action is over (or it waits for the user, see
+# pause and ui_prompt): Ctrl-C quits at once again, and after a Ctrl-C
+# heard during it macopt quits now, as asked.
+task_quit_if_stopped() {
+    act_trap_end
+    (( TASK_STOP == 1 )) || return 0
+    printf '\n'
+    exit 130
 }
 
 # act_result <exit code> <action key> <text when it worked> [pause text]
@@ -174,6 +215,9 @@ act_result() {
 
     history_add "$CUR_ITEM" "$action" "$rc" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
     ACT_RC="$rc"
+    # A batch (Quick optimize, Put everything back) stops after this action
+    # and quits after its summary.
+    (( ACT_BATCH == 1 )) || task_quit_if_stopped
     (( ACT_BATCH == 1 )) || pause "${4:-$(t K_press_enter)}"
 }
 
@@ -182,5 +226,6 @@ act_cancel() {
     printf '\n'
     note "$1"
     ACT_RC=cancel
+    (( ACT_BATCH == 1 )) || task_quit_if_stopped
     (( ACT_BATCH == 1 )) || pause "$(t K_press_enter)"
 }
