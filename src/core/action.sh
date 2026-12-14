@@ -117,6 +117,9 @@ task_run() {
     TASK_PID=$!
     set +m
     (( UI_COLOR == 1 )) && printf '\033[?25l'
+    # Not bash's "Killed: 9" job line for a step ended below: the card says
+    # why. Its stderr is off the screen until the step is reaped.
+    exec 9>&2 2>/dev/null
     while kill -0 "$TASK_PID" 2>/dev/null; do
         # In its own process group a step that reads the terminal is stopped
         # (T) and would never end: about once a second, end it as failed;
@@ -146,6 +149,7 @@ task_run() {
     done
     wait "$TASK_PID"
     rc=$?
+    exec 2>&9 9>&-
     TASK_PID=""
     (( UI_COLOR == 1 )) && printf '\r\033[K\033[?25h'
     # The tests look for shell errors in what each step printed: only into
