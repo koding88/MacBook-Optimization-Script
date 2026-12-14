@@ -93,7 +93,7 @@ add 'a %(...)T time format in printf' "${c}printf[[:space:]](.*[^%])?%[-0-9.]*\\
 add 'printf -v into an array element' \
     "${c}printf[[:space:]]+(-[[:alnum:]]+[[:space:]]+)*-v[[:space:]]*[\"']?[[:alnum:]_]+\\["
 add 'a \u or \U escape' \
-    "\\\$'[^']*\\\\[uU][[:xdigit:]]|${c}(printf([[:space:]]+-v[[:space:]]+[^[:space:]]+)?[[:space:]]+(--[[:space:]]+)?(\"[^\"]*|'[^']*|[^\"'[:space:]|;&]*)|printf[[:space:]][^|;&]*%b[^|;&]*|echo[[:space:]]+-[[:alnum:]]*e[[:alnum:]]*[[:space:]].*)\\\\[uU][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]]"
+    "\\\$'[^']*\\\\[uU][[:xdigit:]]|${c}(printf([[:space:]]+-v[[:space:]]+[^[:space:]]+)?[[:space:]]+(--[[:space:]]+)?(\"[^\"]*|'[^']*|[^\"'[:space:]|;&]*)|printf[[:space:]][^|;&]*%b[^|;&]*|echo[[:space:]]+-[[:alnum:]]*e[[:alnum:]]*[[:space:]].*)\\\\[uU][[:xdigit:]]"
 add 'a case pattern with no "(" inside $( )' \
     '\$\([[:space:]]*case[[:space:]].*[[:space:]]in[[:space:]]+[^([:space:]]'
 
