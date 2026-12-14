@@ -302,6 +302,7 @@ cc_delete() {
     (( ${#left[@]} > 0 )) || { act_cancel "$(t K_cc_none_left)"; return 0; }
 
     for r in "${left[@]}"; do
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         b=$(cl_kb "${CC_P[r]}")
         before=$(( before + ${b:-${CC_K[r]}} ))
         if [[ -d "${CC_P[r]}" && ! -L "${CC_P[r]}" ]]; then
@@ -728,6 +729,7 @@ dc_clean() {
     printf '\n'
 
     for j in "${CL_PICK[@]}"; do
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         i=${DC_SEL[j]}; id=${DC_IDS[i]}
         if [[ "$id" == docker ]]; then
             # The context may have changed since the list ("docker context
@@ -1182,6 +1184,7 @@ lg_clean() {
     printf '\n'
 
     for a in "${sel[@]}"; do
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         r=0
         case "$a" in
             0) task_run "$(lg_name 0)" lg_rm_list lg_user_find || r=$? ;;

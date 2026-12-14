@@ -238,6 +238,7 @@ menu_dispatch() {
             IFS='|' read -r k lkey fn <<< "$entry"
             [[ "$k" == "$key" ]] || continue
             "$fn"
+            task_quit_if_stopped
             return 0
         done
         [[ "$key" =~ ^[0123456789]+$ ]] && (( key >= 1 && key <= GROUP_COUNT )) || return 1
@@ -258,6 +259,9 @@ menu_dispatch() {
         return 0
     fi
     "${ITEM_FN[n]}"
+    # An action that ends without a result card (a measurement) still quits
+    # after a Ctrl-C.
+    task_quit_if_stopped
     return 0
 }
 

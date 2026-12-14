@@ -568,6 +568,14 @@ screen_quick_opt() {
         qo_run "${QO_ID[i]}"
         (( QO_DID == 1 )) && QO_RAN=$(( QO_RAN + 1 ))
         (( ${#QO_FAIL[@]} > k )) && QO_NFAIL=$(( QO_NFAIL + 1 ))
+        # Ctrl-C: no next step; the summary names them, then macopt quits
+        # (pause).
+        if (( TASK_STOP == 1 )); then
+            for (( i = i + 1; i < n; i++ )); do
+                (( QO_ON[i] == 1 )) && QO_LEFT[${#QO_LEFT[@]}]="$(qo_name "${QO_ID[i]}") $G_SEP $(t K_task_not_started)"
+            done
+            break
+        fi
     done
     ACT_AUTO=0; ACT_BATCH=0
     CUR_G="$save_g"; CUR_ITEM="$save_it"

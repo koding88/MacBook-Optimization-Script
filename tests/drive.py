@@ -16,10 +16,14 @@ Steps, one per line:
                  (e.g. change a file between a scan and the answer to it)
   resize <cols>  give the terminal another width, as a person dragging the
                  window would (the screen gets SIGWINCH)
+  intr           press Ctrl-C (the terminal sends SIGINT to macopt)
+  exitcode <n>   macopt is expected to exit with <n>, not 0 (e.g. 130 after
+                 Ctrl-C)
 
 DRIVE_BIN runs another macopt than ./bin/macopt (an installed copy).
 The raw session goes to <log>. Exit status: 0 when every step passed and
-macopt exited 0; 2 on a timeout; 3 when macopt exited with another status.
+macopt exited 0 (or the exitcode step's status); 2 on a timeout; 3 when
+macopt exited with another status.
 """
 import os
 import pty
@@ -49,6 +53,9 @@ if pid == 0:
     os.environ['TERM'] = 'xterm-256color'
     os.environ.pop('COLUMNS', None)
     os.environ.pop('LINES', None)
+    # Started from a background job, SIGINT would be ignored here and in
+    # macopt: Ctrl-C (the intr step) must reach it as at a terminal.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     # DRIVE_BIN: another macopt (an installed app); DRIVE_ARGS: more options
     # for it (e.g. --restore-all).
     exe = os.environ.get('DRIVE_BIN', './bin/macopt')
@@ -60,6 +67,7 @@ since = b''          # output since the last key
 last = time.time()   # when output last arrived
 alive = True
 limit = 120.0
+want_code = 0
 
 
 def pump(t):
@@ -159,6 +167,11 @@ for step in steps:
             os.kill(pid, signal.SIGWINCH)
         except OSError:
             pass
+    elif cmd == 'intr':
+        log.write(b'<<ctrl-c>>')
+        os.write(fd, b'\x03')
+    elif cmd == 'exitcode':
+        want_code = int(arg)
     elif cmd == 'timeout':
         limit = float(arg)
     else:
@@ -172,6 +185,6 @@ if alive:
 _, status = os.waitpid(pid, 0)
 log.close()
 code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128
-if code != 0:
+if code != want_code:
     sys.stderr.write('drive: macopt exited %d\n' % code)
     sys.exit(3)

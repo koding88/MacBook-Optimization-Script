@@ -123,6 +123,9 @@ ui_item_off() { # ui_item_off <key> <label> <why> — greyed out, with the reaso
 # without asking while Quick optimize runs the plan the user said y to
 ui_confirm() {
     (( ${ACT_AUTO:-0} == 1 )) && return 0
+    # After a Ctrl-C the answer is no: the action goes on to its card and
+    # History line, then macopt quits.
+    (( ${TASK_STOP:-0} == 1 )) && return 1
     printf '\n'
     note "$(t K_confirm)"
     ui_prompt
@@ -133,6 +136,7 @@ ui_confirm() {
 }
 
 ui_prompt() {
+    task_quit_if_stopped
     printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
     # EOF (pipe closed, Ctrl-D) is a quit, never an infinite redraw.
     if ! read -r REPLY; then

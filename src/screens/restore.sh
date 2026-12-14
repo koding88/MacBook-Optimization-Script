@@ -106,6 +106,7 @@ ra_hidpi() {
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     while read -r v p; do
         [[ -n "$v" ]] || continue
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         # Gone already (removed by hand): only the record is left.
         if [[ ! -e "$(hd_file "$v" "$p")" && ! -L "$(hd_file "$v" "$p")" ]]; then
             saved_del "$(hd_key "$v" "$p")" || rc=1
@@ -181,7 +182,7 @@ ra_left_after() {
 }
 
 screen_restore_all() {
-    local i n sub need=0 failed="" nf=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
+    local i n sub need=0 failed="" nf=0 ns="" save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
     RA_RC=0
     ra_plan
     n=${#RA_IT[@]}
@@ -228,16 +229,22 @@ screen_restore_all() {
             failed+="$i "
             nf=$(( nf + 1 ))
         fi
+        # Ctrl-C: no next action; the summary names them, then macopt quits.
+        if (( TASK_STOP == 1 )); then
+            for (( i = i + 1; i < n; i++ )); do ns+="$i "; done
+            break
+        fi
     done
     ACT_BATCH=0
     CUR_G="$save_g"; CUR_ITEM="$save_it"
 
     # A step can work and still keep its record, e.g. limits macOS gives back
     # only after a restart: it shows up in a new plan, so say it is not done.
-    ra_left_after "$failed"
+    # Those Ctrl-C left out never ran.
+    ra_left_after "$failed $ns"
 
     printf '\n'
-    if (( nf == 0 && RA_NLATER == 0 )); then
+    if (( nf == 0 && RA_NLATER == 0 )) && [[ -z "$ns" ]]; then
         box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
         ra_box_text "$(t K_ra_ok)"
     else
@@ -253,6 +260,12 @@ screen_restore_all() {
         if (( RA_NLATER > 0 )); then
             ra_box_text "$(t K_ra_later)"
             printf '%s' "$RA_LATER"
+        fi
+        if [[ -n "$ns" ]]; then
+            ra_box_text "$(t K_ra_stopped)"
+            for i in $ns; do
+                box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
+            done
         fi
     fi
     box_bottom

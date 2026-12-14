@@ -169,6 +169,8 @@ note() { # note <text> — wraps, continuation lines line up with the text
 }
 
 pause() {
+    # Waiting for the user: a Ctrl-C heard in the steps before quits now.
+    task_quit_if_stopped
     printf '\n  %s %s%s%s ' "$(kbd '↵')" "$C_MUTED" "$1" "$C_RESET"
     read -r _ || true
 }
