@@ -392,12 +392,14 @@ dc_in_limit() {
     set +m
     while kill -0 "$pid" 2>/dev/null; do
         if (( SECONDS >= end )); then
-            kill -- "-$pid" 2>/dev/null
+            # The group, and the command itself should set -m not have
+            # made one.
+            kill -- "-$pid" 2>/dev/null; kill "$pid" 2>/dev/null
             for (( i = 0; i < 20; i++ )); do
-                kill -0 -- "-$pid" 2>/dev/null || break
+                kill -0 -- "-$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null || break
                 sleep 0.1
             done
-            kill -0 -- "-$pid" 2>/dev/null && kill -KILL -- "-$pid" 2>/dev/null
+            kill -KILL -- "-$pid" 2>/dev/null; kill -KILL "$pid" 2>/dev/null
             wait "$pid" 2>/dev/null
             return 124
         fi
