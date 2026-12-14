@@ -122,10 +122,10 @@ ui_item_off() { # ui_item_off <key> <label> <why> — greyed out, with the reaso
 # ui_confirm — 0 only when the answer is y (or the language's own yes); 0
 # without asking while Quick optimize runs the plan the user said y to
 ui_confirm() {
-    (( ${ACT_AUTO:-0} == 1 )) && return 0
-    # After a Ctrl-C the answer is no: the action goes on to its card and
-    # History line, then macopt quits.
+    # After a Ctrl-C the answer is no, in Quick optimize too: the action
+    # goes on to its card and History line, then macopt quits.
     (( ${TASK_STOP:-0} == 1 )) && return 1
+    (( ${ACT_AUTO:-0} == 1 )) && return 0
     printf '\n'
     note "$(t K_confirm)"
     ui_prompt
