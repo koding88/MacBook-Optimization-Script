@@ -249,6 +249,12 @@ start=$SECONDS
 check "dc_in_limit: stops a command that hangs (124)" \
     eq "$(app 'dc_in_limit 1 sleep 20; printf "%s" $?' < /dev/null)" 124
 check "dc_in_limit: within 5 s" test $(( SECONDS - start )) -lt 5
+# A command that leaves a child holding its output: the child goes when the
+# command ends.
+start=$SECONDS
+out=$(app 'x=$(dc_in_limit 1 sh -c "sleep 43 & echo hi"); printf "%s %s" "$x" $?' < /dev/null)
+check "dc_in_limit: a child left holding the output is cut off" eval '(( SECONDS - start < 8 ))'
+check "dc_in_limit: its output and status kept" eq "$out" "hi 0"
 
 # 9. Quick optimize's two slow questions (brew's dry run, simctl's list) are
 # cut off at QO_DEV_LIMIT, a brew that ignores TERM included: the row is
