@@ -288,8 +288,10 @@ rz_run() {
     fi
 
     # Lines typed before the question are not an answer to it. Bash 3.2
-    # takes whole seconds only, and "read -t 0" drains nothing.
-    while read -r -t 1 _; do :; done
+    # takes whole seconds only, and "read -t 0" drains nothing. Every line
+    # already typed goes, for 2 s at most: the helper's own deadline runs.
+    i=$(( SECONDS + 2 ))
+    while (( SECONDS < i )) && read -r -t 1 _; do :; done
     printf '\n'
     finding "$C_YELLOW" "$(printf "$(t K_rz_keep_q)" "$RZ_WAIT")"
     printf '\n  %s%s%s ' "$C_ACCENT" "$G_PROMPT" "$C_RESET"
