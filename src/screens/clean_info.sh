@@ -4,6 +4,10 @@
 # Machine local snapshots can be deleted, nothing else), and Spotlight
 # indexing (on, off, rebuild).
 
+# The file sd_vols and snp_purg keep diskutil's output in while they read it:
+# bin/macopt removes it when Ctrl-C ends macopt meanwhile.
+PL_TMP=""
+
 # ================================================================ disk usage
 # Folders measured in this visit, so going back is instant. Rows are
 # "<KB or ?>\t<d|f|l|v>\t<0|1 part unreadable>\t<name>", biggest first; a row
@@ -362,7 +366,8 @@ sd_vols() {
     local pb=/usr/libexec/PlistBuddy tmp ref j role cap dev root="" ns=0 nd=0
     SD_VOK=0; SD_VOLS=()
     command -v diskutil > /dev/null 2>&1 && [[ -x "$pb" ]] || return 0
-    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    PL_TMP=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    tmp="$PL_TMP"
     if diskutil info -plist / > "$tmp" 2>/dev/null \
         && ref=$("$pb" -c 'Print :APFSContainerReference' "$tmp" 2>/dev/null < /dev/null) \
         && [[ "$ref" =~ ^disk[0123456789]+$ ]] \
@@ -395,7 +400,7 @@ sd_vols() {
             sd_keep Data "$("$pb" -c 'Print :DeviceIdentifier' "$tmp" 2>/dev/null < /dev/null)"
         fi
     fi
-    rm -f "$tmp"
+    rm -f "$tmp"; PL_TMP=""
 }
 
 # sd_keep <role> <device> — SD_VOLS[] without the other volumes of that role,
@@ -581,7 +586,8 @@ snp_purg() {
     local pb=/usr/libexec/PlistBuddy tmp vol j name
     SNP_PURG=$'\n'
     (( ${#SNP_TM[@]} > 0 )) && command -v diskutil > /dev/null 2>&1 && [[ -x "$pb" ]] || return 0
-    tmp=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    PL_TMP=$(mktemp "${TMPDIR:-/tmp}/macopt.XXXXXX") || return 0
+    tmp="$PL_TMP"
     for vol in /System/Volumes/Data /; do
         [[ -d "$vol" ]] && diskutil apfs listSnapshots -plist "$vol" > "$tmp" 2>/dev/null || continue
         for (( j = 0; j < 1000; j++ )); do
@@ -592,7 +598,7 @@ snp_purg() {
                 && SNP_PURG+="$name"$'\n'
         done
     done
-    rm -f "$tmp"
+    rm -f "$tmp"; PL_TMP=""
 }
 
 snp_collect() {
@@ -838,7 +844,11 @@ snp_tm_delete() {
     task_run "$(t K_snp_s_del)" tmutil deletelocalsnapshots /
     task_run "$(t K_ds_s_verify)" snp_gone "${names[@]}"
     rc=$?
-    if (( rc != 0 )); then
+    if (( rc != 0 && TASK_STOP == 1 )); then
+        # Ctrl-C: no second try, so no question for the password either.
+        printf '%s\n' "$(t K_snp_e_stop)" >> "$TASK_ERR"
+        rc=130
+    elif (( rc != 0 )); then
         printf '\n'
         if auth_sudo; then
             # A backup may have started during the first try or the password:
@@ -852,6 +862,10 @@ snp_tm_delete() {
             else
                 note "$(t K_snp_e_busy)"
             fi
+        elif (( TASK_STOP == 1 )); then
+            # Ctrl-C at the question for the password
+            printf '%s\n' "$(t K_snp_e_stop)" >> "$TASK_ERR"
+            rc=130
         else
             note "$(t K_snp_e_auth)"
         fi
