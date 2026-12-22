@@ -39,7 +39,7 @@ screen_dsstore() {
             ui_item 2 "$(t K_ds_opt_undo)"
         else
             printf '  %s 2   %s%s\n' "$C_DIM" \
-                "$(trunc_text "$(( W - 8 ))" "$(t K_ds_opt_undo)  $(t K_ds_no_undo)")" "$C_RESET"
+                "$(trunc_text "$(( W - 8 ))" "$(t K_ds_opt_undo)  $(undo_none)")" "$C_RESET"
         fi
         ui_item 0 "$(t K_menu_back)"
         ui_prompt

@@ -57,7 +57,7 @@ screen_pmode() {
         if pm_saved mode; then
             ui_item 4 "$(t K_ds_opt_undo)"
         else
-            ui_item_off 4 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+            ui_item_off 4 "$(t K_ds_opt_undo)" "$(undo_none)"
         fi
         ui_item 5 "$(t K_pm_o_reset)"
         ui_item 0 "$(t K_menu_back)"
@@ -222,7 +222,7 @@ screen_sleep() {
         if pm_saved hibernatemode standby autopoweroff; then
             ui_item 4 "$(t K_ds_opt_undo)"
         else
-            ui_item_off 4 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+            ui_item_off 4 "$(t K_ds_opt_undo)" "$(undo_none)"
         fi
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
@@ -473,7 +473,7 @@ screen_wakeset() {
         if pm_saved $WS_KEYS; then
             ui_item 6 "$(t K_ds_opt_undo)"
         else
-            ui_item_off 6 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+            ui_item_off 6 "$(t K_ds_opt_undo)" "$(undo_none)"
         fi
         ui_item 0 "$(t K_menu_back)"
         printf '\n'
