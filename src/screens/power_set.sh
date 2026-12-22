@@ -612,17 +612,32 @@ screen_caff() {
 
 caff_hms() { printf '%d:%02d:%02d' "$(( $1 / 3600 ))" "$(( $1 % 3600 / 60 ))" "$(( $1 % 60 ))"; }
 
+# caff_quit — end caffeinate; its PID is forgotten, another process can get it
+caff_quit() {
+    [[ -n "$CAFF_PID" ]] || return 0
+    kill "$CAFF_PID" 2>/dev/null
+    wait "$CAFF_PID" 2>/dev/null
+    CAFF_PID=""
+}
+
+# caff_collect — the time, and CAFF_PID emptied once the keep-awake is over.
+# caffeinate -t does not count the time the Mac slept in between, so it is
+# ended here at the time chosen (caff_draw could not: it runs in a subshell).
 # Sleep can be turned back on elsewhere (another macopt's Put everything
-# back, another tool): the lid-closed warning follows the real state.
+# back, another tool): what is said about it follows the real state.
 caff_collect() {
     CAFF_NOW=$(date +%s)
-    (( CAFF_WANT_LID == 1 )) && CAFF_SD=$(sleep_disabled)
+    if (( CAFF_SECS > 0 && CAFF_NOW - CAFF_START >= CAFF_SECS )) || ! kill -0 "$CAFF_PID" 2>/dev/null; then
+        caff_quit
+    fi
+    if (( CAFF_WANT_LID == 1 )) || [[ -z "$CAFF_PID" ]]; then CAFF_SD=$(sleep_disabled); fi
     return 0
 }
 
 caff_draw() {
     local gone=$(( CAFF_NOW - CAFF_START ))
-    if [[ -n "$CAFF_PID" ]] && kill -0 "$CAFF_PID" 2>/dev/null; then
+    (( gone < 0 )) && gone=0   # the clock was set back
+    if [[ -n "$CAFF_PID" ]]; then
         ok "$(t K_caff_on)"
         printf '\n'
         if (( CAFF_SECS > 0 )); then
@@ -639,7 +654,11 @@ caff_draw() {
             fi
         fi
     else
-        note "$(t K_caff_over)"
+        case "$CAFF_SD" in
+            0) note "$(t K_caff_over)" ;;
+            1) finding "$C_YELLOW" "$(t K_caff_sd_on)" ;;
+            *) note "$(t K_caff_sd_unread)" ;;
+        esac
     fi
 }
 
@@ -693,9 +712,7 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     CAFF_SECS="$secs"
     mon_live caff_collect caff_draw 1 K_caff_stop
 
-    kill "$CAFF_PID" 2>/dev/null
-    wait "$CAFF_PID" 2>/dev/null
-    CAFF_PID=""
+    caff_quit
     if (( CAFF_LID == 1 )); then
         act_open ""
         caff_sleep_back
