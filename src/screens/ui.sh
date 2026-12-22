@@ -151,6 +151,9 @@ tw_steps() {
         fi
     done
     for p in $TW_PENDING; do
+        # Not running (a Finder that was quit): nothing to restart, it reads
+        # the new value when it starts.
+        tw_kick_none "$p" && continue
         task_run "$(printf "$(t K_tw_s_restart)" "$p")" tw_kick "$p"
         r=$?
         (( r != 0 && rc == 0 )) && rc=$r
@@ -181,7 +184,17 @@ tw_kick() {
         tw_kick_left "$1" $pids || return 0
         sleep 0.5
     done
-    return 1
+    # It may have ended during the last wait.
+    ! tw_kick_left "$1" $pids
+}
+
+# tw_kick_none <process> — 0 when the user runs no such process: killall -d
+# lists none and exits 1. Any other exit code proves nothing.
+tw_kick_none() {
+    local out rc
+    out=$(killall -d "$1" 2>/dev/null)
+    rc=$?
+    (( rc == 1 )) && [[ "$out" != *pid:[0123456789]* ]]
 }
 
 # tw_kick_left <name> <pid>... — 0 when one of the PIDs is still that process
