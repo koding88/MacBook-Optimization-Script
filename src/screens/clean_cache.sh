@@ -290,7 +290,7 @@ cc_scan() {
         CC_PR[i]=""
         [[ -z "${CC_ID[i]}" ]] && CC_PR[i]=$(cc_procs "$n")
         [[ -n "$kb" ]] && CC_TOTAL=$(( CC_TOTAL + kb ))
-        (( pt == 1 )) && CC_TOTPT=1
+        [[ -z "$kb" || "$pt" == 1 ]] && CC_TOTPT=1
         if [[ -z "${CC_S[i]}" ]] && cc_row_busy "$i"; then
             CC_S[i]=run
         fi
@@ -326,7 +326,7 @@ cc_draw() {
     for i in ${CC_ORD[@]+"${CC_ORD[@]}"}; do
         kb="${CC_K[i]}"
         if [[ -z "$kb" ]]; then
-            rest=$(( rest + 1 )); unk=$(( unk + 1 ))
+            unk=$(( unk + 1 ))
             continue
         fi
         if (( shown >= 30 || kb < 1024 )); then
