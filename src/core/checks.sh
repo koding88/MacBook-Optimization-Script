@@ -26,10 +26,14 @@ sec_boot_key() {
 # SEC_XP_VER SEC_XP_DATE  XProtect version and the day its bundle last changed
 # SEC_AU_<key>            com.apple.SoftwareUpdate: 1, 0, or "" when unset
 #                         (unset means the macOS default, which is on)
+# SEC_MANAGED             1 when an organisation manages this Mac (enrolled in
+#                         MDM), or a profile sets software update: what it
+#                         sets is not in SEC_AU_<key>
 # SEC_ALOCK               on | off | "" (only Apple silicon and T2 report it)
 # SEC_BOOT                the startup security level as macOS words it, or ""
 # SEC_BOOT_EN             "Full Security" / "Reduced Security" / … or ""
 # SEC_T2                  1 on an Intel Mac with the T2 chip
+SEC_MANAGED_PREFS="/Library/Managed Preferences"
 sec_read() {
     local out fw=/usr/libexec/ApplicationFirewall/socketfilterfw xp key v
 
@@ -88,6 +92,11 @@ sec_read() {
         [[ "$v" == 0 || "$v" == 1 ]] || v=""
         printf -v "SEC_AU_$key" '%s' "$v"
     done
+    SEC_MANAGED=0
+    if [[ -e "$SEC_MANAGED_PREFS/com.apple.SoftwareUpdate.plist" ]] \
+        || grep -q '^MDM enrollment: *Yes' <<< "$(profiles status -type enrollment 2>/dev/null)"; then
+        SEC_MANAGED=1
+    fi
 
     # system_profiler prints its text in the Mac's language ("Trạng thái của
     # Khóa kích hoạt: Bị vô hiệu"); -json keeps the raw keys and, here, a raw
