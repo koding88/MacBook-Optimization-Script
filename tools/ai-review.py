@@ -18,10 +18,13 @@ answer is only ever posted as text, every comment must point at a line the diff 
 into the review's body), and @mentions are defused.
 """
 import datetime
+import http.client
 import json
 import os
 import re
+import socket
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -64,6 +67,9 @@ file). At most 25 comments; an empty list is fine when nothing is wrong."""
 
 MAX_LOOKUPS = 6
 ASK_NOTE = ''              # why ask() gave nothing back
+# The job is stopped after 20 minutes (ai-review.yml): stop asking before that,
+# so that there is time to say on the pull request that there is no review.
+DEADLINE = time.monotonic() + 18 * 60
 LOOKUP = """You can check facts you are not sure of with web_search and web_fetch (at most
 6 calls in all): versions, GitHub Actions, macOS commands and their options, Apple
 documentation. Do not search for this project's own code: what matters is in the
@@ -124,12 +130,16 @@ def pr_files(repo, n, token):
 def numbered(files):
     """The diff with each new-file line numbered; {path: set(lines)} that a
     comment may point at (added or unchanged lines on the right side); the
-    files left out because the diff got too long."""
+    files left out: the diff got too long, or GitHub gave no patch."""
     out, ok, size, cut = [], {}, 0, []
     for f in files:
         path, patch = f['filename'], f.get('patch')
         if not patch or SKIP.search(path):
             out.append('### %s (%s, not shown)\n' % (path, f.get('status')))
+            # GitHub leaves the patch of some files out of a very large pull
+            # request; a removed or only renamed file has nothing to review.
+            if not SKIP.search(path) and f.get('status') not in ('removed', 'renamed'):
+                cut.append(path)
             continue
         lines, new = ['### %s (%s)' % (path, f.get('status'))], 0
         seen = ok.setdefault(path, set())
@@ -191,13 +201,21 @@ def web(key, name, args):
                 return (pages[0].get('raw_content') or 'could not read the page')[:6000]
             got = call(OLLAMA + '/api/web_fetch', key, {'url': url[:500]}, timeout=60, accept='application/json')
             return ('%s\n%s' % (got.get('title', ''), got.get('content', '')))[:6000]
-    except (urllib.error.URLError, ValueError, TimeoutError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         return 'failed: %s' % e
     return 'no such tool'
 
 
+class OutOfTime(Exception):
+    """No answer in time: the request's own limit, or no time left (DEADLINE)."""
+
+
 def chat(key, req, timeout):
     """One /api/chat request; an error Ollama names stops the review with it."""
+    left = DEADLINE - time.monotonic()
+    if left < 1:
+        raise OutOfTime()
+    timeout = min(timeout, left)
     try:
         reply = call(OLLAMA + '/api/chat', key, req, timeout=timeout, accept='application/json')
     except urllib.error.HTTPError as e:
@@ -207,8 +225,12 @@ def chat(key, req, timeout):
         except (ValueError, AttributeError, OSError):
             why = None
         raise SystemExit('ollama: HTTP %d %s' % (e.code, why or e.reason))
-    except OSError as e:
-        raise SystemExit('ollama: %s' % e)
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        # Older Pythons have a socket.timeout of their own.
+        late = isinstance(getattr(e, 'reason', e), (TimeoutError, socket.timeout))
+        if late or time.monotonic() >= DEADLINE - 1:
+            raise OutOfTime()
+        raise SystemExit('ollama: %s' % (e or type(e).__name__))
     if not isinstance(reply, dict) or reply.get('error'):
         raise SystemExit('ollama: %s' % (reply.get('error') if isinstance(reply, dict) else reply))
     return reply
@@ -239,7 +261,8 @@ def ask(key, model, prompt):
                 except ValueError:
                     args = {}
             used += 1
-            out = web(key, f.get('name'), args) if used <= MAX_LOOKUPS else 'no more lookups'
+            out = (web(key, f.get('name'), args) if used <= MAX_LOOKUPS and time.monotonic() < DEADLINE
+                   else 'no more lookups')
             # The name comes from the model: quoted, so that it cannot start a
             # line (GitHub runs "::command::" lines of the log).
             print('lookup %d: %s %s' % (used, json.dumps(str(f.get('name')))[:60], json.dumps(args)[:200]))
@@ -271,7 +294,8 @@ def ask(key, model, prompt):
             len(content), len(m.get('thinking') or ''), stop,
             '' if think is None else ', without thinking'))
         data = json_object(content)
-        if data is not None and (str(data.get('summary') or '').strip() or data['comments']):
+        if data is not None and (str(data.get('summary') or '').strip()
+                                 or any(isinstance(c, dict) for c in data['comments'])):
             return content
         why.append('%s (stopped: %s)' % ('nothing' if not content else
                                           'no JSON object' if data is None else 'an empty review', stop))
@@ -319,18 +343,18 @@ def build(answer, ok, model, head, cut=()):
         sev = c.get('severity') if c.get('severity') in ('high', 'medium', 'low') else 'low'
         body = '**%s** · %s' % (sev, safe(c.get('body', ''), MAX_BODY))
         path, line = str(c.get('path', '')), c.get('line')
-        if isinstance(line, int) and line in ok.get(path, ()) and len(comments) < MAX_COMMENTS:
+        if type(line) is int and line in ok.get(path, ()) and len(comments) < MAX_COMMENTS:
             comments.append({'path': path, 'line': line, 'side': 'RIGHT', 'body': body})
         else:
             stray.append('- `%s:%s` %s' % (safe(path, 200), line, body))
     text = ['**AI review** (Ollama Cloud · `%s`, commit %s) — a second opinion, '
-            'it can be wrong.' % (model, head[:7]), '', safe(data.get('summary', ''), 4000)]
+            'it can be wrong.' % (model, head[:7]), '', safe(data.get('summary') or '', 4000)]
     if stray:
         text += ['', 'Not on a line of this diff:'] + stray
     if not comments and not stray:
         text += ['', 'No line comments.']
     if cut:
-        text += ['', 'Not reviewed (the diff was too long): ' + ', '.join('`%s`' % safe(p, 200) for p in cut)]
+        text += ['', 'Not reviewed (the diff was too long, or GitHub did not give it): ' + ', '.join('`%s`' % safe(p, 200) for p in cut)]
     return '\n'.join(text), comments
 
 
@@ -356,7 +380,11 @@ def main(argv):
         model, answer = want, open(canned, encoding='utf-8').read()
     else:
         model, _ = model_name(key, want)
-        answer = ask(key, model, prompt)
+        try:
+            answer = ask(key, model, prompt)
+        except OutOfTime:
+            global ASK_NOTE
+            answer, ASK_NOTE = '', 'it did not answer in time'
     body, comments = build(answer, ok, model, head, cut)
     failed = not answer.strip()
     review = {'commit_id': head, 'event': 'COMMENT', 'body': body, 'comments': comments}
