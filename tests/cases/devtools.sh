@@ -19,14 +19,14 @@ blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1024 count="$2" 2>/dev
 fake uv '
 case "$1 $2" in
     "cache dir")   printf "%s\n" "$UVD" ;;
-    "cache prune") rm -f "$UVD/old.bin"; exit "$(cat "$S/uv.rc" 2>/dev/null || echo 0)" ;;
+    "cache prune") rm -f "${CASE_OUT:?}/home/.cache/uv "*/old.bin; exit "$(cat "$S/uv.rc" 2>/dev/null || echo 0)" ;;
     *) exit 2 ;;
 esac'
 fake bun '
 case "$*" in
     --version)        cat "$S/bun.ver" ;;
     "pm cache")       printf "%s\n" "$BUND" ;;
-    "pm cache prune") rm -f "$BUND/old.tgz" ;;
+    "pm cache prune") rm -f "${CASE_OUT:?}/home/.bun/install/cache/old.tgz" ;;
     *) exit 2 ;;
 esac'
 # hf finds its folder as huggingface_hub documents it, unless --cache-dir
@@ -37,7 +37,7 @@ case "$1 $2 $3" in
     "cache prune --help") cat "$S/hf.help"; exit "$(cat "$S/hf.rc" 2>/dev/null || echo 0)" ;;
     "cache prune --yes")
         [[ "${4:-}" == --cache-dir ]] && d="$5"
-        rm -f "$d/models--x--y/blobs/old" ;;
+        rm -f "${CASE_OUT:?}/${d#"$CASE_OUT"/}/models--x--y/blobs/old" ;;
     *) exit 2 ;;
 esac'
 fake docker '
@@ -58,7 +58,7 @@ case "$*" in
         [[ -f "$S/dk.host.next" ]] && mv "$S/dk.host.next" "$S/dk.host"
         exit 0 ;;
     "builder prune -f --filter until=168h")
-        [[ -f "$S/dk.lost" ]] && { rm -f "$S/dk.df"; exit 0; }
+        [[ -f "$S/dk.lost" ]] && { rm -f "${CASE_OUT:?}/st/dk.df"; exit 0; }
         printf "Images\t5.5GB\t2.2GB (40%%)\nBuild Cache\t0B\t0B\n" > "$S/dk.df" ;;
     "image prune -f")
         [[ -f "$S/dk.lost" ]] && exit 0
@@ -68,13 +68,13 @@ esac'
 export S UVD BUND HFD
 
 seed() {
-    rm -rf "$HOME/.cache" "$HOME/.bun"
+    rm -rf "${CASE_OUT:?}/home/.cache" "${CASE_OUT:?}/home/.bun"
     blob "$UVD/old.bin" 300; blob "$UVD/keep.bin" 100
     blob "$BUND/old.tgz" 200; blob "$BUND/links/keep" 50
     blob "$HFD/models--x--y/blobs/old" 400; blob "$HFD/models--x--y/blobs/keep" 100
     printf '1.4.5\n' > "$S/bun.ver"
     printf 'Usage: hf cache prune [OPTIONS]\n  --dry-run  Preview\n  --yes\n  --cache-dir TEXT\n' > "$S/hf.help"
-    rm -f "$S/hf.rc" "$S/uv.rc" "$S/dk.sleep" "$S/dk.lost" "$S/dk.noctx" "$S/dk.next" "$S/dk.host.next"
+    rm -f "${CASE_OUT:?}/st/"{hf.rc,uv.rc,dk.sleep,dk.lost,dk.noctx,dk.next,dk.host.next}
     printf 'unix:///Users/someone/.colima/default/docker.sock\n' > "$S/dk.host"
     printf 'colima-test\n' > "$S/dk.ctx"
     printf 'Images\t5.5GB\t2.2GB (40%%)\nContainers\t12.5MB\t0B (0%%)\nLocal Volumes\t2.25GB\t400MB (17%%)\nBuild Cache\t1.5GB\t1.2GB\n' > "$S/dk.df"
@@ -220,22 +220,54 @@ check "hf --help fails: greyed" eval 'row "Hugging Face cache" "$out" | grep -qF
 seed; printf 'Images\t5.5GB\t2.2GB (40%%)\nContainers\t1MB\t0B (0%%)\n' > "$S/dk.df"
 out=$(dev screen_devcache <<< $'0\n')
 check "docker system df without a Build Cache line: greyed, said so" eval 'row "Docker" "$out" | grep -qF "$(txt K_dc_r_odd)"'
-seed; rm -f "$S/dk.df"
+seed; rm -f "${CASE_OUT:?}/st/dk.df"
 out=$(dev screen_devcache <<< $'0\n')
 check "engine down: greyed" eval 'row "Docker" "$out" | grep -qF "engine off or not answering"'
 seed; printf 'Images\t5.5GB\t0B (0%%)\nBuild Cache\t0B\t0B\n' > "$S/dk.df"; : > "$S/dk.ids"
 out=$(dev screen_devcache <<< $'0\n')
 check "Docker with nothing to remove: greyed" eval 'row "Docker" "$out" | grep -qF "$(txt K_dc_r_none)"'
-seed; rm -rf "$HOME/.cache/huggingface"
-out=$(dev 'PATH="$FAKE:/usr/bin:/bin:/usr/sbin:/sbin"; rm -f "$FAKE/uv"; screen_devcache' <<< $'0\n')
+seed; rm -rf "${CASE_OUT:?}/home/.cache/huggingface"
+out=$(dev 'PATH="$FAKE:/usr/bin:/bin:/usr/sbin:/sbin"; rm -f "${CASE_OUT:?}/fake/uv"; screen_devcache' <<< $'0\n')
 check "uv missing: greyed, names the command" eval 'row "uv cache" "$out" | grep -qF "Missing command: uv"'
 check "Hugging Face cache folder missing: greyed" eval 'row "Hugging Face cache" "$out" | grep -qF "$(txt K_dc_r_none)"'
 fake uv '
 case "$1 $2" in
     "cache dir")   printf "%s\n" "$UVD" ;;
-    "cache prune") rm -f "$UVD/old.bin"; exit "$(cat "$S/uv.rc" 2>/dev/null || echo 0)" ;;
+    "cache prune") rm -f "${CASE_OUT:?}/home/.cache/uv "*/old.bin; exit "$(cat "$S/uv.rc" 2>/dev/null || echo 0)" ;;
     *) exit 2 ;;
 esac'
+
+# 5b. Homebrew. Since 4.3.0 "brew cleanup" also uninstalls the formulae that
+# nothing needs any more, unless HOMEBREW_NO_AUTOREMOVE is set: set for Quick
+# optimize's dry run and for the cleanup, so only what the texts say goes.
+BRD="$HOME/Library/Caches/Homebrew"
+export BRD
+fake brew '
+printf "%s\n" "brew-env HOMEBREW_NO_AUTOREMOVE=${HOMEBREW_NO_AUTOREMOVE:-}" >> "$CALLS"
+case "$*" in
+    --cache) printf "%s\n" "$BRD" ;;
+    "cleanup --prune=30 --dry-run")
+        printf "Would remove: /opt/homebrew/Cellar/wget/1.0 (3 files, 4MB)\n"
+        printf "==> This operation would free approximately 4MB of disk space.\n" ;;
+    "cleanup --prune=30") ;;
+    *) exit 2 ;;
+esac'
+# pick <row id>... — opens the list, picks those rows and says y
+pick() {
+    dev "dc_read; dc_draw; CL_PICK=()
+        for i in \"\${!DC_SEL[@]}\"; do
+            [[ ' $* ' == *\" \${DC_IDS[DC_SEL[i]]} \"* ]] && CL_PICK[\${#CL_PICK[@]}]=\$i
+        done; dc_clean" <<< $'y\n\n'
+}
+# noauto <brew arguments> — brew was called so, with autoremove off
+noauto() { eq "$(grep -A1 -x "brew $1" "$CALLS" | grep "^brew-env")" "brew-env HOMEBREW_NO_AUTOREMOVE=1"; }
+seed; blob "$BRD/wget--1.1.tar.gz" 100
+check "Quick optimize: brew's dry run read" eq "$(app qo_brew_free < /dev/null)" "about 4MB"
+check "Quick optimize: brew's dry run without autoremove" noauto "cleanup --prune=30 --dry-run"
+out=$(pick brew)
+check "brew cleanup: run without autoremove" noauto "cleanup --prune=30"
+check "brew cleanup: the command shown says so" \
+    eval 'grep -qF "\$ HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30" <<< "$out"'
 
 # 6. Quick optimize does not ask any of them.
 seed
@@ -275,4 +307,4 @@ out=$(app 'QO_DEV_LIMIT=2; QO_CONF=0; QO_CHOSEN=(); QO_SLOW=""; QO_ID=(); CUR_G=
 printf '     %s\n' "$(flat "$out")"
 check "Quick optimize: the plan names a row that did not answer" \
     eval 'grep -qF "Homebrew did not answer within 2 s" <<< "$out" && grep -qF "Developer caches." <<< "$out"'
-rm -f "$FAKE/brew" "$FAKE/xcrun"
+rm -f "${CASE_OUT:?}/fake/"{brew,xcrun}

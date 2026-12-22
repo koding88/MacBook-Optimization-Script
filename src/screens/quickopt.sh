@@ -171,7 +171,8 @@ qo_scan_fw() {
 QO_DEV_LIMIT=30
 qo_brew_free() { # "about <size>" from brew's dry run; 1 when it would remove nothing
     local out sz
-    out=$(dc_in_limit "$QO_DEV_LIMIT" env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 --dry-run 2>/dev/null) || return $?
+    out=$(dc_in_limit "$QO_DEV_LIMIT" env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 \
+        brew cleanup --prune=30 --dry-run 2>/dev/null) || return $?
     printf '%s\n' "$out" | grep -Eq '^Would (remove|prune)' || return 1
     sz=$(printf '%s\n' "$out" | sed -n 's/.*would free approximately \([0-9.]*[KMGT]*B\) of disk space.*/\1/p' | tail -n 1)
     [[ -n "$sz" ]] && printf "$(t K_qo_about)" "$sz"
