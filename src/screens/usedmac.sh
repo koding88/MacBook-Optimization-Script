@@ -28,8 +28,26 @@ um_collect() {
 um_month() { date -r "$1" '+%Y %m' 2>/dev/null | awk '{ print $1 * 12 + $2 }'; }   # epoch → months
 um_my() { date -r "$1" '+%m/%Y' 2>/dev/null; }
 
+# um_disk <solid state> <bytes> <model> — the title of one disk's part
+um_disk() {
+    local v=SSD
+    [[ "$1" == No ]] && v="$(t K_stat_disk)"
+    section "$v${3:+ $G_SEP $(cc_disp "$3")}${2:+ $G_SEP $(fmt_bytes "$2" 1000)}" "${C_HUE[CUR_G]}"
+    printf '\n'
+}
+
+# um_smart <SMART status> <advice key> — its row; the advice when it fails
+um_smart() {
+    case "$1" in
+        Verified) mon_row "SMART" "$(st "$C_GREEN" "$(t K_disk_ok)")" ;;
+        Failing)  mon_row "SMART" "$(st "$C_RED" "$(t K_disk_failing)")"; adv "$C_RED" "$(t "$2")" ;;
+        *)        mon_row "SMART" "${C_MUTED}${1:-$(t K_st_unknown)}${C_RESET}" ;;
+    esac
+}
+
 um_draw() {
     local v tb fdw health="" model_lo="" model_hi="" start_m="" ser_m="" setup_m="" now_m newest gap=0
+    local i solid status bytes model
 
     ADV=()
     now_m=$(um_month "$(date +%s)")
@@ -79,10 +97,10 @@ um_draw() {
         on)         mon_row "SIP" "$(st "$C_GREEN" "$(t K_st_on)")" ;;
     esac
 
-    # ---- SSD
-    section "SSD${SSD_MODEL:+ $G_SEP $SSD_MODEL}${SSD_BYTES:+ $G_SEP $(fmt_bytes "$SSD_BYTES" 1000)}" "${C_HUE[CUR_G]}"
-    printf '\n'
+    # ---- SSD, or the hard disk of a Mac without one
+    um_disk "$SSD_SOLID" "$SSD_BYTES" "$SSD_MODEL"
     if (( SM_OK == 1 )); then
+        [[ "$SSD_STATUS" == Failing ]] && um_smart Failing K_um_f7
         if (( SM_critical_warning != 0 || SM_media_errors > 0 || SM_percent_used >= 80 )) \
             || { [[ -n "$SM_spare_threshold" ]] && (( SM_spare < SM_spare_threshold )); }; then
             v=$(printf "$(t K_um_ssd_h)" "$SM_percent_used" "$SM_spare" "$SM_media_errors")
@@ -104,14 +122,21 @@ um_draw() {
         mon_row "$(t K_um_pc)" "$SM_power_cycles $G_SEP $(printf "$(t K_um_unsafe)" "$SM_unsafe_shutdowns")"
         mon_row "$(t K_um_poh)" "$SM_power_on_hours h ${C_MUTED}($(t K_um_poh_n))${C_RESET}"
     else
-        case "$SSD_STATUS" in
-            Verified) mon_row "SMART" "$(st "$C_GREEN" "$(t K_disk_ok)")" ;;
-            Failing)  mon_row "SMART" "$(st "$C_RED" "$(t K_disk_failing)")"; adv "$C_RED" "$(t K_um_f7)" ;;
-            *)        mon_row "SMART" "${C_MUTED}${SSD_STATUS:-$(t K_st_unknown)}${C_RESET}" ;;
-        esac
+        v=K_um_f7; [[ "$SSD_SOLID" == No ]] && v=K_um_f7_disk
+        um_smart "$SSD_STATUS" "$v"
         note "$(t K_um_nosmart)"
     fi
     mon_row "$(t K_um_via)" "${C_MUTED}$(t "K_um_via_${SM_VIA:-diskutil}")${C_RESET}"
+
+    # ---- the other internal disks: only their status
+    (( UM_DISK_GAP == 1 )) && gap=1
+    for (( i = 1; i < ${#UM_DISKS[@]}; i++ )); do
+        IFS='|' read -r v solid status bytes model <<< "${UM_DISKS[i]}"
+        case "$status" in
+            Verified|Failing) um_disk "$solid" "$bytes" "$model"; um_smart "$status" K_um_f7_disk ;;
+            *)                gap=1 ;;
+        esac
+    done
 
     # ---- battery
     if (( PLAT_BATT == 1 )); then
