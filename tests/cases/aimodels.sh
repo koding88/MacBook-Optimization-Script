@@ -5,8 +5,10 @@
 # nothing is picked, the "cannot be undone" warning and y; each delete is
 # read back; and the agents' data is only measured. The real ollama, hf,
 # claude, curl and launchctl are never run: each has a fake first on PATH.
-# What this shell inherits must not move a folder or a server.
-unset OLLAMA_MODELS OLLAMA_HOST HF_HOME HF_HUB_CACHE HUGGINGFACE_HUB_CACHE \
+# What this shell inherits must not move a folder or a server, or take the
+# colours from hf.
+unset NO_COLOR \
+    OLLAMA_MODELS OLLAMA_HOST HF_HOME HF_HUB_CACHE HUGGINGFACE_HUB_CACHE \
     HF_XET_CACHE XDG_CACHE_HOME TORCH_HOME CLAUDE_CONFIG_DIR CODEX_HOME \
     http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
 . tests/fake.sh
@@ -19,18 +21,22 @@ blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1024 count="$2" 2>/dev
 
 # curl answers as an Ollama server while $S/ol.up exists (only once when
 # $S/curl.once exists: the server stops right after)
-fake curl '[[ -f "$S/ol.up" ]] || exit 7; [[ -f "$S/curl.once" ]] && rm -f "$S/ol.up"; printf "{\"version\":\"0.12.3\"}"'
+fake curl '[[ -f "$S/ol.up" ]] || exit 7; [[ -f "$S/curl.once" ]] && rm -f "${CASE_OUT:?}/st/ol.up"; printf "{\"version\":\"0.12.3\"}"'
 # ollama: with no server it would open the app; "ls" prints $S/ol.ls (and
 # stops the server when $S/ol.die exists); "rm" drops that line and the
 # model's file, unless $S/ol.keep exists; exit code from $S/ol.rc. With
-# $S/ol.rmdie the server stops right after an rm.
+# $S/ol.rmdie the server stops right after an rm. The server it was given is
+# logged too.
 fake ollama '
+printf "ollama-host %s\n" "${OLLAMA_HOST:-}" >> "$CALLS"
 [[ -f "$S/ol.up" ]] || { echo "ollama-would-open-the-app" >> "$CALLS"; exit 1; }
 case "$1" in
     ls) [[ -f "$S/ol.ls.rc" ]] && exit "$(cat "$S/ol.ls.rc")"
-        cat "$S/ol.ls"; [[ -f "$S/ol.die" ]] && rm -f "$S/ol.up"; exit 0 ;;
-    rm) [[ -f "$S/ol.keep" ]] || { grep -v "^$2 " "$S/ol.ls" > "$S/ol.new"; mv "$S/ol.new" "$S/ol.ls"; rm -f "${OLLAMA_MODELS:-$OLD}/blobs/$2"; }
-        [[ -f "$S/ol.rmdie" ]] && rm -f "$S/ol.up"
+        cat "$S/ol.ls"; [[ -f "$S/ol.die" ]] && rm -f "${CASE_OUT:?}/st/ol.up"; exit 0 ;;
+    rm) [[ -f "$S/ol.keep" ]] || {
+            grep -v "^$2 " "$S/ol.ls" > "$S/ol.new"; mv "$S/ol.new" "$S/ol.ls"
+            m="${OLLAMA_MODELS:-$OLD}"; rm -f "${CASE_OUT:?}/${m#"$CASE_OUT"/}/blobs/$2"; }
+        [[ -f "$S/ol.rmdie" ]] && rm -f "${CASE_OUT:?}/st/ol.up"
         exit "$(cat "$S/ol.rc" 2>/dev/null || echo 0)" ;;
 esac
 exit 2'
@@ -38,19 +44,29 @@ exit 2'
 # rm --dry-run prints a plan (exit from $S/hf.dry.rc); rm --yes drops those
 # repositories' lines and folders and says what it freed, as hf does,
 # unless $S/hf.keep exists; $S/hf.dry.long makes the plan 28 lines long.
+# As the real one, it writes colours into a pipe too unless NO_COLOR is set.
+# --format agent (hf 1.11 and newer): the list with tabs, no ID cut; with
+# $S/hf.old it is an older one, which refuses that option.
 fake hf '
 printf "%s\n" "hf-env HF_HUB_DISABLE_UPDATE_CHECK=${HF_HUB_DISABLE_UPDATE_CHECK:-}" >> "$CALLS"
+e=$(printf "\033"); b="$e[1m"; g="$e[32m"; z="$e[0m"
+[[ -z "${NO_COLOR:-}" ]] || { b=""; g=""; z=""; }
 a=("$@"); n=${#a[@]}
 [[ "$1 $2" == "cache rm" && "$3" == --help ]] && { cat "$S/hf.help"; exit 0; }
 # As hf 2.6 does: a long ID cut to fit COLUMNS (80 when not set); rm of the
 # last repo leaves "No results found." alone.
-if [[ "$1 $2 $3" == "cache ls --cache-dir" ]]; then
-    [[ "$4" == "$(cat "$S/hf.dir")" ]] || exit 9
-    if (( ${COLUMNS:-80} < 200 )); then
-        sed -E "s|^([a-z]+/[^ ]{30})[^ ]{4,}|\1...|" "$S/hf.ls"
-    else
-        cat "$S/hf.ls"
+if [[ "$1 $2" == "cache ls" ]]; then
+    [[ "$3 $4" == "--cache-dir $(cat "$S/hf.dir")" ]] || exit 9
+    if [[ "${5:-} ${6:-}" == "--format agent" ]]; then
+        [[ -f "$S/hf.old" ]] && exit 2
+        t=$(printf "\t")
+        sed -E -e "/^-+ /d" -e "s/^ID .*/id${t}size${t}refs/" \
+            -e "s/^([a-z][^ ]*) +([^ ]+) .*/\1${t}\2${t}main/" "$S/hf.ls"
+        exit 0
     fi
+    cut=""
+    [[ -f "$S/hf.old" ]] || (( ${COLUMNS:-80} >= 200 )) || cut="s|^([a-z]+/[^ ]{30})[^ ]{4,}|\1...|"
+    sed -E -e "$cut" -e "s/^\$/$b/" -e "s/^Found.*/&$z/" "$S/hf.ls"
     exit 0
 fi
 if [[ "$1 $2" == "cache rm" && "${a[n-2]}" == --cache-dir ]]; then
@@ -61,13 +77,13 @@ if [[ "$1 $2" == "cache rm" && "${a[n-2]}" == --cache-dir ]]; then
                    printf "About to delete %s repo(s).\n" "${#ids[@]}"
                    for i in "${ids[@]}"; do printf "  - %s (entire repo)\n" "$i"; done
                    [[ -f "$S/hf.dry.long" ]] && for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do printf "    blob %s\n" "$i"; done
-                   printf "Dry run: no files were deleted.\n"; exit 0 ;;
+                   printf "%s✓ Dry run: no files were deleted.%s\n" "$g" "$z"; exit 0 ;;
         --yes) [[ -f "$S/hf.keep" ]] && exit 0
                for i in "${ids[@]}"; do
                    grep -v "^$i " "$S/hf.ls" > "$S/hf.new"; mv "$S/hf.new" "$S/hf.ls"
                    grep -qE "^(model|dataset)/" "$S/hf.ls" || echo "No results found." > "$S/hf.ls"
-                   t=${i%%/*}; r=${i#*/}; rm -rf "${a[n-1]}/${t}s--${r//\//--}"
-               done; printf "Deleted %s repo(s) and %s revision(s); freed 400.0K.\n" "${#ids[@]}" "${#ids[@]}"; exit 0 ;;
+                   d="${a[n-1]}"; t=${i%%/*}; r=${i#*/}; rm -rf "${CASE_OUT:?}/${d#"$CASE_OUT"/}/${t}s--${r//\//--}"
+               done; printf "%s✓ Deleted %s repo(s) and %s revision(s); freed 400.0K.%s\n" "$g" "${#ids[@]}" "${#ids[@]}" "$z"; exit 0 ;;
     esac
 fi
 exit 2'
@@ -76,8 +92,8 @@ fake launchctl '[[ "$1 $2" == "getenv OLLAMA_MODELS" ]] && cat "$S/lc.models" 2>
 export S OLD HFD
 
 seed() {
-    rm -rf "$HOME/.ollama" "$HOME/.cache" "$HOME/.claude" "$HOME/.codex" "$HOME/hf"* "$HOME/m"*
-    rm -f "$S"/* "$MACOPT_STATE_DIR/history.tsv"
+    rm -rf "${CASE_OUT:?}/home/".{ollama,cache,claude,codex} "${CASE_OUT:?}/home/"{hf,m}*
+    rm -f "${CASE_OUT:?}/st/"* "${CASE_OUT:?}/state/history.tsv"
     : > "$S/ol.up"
     printf 'NAME                ID              SIZE      MODIFIED\n' > "$S/ol.ls"
     printf 'tiny:latest         aaaaaaaaaaaa    300 KB    2 weeks ago\n' >> "$S/ol.ls"
@@ -135,9 +151,11 @@ check "opening: tools not installed said, not hidden" \
 check "opening: nothing saved, no History" eval '[[ ! -e "$MACOPT_STATE_DIR/saved.tsv" && "$(last_rc K_it_ai)" == "" ]]'
 
 # 2. Ollama: pick 2 of 3, warned before the pick and before y, one rm each,
-# read back, measured before and after.
+# read back, measured before and after. With OLLAMA_HOST=0.0.0.0, which a
+# proxy variable would send elsewhere, the commands get the address that
+# answered.
 seed
-out=$(ai screen_ai <<< $'1\n1 2\ny\n\n0\n')
+out=$(ai 'export OLLAMA_HOST=0.0.0.0; screen_ai' <<< $'1\n1 2\ny\n\n0\n')
 check "Ollama: the list shows Ollama's sizes and the cloud model" \
     eval 'grep -qF "1.2 GB" <<< "$out" && grep -qF "$(txt K_ai_cloud)" <<< "$out"'
 check "Ollama: warned on the screen, the list and before y" test "$(nfx "$out")" -ge 3
@@ -145,6 +163,8 @@ check "Ollama: one ollama rm per picked model" \
     eval 'grep -qx "ollama rm tiny:latest" "$CALLS" && grep -qx "ollama rm hf.co/org/m:Q4_K_M" "$CALLS" && [[ $(grep -c "^ollama rm" "$CALLS") == 2 ]]'
 check "Ollama: the unpicked model stays" eval '! called "^ollama rm big-cloud"'
 check "Ollama: read back with ollama ls after each" eq "$(grep -c '^ollama ls' "$CALLS")" 3
+check "Ollama: ls and rm given the address that answered" \
+    eq "$(grep '^ollama-host' "$CALLS" | sort -u)" "ollama-host http://127.0.0.1:11434"
 check "Ollama: never opened the app" eval '! called ollama-would-open-the-app'
 check "Ollama: folder measured before and after" eval 'grep -qE "Freed [1-9]" <<< "$out"'
 check "Ollama: History rc 0" eq "$(last_rc K_it_ai)" 0
@@ -232,7 +252,7 @@ done
 
 # 8. Greyed out: not running (and ollama never asked), missing, OLLAMA_HOST
 # on another computer (not even asked over HTTP).
-seed; rm -f "$S/ol.up"
+seed; rm -f "${CASE_OUT:?}/st/ol.up"
 out=$(ai screen_ai <<< $'1\n0\n')
 check "not running: greyed, said, ollama never run" \
     eval 'row Ollama "$out" | grep -qF "$(txt K_ai_r_off)" && has K_ai_ol_open "$out" && ! called "^ollama"'
@@ -245,9 +265,9 @@ mkdir -p "$CASE_OUT/f2"; cp "$FAKE/curl" "$FAKE/claude" "$FAKE/launchctl" "$CASE
 out=$(ai 'PATH="$CASE_OUT/f2:/usr/bin:/bin:/usr/sbin:/sbin"; screen_ai' <<< $'1\n2\n0\n')
 check "ollama and hf missing: greyed, the command named" \
     eval 'row Ollama "$out" | grep -qF "Missing command: ollama" && row "Hugging Face" "$out" | grep -qF "Missing command: hf"'
-check "OLLAMA_HOST read as Ollama reads it, this Mac only" \
-    eq "$(app 'for h in "" 0.0.0.0 localhost:9999 http://127.0.0.1 https://localhost/x "[::1]:11434" ollama.com 192.0.2.7 ftp://x 127.0.0.1:99999 "127.0.0.1 x"; do OLLAMA_HOST=$h ai_ol_url || printf no; printf " "; done' < /dev/null)" \
-    "http://127.0.0.1:11434 http://127.0.0.1:11434 http://localhost:9999 http://127.0.0.1:80 https://localhost:443 http://[::1]:11434 no no no no no "
+check "OLLAMA_HOST read as Ollama reads it, this Mac only, no path" \
+    eq "$(app 'for h in "" 0.0.0.0 localhost:9999 http://127.0.0.1 https://localhost/ https://localhost/x "[::1]:11434" ollama.com 192.0.2.7 ftp://x 127.0.0.1:99999 "127.0.0.1 x"; do OLLAMA_HOST=$h ai_ol_url || printf no; printf " "; done' < /dev/null)" \
+    "http://127.0.0.1:11434 http://127.0.0.1:11434 http://localhost:9999 http://127.0.0.1:80 https://localhost:443 no http://[::1]:11434 no no no no no "
 
 # 9. Ollama's folder: OLLAMA_MODELS with a space, an apostrophe, Vietnamese
 # and Chinese; launchd's when the shell has none; a relative one; a link.
@@ -261,14 +281,14 @@ check "launchctl getenv OLLAMA_MODELS used when the shell has none" eval 'grep -
 seed
 out=$(ai 'export OLLAMA_MODELS=rel/models; screen_ai' <<< $'0\n')
 check "relative OLLAMA_MODELS: not guessed" eval 'grep -qF "$(txt K_ai_r_path)" <<< "$out" && ! grep -qF "rel/models" <<< "$out"'
-seed; mkdir -p "$HOME/m-real"; mv "$OLD" "$HOME/m-real/models"; ln -s "$HOME/m-real/models" "$OLD"
+seed; mkdir -p "$HOME/m-real"; mv "${CASE_OUT:?}/home/.ollama/models" "$HOME/m-real/models"; ln -s "$HOME/m-real/models" "$OLD"
 out=$(ai screen_ai <<< $'1\n1\ny\n\n0\n')
 check "linked folder: said, not measured, card says so" \
     eval 'grep -qF "~/.ollama/models: a link, not followed" <<< "$out" && has K_ai_unmeasured "$out" && [[ "$(last_rc K_it_ai)" == 0 ]]'
 
 # 10. Hugging Face: in a folder with odd characters (HF_HOME), hf's own
 # dry run shown before y, then rm --yes in that folder, read back.
-seed; H="$HOME/hf d'ơn 模型"; mv "$HOME/.cache/huggingface" "$H"; printf '%s' "$H/hub" > "$S/hf.dir"
+seed; H="$HOME/hf d'ơn 模型"; mv "${CASE_OUT:?}/home/.cache/huggingface" "$H"; printf '%s' "$H/hub" > "$S/hf.dir"
 out=$(export HF_HOME="$H"; ai screen_ai <<< $'2\n1\ny\n\n0\n')
 check "hf: dry run in the folder shown, before y" \
     eval 'grep -qxF "hf cache rm model/org/small --dry-run --cache-dir $H/hub" "$CALLS" && grep -qF "Dry run: no files were deleted." <<< "$out"'
@@ -281,12 +301,16 @@ check "hf: read back, History rc 0, freed measured" \
     eval '[[ $(grep -c "^hf cache ls" "$CALLS") == 2 && "$(last_rc K_it_ai)" == 0 ]] && grep -qE "Freed [1-9]" <<< "$out"'
 check "hf: its own freed figure shown beside du's" \
     eval 'grep -qF "hf says: Deleted 1 repo(s) and 1 revision(s); freed 400.0K." <<< "$out"'
+check "hf: no remains of its colour codes on the screen" eval '! plain "$out" | grep -E "\[[0-9]+m"'
 check "hf: warned between its dry run and y" warned_last K_ai_hf_prev "$out"
-# 10b. A long dry run: 20 of its lines, and how many more there are.
-seed; : > "$S/hf.dry.long"
+# 10b. An older hf. A long dry run: 20 of its lines, and how many more there
+# are.
+seed; : > "$S/hf.dry.long"; : > "$S/hf.old"
 out=$(ai screen_ai <<< $'2\n1\nn\n\n0\n')
 check "hf: long dry run cut at 20 lines, the rest counted" \
     eval 'grep -qF "    blob 18" <<< "$out" && ! grep -qF "    blob 19" <<< "$out" && grep -qF "… and 8 more lines from hf" <<< "$out"'
+check "hf before 1.11: its list for people asked for and understood" \
+    eval 'grep -qxF "hf cache ls --cache-dir $HFD" "$CALLS" && has K_ai_hf_prev "$out"'
 # 10c. Folders named by the environment, not only the defaults.
 seed
 mkdir -p "$HOME/cc-cfg/projects" "$HOME/codex-h/sessions" "$HOME/torch-h/hub" "$HOME/xet-h" "$HOME/xdg/whisper"
@@ -313,7 +337,7 @@ seed; printf 'model/x 1G\n' > "$S/hf.ls"
 out=$(ai screen_ai <<< $'2\n\n0\n')
 check "hf list without a header: not understood, nothing deleted" \
     eval 'grep -qF "$(printf "$(txt K_ai_odd)" "hf cache ls")" <<< "$out" && ! called "^hf cache rm model"'
-seed
+seed; : > "$S/hf.old"
 printf 'ID          SIZE   LAST_ACCESSED LAST_MODIFIED REFS\nmodel/org/small 400.0K 4 days ago 4 days ago main\n' > "$S/hf.ls"
 out=$(ai screen_ai <<< $'2\n1\ny\n\n0\n')
 check "hf list with a header but no dash line: not understood, nothing deleted" \
@@ -367,10 +391,12 @@ seed; L=model/meta-llama/Meta-Llama-3.1-8B-Instruct
   printf -- '------------------------------------------- ------ ------------- ------------- ----\n'
   printf '%s 400.0K 4 days ago    4 days ago    main\n' "$L"
   printf '\nFound 1 repo(s) for a total of 1 revision(s) and 400.0K on disk.\n'; } > "$S/hf.ls"
-rm -rf "$HFD/models--org--small" "$HFD/datasets--glue"; blob "$HFD/models--meta-llama--Meta-Llama-3.1-8B-Instruct/blobs/a" 400
+rm -rf "${CASE_OUT:?}/home/.cache/huggingface/hub/"{models--org--small,datasets--glue}; blob "$HFD/models--meta-llama--Meta-Llama-3.1-8B-Instruct/blobs/a" 400
 out=$(ai screen_ai <<< $'2\n1\ny\n\n0\n')
 check "hf: a long ID removed whole" eval 'grep -qxF "hf cache rm $L --yes --cache-dir $HFD" "$CALLS"'
 check "hf: the last repo gone reads as done (No results found.)" eq "$(last_rc K_it_ai)" 0
+check "hf before 1.11: its words for an empty folder known too" \
+    eq "$(app 'ai_hf_parse "No cached repositories found."; printf "%s %s" $? ${#AI_ID[@]}' < /dev/null)" "0 0"
 
 # 13. No text of this screen calls these folders a cache (only hf's command).
 check "no K_ai_ text says cache" \
