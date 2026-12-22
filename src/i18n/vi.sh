@@ -661,6 +661,7 @@ K_um_f9_lock="Khóa kích hoạt đang bật: chỉ Apple Account của chủ m�
 K_um_f9_mdm="Máy đang được đăng ký hoặc gán cho hệ thống quản lý của một tổ chức. Đừng mua cho tới khi người bán nhờ tổ chức release máy."
 K_um_f9_hosts="/etc/hosts chặn máy chủ đăng ký của Apple, dấu vết thường gặp của bypass MDM. Hãy hỏi người bán máy có từng thuộc công ty hay trường học nào không."
 K_um_f9_sip="SIP (bảo vệ toàn vẹn hệ thống) đang tắt. Hãy hỏi lý do; máy bình thường phải bật."
+K_um_f9_sip_part="SIP (bảo vệ toàn vẹn hệ thống) đang bị tắt một phần. Hãy hỏi người bán lý do; máy bình thường phải bật đầy đủ."
 K_um_ssd_health="Sức khỏe"
 K_um_ssd_h="hao mòn %s%% · dự phòng %s%% · %s lỗi media"
 K_um_ssd_err="Lỗi media"
