@@ -488,6 +488,29 @@ qo_chosen_note() {
     note "$(printf "$(t K_qo_chosen)" "$list")"
 }
 
+# qo_gone — what the picked steps delete for good, as a list; nothing when
+# none of them does (an installer goes to the Trash)
+qo_gone() {
+    local i j k keys="" out=""
+    for (( i = 0; i < ${#QO_ID[@]}; i++ )); do
+        (( QO_ON[i] == 1 )) || continue
+        case "${QO_ID[i]}" in
+            cache|logs) keys+=" K_qo_d_${QO_ID[i]}" ;;
+            dev)
+                for j in "${DC_SEL[@]}"; do
+                    case "${DC_IDS[j]}" in
+                        brew|sim) keys+=" K_qo_d_${DC_IDS[j]}" ;;
+                        *) [[ "$keys" == *K_qo_d_dev* ]] || keys+=" K_qo_d_dev"
+                           # Not a cache: Xcode cannot make them again.
+                           [[ "${DC_IDS[j]}" != dd ]] || keys+=" K_qo_d_dd" ;;
+                    esac
+                done ;;
+        esac
+    done
+    for k in $keys; do out+="${out:+$(t K_tw_list_sep)}$(t "$k")"; done
+    printf '%s' "$out"
+}
+
 qo_box_list() { # qo_box_list <text> <row>... — a heading and its rows in the box
     local s
     ra_box_text "$1"
@@ -512,7 +535,7 @@ qo_summary() {
 }
 
 screen_quick_opt() {
-    local i k n on need bad=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
+    local i k n on need gone bad=0 save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
     screen_clear
     ui_header
     section "$(t K_menu_quick)"
@@ -543,6 +566,8 @@ screen_quick_opt() {
         qo_chosen_note
         printf '\n'
         (( need == 1 )) && note "$(t K_qo_admin)"
+        gone=$(qo_gone)
+        [[ -z "$gone" ]] || finding "$C_YELLOW" "$(printf "$(t K_qo_gone)" "$gone")"
         case "$bad" in
             1) note "$(t K_jk_bad)" ;;
             2) note "$(t K_qo_nopick)" ;;
