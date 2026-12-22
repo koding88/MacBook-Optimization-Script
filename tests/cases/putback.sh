@@ -7,7 +7,9 @@
 # menu bar spacing switch (per host, put back on 15 where the row is greyed)
 # and a build folder left out of Time Machine. Each comes back, is read back
 # and recorded; a new resolution is only named; then nothing is left to put
-# back.
+# back. A Touch ID rule macopt did not write is named, not passed over; with
+# admin rights refused, only the steps that need them are left out; TRIM, of
+# which there is no record, is named on Intel.
 
 . tests/fake.sh
 R="$CASE_OUT/root"
@@ -106,5 +108,54 @@ check "the new resolution only named" eval 'grep -q "resolution is not done here
 check "only the resolution is still kept" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv")" res.1
 check "sudo refused nothing" eval '! called "fake sudo: refused"'
 
+txt() { app "t $1" < /dev/null; }
+# has <output> <text> — the text, however the screen wrapped it
+has() { tr '\n' ' ' <<< "$1" | tr -d '│' | tr -s ' ' | grep -qF -- "$2"; }
+S="$MACOPT_STATE_DIR/saved.tsv"
+none=$(txt K_ra_none)
 out=$(ra <<< $'\n')
-check "then nothing left" eval 'grep -qF "$(app "t K_ra_none" < /dev/null)" <<< "$out"'
+check "a resolution still kept: named, not called nothing to put back" eval '! has "$out" "$none" && has "$out" "resolution is not done here"'
+: > "$S"
+out=$(app 'screen_restore_all; echo "RA_RC=$RA_RC"' <<< $'\n')
+check "then nothing left" eval 'has "$out" "$none" && has "$out" "RA_RC=0"'
+check "TRIM not named on Apple silicon" eval '! has "$out" "trimforce"'
+
+# A Touch ID rule macopt did not write (tid.created kept): named, never
+# "nothing to put back", alone or next to a step that worked.
+printf '%s\n' '# sudo_local' 'auth       sufficient     pam_tid.so' 'auth       required       pam_tid.so' > "$R/pam.d/sudo_local"
+printf 'tid.created\t1\n' > "$S"
+out=$(ra <<< $'\n')
+check "a foreign Touch ID rule: named, not called nothing to put back, RA_RC 1" \
+    eval 'has "$out" "a Touch ID rule macopt did not write" && ! has "$out" "$none" && has "$out" "RA_RC=1"'
+printf 0 > "$CASE_OUT/defaults/com.apple.dock/mru-spaces"
+printf 'tid.created\t1\ntw.dock.mru-spaces\t1\n' > "$S"
+out=$(ra <<< $'y\n\n'); end=${out##*╭}
+check "a foreign Touch ID rule next to a step that worked: named at the end too, not Done, RA_RC 1" \
+    eval 'eq "$(cat "$CASE_OUT/defaults/com.apple.dock/mru-spaces")" 1 && has "$end" "a Touch ID rule macopt did not write" && ! has "$end" "$(txt K_done)" && has "$end" "RA_RC=1"'
+
+# Admin rights refused (a standard account, a wrong password): what needs
+# none goes back, the rest is named, kept, and not in History.
+fake sudo 'echo "someone is not in the sudoers file." >&2; exit 1'
+printf 0 > "$CASE_OUT/defaults/com.apple.dock/mru-spaces"
+printf 'sms.value\t0\ntw.dock.mru-spaces\t1\n' > "$S"
+rm -f "$MACOPT_STATE_DIR/history.tsv"
+pmset_now 0 3 1 1 1 0 1 1 0 > "$CASE_OUT/pmset.custom"
+before=$(cat "$CASE_OUT/pmset.custom"); : > "$CALLS"
+sms="Power & battery › Hard drive protection"; win="Interface › Windows, Mission Control"
+out=$(ra <<< $'y\n\n')
+list=${out%%"$(txt K_confirm)"*}; end=${out##*╭}
+check "no admin rights: said before the question which step needs them" \
+    eval '[[ "$list" == *"$win"*"$(txt K_ra_admin)"*"$sms"* ]]'
+check "no admin rights: the Spaces order is back all the same" \
+    eq "$(cat "$CASE_OUT/defaults/com.apple.dock/mru-spaces") $(ra_rc K_it_windows)" "1 0"
+check "no admin rights: the step that needs them did not run, nor asked again" \
+    eval 'eq "$(cat "$CASE_OUT/pmset.custom") $(grep -c "^sudo -v" "$CALLS")" "$before 1" && [[ -z "$(last_rc K_it_sms)" ]] && grep -q "^sms.value" "$S"'
+check "no admin rights: the summary names it once, RA_RC 1" \
+    eval 'eq "$(grep -cF "$sms" <<< "$end")" 1 && has "$end" "$(txt K_ra_noadmin) $sms" && has "$end" "RA_RC=1"'
+printf 'sms.value\t0\n' > "$S"
+out=$(ra <<< $'y\n\n')
+check "no admin rights and no other step: stops, RA_RC 2" \
+    eval 'has "$out" "$(txt K_auth_fail)" && has "$out" "RA_RC=2" && [[ -z "$(last_rc K_it_sms)" ]]'
+
+# TRIM leaves no record: named on Intel, where macopt can turn it on.
+check "TRIM named on Intel" has "$out" "sudo trimforce disable"
