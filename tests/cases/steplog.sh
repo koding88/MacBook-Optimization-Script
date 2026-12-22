@@ -5,7 +5,8 @@
 # MACOPT_TEST_ERRLOG names, only a plain *.task file that exists; drive()
 # (tests/lib.sh) looks there for bash's "<file>: line N: " lines. drive()
 # itself runs, on a fake python3 whose drive.py runs one step through the
-# real task_run instead of a walk.
+# real task_run instead of a walk. Then what a failed step's card shows of
+# its output (act_result).
 
 . tests/fake.sh
 PY=$(command -v python3) || skip "no python3"
@@ -54,3 +55,21 @@ run "$CASE_OUT/keep.task" "STEP-keep-$$" > /dev/null
 check "a .task file is added to, not replaced" eq "$(cat "$CASE_OUT/keep.task")" $'EARLIER\n'"STEP-keep-$$"
 check "missing: not made" eval '[[ ! -e "$CASE_OUT/gone.task" ]]'
 check "link: still a link, its file empty" eval '[[ -L "$CASE_OUT/link.task" && ! -s "$CASE_OUT/target.txt" ]]'
+
+# 4. The card of a failed step: the reason macopt gives, whole, at any width
+# and without a line break at its end; a tool's long output takes 6 rows at
+# most, its last line first; no output at all: the exit code.
+card() { # card <width> <code that prints the output> — its rows, borders off
+    app "W=$1; ACT_BATCH=1; { $2; } > \"\$TASK_ERR\"; act_result 7 K_act_run ''" < /dev/null \
+        | sed -n 's/^  │  \(.*[^ ]\) *│$/\1/p'
+}
+why=$(app 't K_tid_e_revert' < /dev/null)
+for w in 78 50; do
+    out=$(card $w "echo 'cp: /etc/pam.d/sudo_local: Operation not permitted'; t K_tid_e_revert")
+    check "card at $w columns: macopt's own reason is whole, after the tool's line" \
+        eq "$(tr '\n' ' ' <<< "$out")" "cp: /etc/pam.d/sudo_local: Operation not permitted $why "
+done
+out=$(card 78 'printf "one %.0s" {1..900}; echo; printf "two %.0s" {1..60}; echo; echo "Error: no space left"')
+check "card: long output takes 6 rows, cut with …" eq "$(wc -l <<< "$out" | tr -d ' ') $(grep -c '…$' <<< "$out")" "6 1"
+check "card: its last line is there" eq "$(tail -n 1 <<< "$out")" "Error: no space left"
+check "card: no output shows the exit code" eq "$(card 78 'printf "\n  \n"')" "exit code 7"
