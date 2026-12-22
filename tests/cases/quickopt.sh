@@ -219,6 +219,7 @@ printf '     Developer caches: step %s\n' "$dev"
 check "Developer caches numbered" test -n "$dev"
 (( spot_test == 1 )) && check "plan: Spotlight" has en 78 'Spotlight indexing back on'
 check "plan: no note about choices" lacks en 78 'Left out, because you set it'
+check "plan: says before y what goes for good" has en 78 'Deleted for good once you type y: app caches, old logs'
 
 # 2. Everything but Developer caches, with one y.
 if [[ -n "$dev" ]]; then
