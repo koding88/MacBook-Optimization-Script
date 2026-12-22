@@ -161,11 +161,7 @@ screen_quick() { view_static qc_collect qc_draw; }
 IA_ROOT=""
 
 ia_collect() {
-    local d
     SCAN_DENIED=(); SCAN_CUT=0; SCAN_NOREAD=0
-    for d in "$IA_ROOT/Applications" "$HOME/Applications"; do
-        scan_dir_ok "$d" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$d"
-    done
     apps_scan "$IA_ROOT/Applications" "$HOME/Applications"
     plugins_scan "$IA_ROOT/Library/Audio/Plug-Ins/Components" "$IA_ROOT/Library/Audio/Plug-Ins/VST" \
         "$IA_ROOT/Library/Audio/Plug-Ins/VST3" "$HOME/Library/Audio/Plug-Ins/Components" \
@@ -194,6 +190,19 @@ ia_need() { printf '%s' $(( ${#APP_INTEL[@]} + ${#PLUG_INTEL[@]} + ${#TOOL_INTEL
 # ia_scan_part — 0 when part of what was looked for could not be read
 ia_scan_part() { (( ${#SCAN_DENIED[@]} > 0 || SCAN_CUT == 1 || SCAN_NOREAD > 0 )); }
 
+# ia_unread — a finding for each thing the scan could not read; 1 when there is
+# none. Laggy Electron apps (el_draw) shows them too.
+ia_unread() {
+    local d
+    ia_scan_part || return 1
+    for d in ${SCAN_DENIED[@]+"${SCAN_DENIED[@]}"}; do
+        finding "$C_YELLOW" "$(printf "$(t K_ia_denied)" "$(cf_show "$d")")"
+    done
+    (( SCAN_CUT == 1 )) && finding "$C_YELLOW" "$(printf "$(t K_ia_cut)" "$SCAN_MAX")"
+    (( SCAN_NOREAD > 0 )) && finding "$C_YELLOW" "$(printf "$(t K_ia_noread)" "$SCAN_NOREAD")"
+    return 0
+}
+
 # ia_count <n> — the number: yellow when something needs Rosetta, green 0
 # only when everything was read to the end
 ia_count() {
@@ -215,7 +224,7 @@ ia_when() {
 }
 
 ia_draw() {
-    local d said=0
+    local said=0
     if rosetta_installed; then
         mon_row "Rosetta" "$(t K_ia_ros_yes)"
     else
@@ -243,12 +252,9 @@ ia_draw() {
         ia_list "$C_RED" "${APP_OLD[@]}"
     fi
     printf '\n'
-    for d in ${SCAN_DENIED[@]+"${SCAN_DENIED[@]}"}; do
-        finding "$C_YELLOW" "$(printf "$(t K_ia_denied)" "$(cf_show "$d")")"; said=1
-    done
-    (( SCAN_CUT == 1 )) && { finding "$C_YELLOW" "$(printf "$(t K_ia_cut)" "$SCAN_MAX")"; said=1; }
-    (( SCAN_NOREAD > 0 )) && { finding "$C_YELLOW" "$(printf "$(t K_ia_noread)" "$SCAN_NOREAD")"; said=1; }
-    if (( $(ia_need) == 0 && ${#APP_OLD[@]} == 0 )) && ! ia_scan_part; then
+    if ia_unread; then
+        said=1
+    elif (( $(ia_need) == 0 && ${#APP_OLD[@]} == 0 )); then
         ok "$(t K_ia_none)"; said=1
     fi
     (( said == 1 )) && printf '\n'

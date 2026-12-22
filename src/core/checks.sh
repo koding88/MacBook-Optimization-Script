@@ -411,11 +411,13 @@ tm_read() {
 # ---------------------------------------------------------------- app architectures
 # Research: docs/research/verification/rosetta_readiness.md.
 # arch_kind <file> — uni | arm | intel | old, or nothing when it is not a
-# Mach-O program; 1 when `file` printed nothing at all (it failed). `file -bL` follows a link (Homebrew links into its
+# Mach-O program; 1 when it cannot be opened or `file` printed nothing at all
+# (it failed). `file -bL` follows a link (Homebrew links into its
 # Cellar). `file` is used, not `lipo`: lipo is an xcrun shim that asks to
 # install the Command Line Tools on a Mac without them.
 arch_kind() {
     local desc
+    { : < "$1"; } 2>/dev/null || return 1
     desc=$(file -bL "$1" 2>/dev/null | head -1)
     [[ -n "$desc" ]] || return 1
     case "$desc" in
@@ -426,16 +428,49 @@ arch_kind() {
     esac
 }
 
-# apps_scan [dir...] — APP_INTEL[] apps with Intel code only, APP_OLD[] 32-bit
-# apps that cannot run since 10.15, APP_UNI / APP_ARM counts. Bundles are not
-# descended into.
+# apps_find [dir...] — APP_ALL[] the app bundles in the folders (/Applications
+# and ~/Applications), down to three sub-folders, links followed, an app
+# reached twice only once. Bundles are not descended into. SCAN_DENIED[] gets
+# what could not be read.
+apps_find() {
+    local d p a dirs=()
+    (( $# > 0 )) || set -- /Applications "$HOME/Applications"
+    APP_ALL=()
+    for d in "$@"; do
+        if ! scan_dir_ok "$d"; then SCAN_DENIED[${#SCAN_DENIED[@]}]="$d"
+        elif [[ -d "$d" ]]; then dirs[${#dirs[@]}]="$d"
+        fi
+    done
+    (( ${#dirs[@]} > 0 )) || return 0
+    while IFS= read -r -d '' p; do
+        if [[ ! -d "$p" ]]; then      # a broken link
+            scan_dir_ok "$p" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$p"
+            continue
+        fi
+        for a in ${APP_ALL[@]+"${APP_ALL[@]}"}; do [[ "$a" -ef "$p" ]] && continue 2; done
+        APP_ALL[${#APP_ALL[@]}]="$p"
+    done < <(find -L "${dirs[@]}" -maxdepth 4 \( -type d -name '*.app' -prune -o -type l \) -print0 2>/dev/null | sort -zf)
+    # Once more for the folders find could not read: "find: <path>: <reason>".
+    while IFS= read -r p; do
+        p="${p#find: }"; SCAN_DENIED[${#SCAN_DENIED[@]}]="${p%: *}"
+    done < <(find -L "${dirs[@]}" -maxdepth 4 -type d -name '*.app' -prune 2>&1 > /dev/null)
+    return 0
+}
+
+# apps_scan [dir...] — of the apps in apps_find's folders: APP_INTEL[] those
+# with Intel code only, APP_OLD[] 32-bit apps that cannot run since 10.15,
+# APP_UNI / APP_ARM counts.
 apps_scan() {
-    local app exe k dirs=("$@")
-    (( ${#dirs[@]} > 0 )) || dirs=(/Applications "$HOME/Applications")
+    local app exe k
     APP_INTEL=(); APP_OLD=(); APP_UNI=0; APP_ARM=0
-    while IFS= read -r app; do
-        exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null)
-        [[ -n "$exe" && -f "$app/Contents/MacOS/$exe" ]] || continue
+    apps_find "$@"
+    for app in ${APP_ALL[@]+"${APP_ALL[@]}"}; do
+        # PlistBuddy prints some of its errors on stdout.
+        exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null) || exe=""
+        if [[ -z "$exe" || ! -f "$app/Contents/MacOS/$exe" ]]; then
+            bundle_ok "$app" "$exe" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$app"
+            continue
+        fi
         k=$(arch_kind "$app/Contents/MacOS/$exe") || SCAN_NOREAD=$(( SCAN_NOREAD + 1 ))
         case "$k" in
             uni)   APP_UNI=$(( APP_UNI + 1 )) ;;
@@ -443,31 +478,51 @@ apps_scan() {
             intel) APP_INTEL[${#APP_INTEL[@]}]="$app" ;;
             old)   APP_OLD[${#APP_OLD[@]}]="$app" ;;
         esac
-    done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
+    done
     return 0
 }
 
 # A folder with more entries than this is not read to the end (SCAN_CUT).
-# SCAN_NOREAD counts programs whose architecture `file` could not tell.
+# SCAN_NOREAD counts programs that could not be read.
 SCAN_MAX=2000
 SCAN_DENIED=(); SCAN_CUT=0; SCAN_NOREAD=0
 
-# scan_dir_ok <dir> — 0 when the folder can be listed or is truly missing;
+# scan_dir_ok <path> — 0 when the folder can be read or is truly missing;
 # 1 when it is there but cannot be read (permissions, privacy settings), or
-# when a folder above it cannot be searched, so whether it is there is not
-# known.
+# when that is not known: a folder above it cannot be searched, or a link
+# leads to a disk that is not attached.
 scan_dir_ok() {
-    local p="$1"
-    [[ -e "$p" ]] && { ls "$p" > /dev/null 2>&1; return; }
-    while [[ "$p" == */* && ! -e "$p" ]]; do p="${p%/*}"; done
+    local p="$1" t n=0
+    [[ -e "$p" ]] && { [[ -x "$p" ]] && ls "$p" > /dev/null 2>&1; return; }
+    # Up to the nearest folder that is there; a broken link goes on from where
+    # it points (8 times at most: links can form a ring).
+    while [[ "$p" == */* && ! -e "$p" ]]; do
+        if [[ -L "$p" ]] && (( n++ < 8 )); then
+            t=$(readlink "$p")
+            [[ "$t" == /* ]] || t="${p%/*}/$t"
+            p="$t"
+        else
+            p="${p%/*}"
+        fi
+    done
+    [[ "$p" -ef /Volumes ]] && return 1
     [[ -z "$p" || ! -d "$p" || -x "$p" ]]
+}
+
+# bundle_ok <bundle> [program] — why no program was found in a bundle: 0 when
+# it has none, 1 when its Info.plist, or the program named there, cannot be
+# read, or when that is not known (scan_dir_ok).
+bundle_ok() {
+    local p="$1/Contents/Info.plist"
+    [[ -n "$2" ]] && p="$1/Contents/MacOS/$2"
+    if [[ -f "$p" ]]; then { : < "$p"; } 2>/dev/null; else scan_dir_ok "$p"; fi
 }
 
 # plugins_scan <dir...> — the bundles in each folder and in its sub-folders
 # one level down (a maker's folder, as in VST3/<maker>/x.vst3), links
 # followed (a plug-in folder moved to another disk): PLUG_INTEL[] those
 # with Intel code only, PLUG_N how many have a program. SCAN_DENIED[]
-# folders that could not be read, SCAN_CUT=1 when one held more than
+# what could not be read, SCAN_CUT=1 when a folder held more than
 # SCAN_MAX entries. A bundle's own Contents is not descended into.
 plugins_scan() {
     local d b exe k n
@@ -482,12 +537,15 @@ plugins_scan() {
                 scan_dir_ok "$b" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$b"
                 continue
             fi
-            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist" 2>/dev/null)
-            [[ -n "$exe" && "$exe" != */* && -f "$b/Contents/MacOS/$exe" ]] || continue
+            exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$b/Contents/Info.plist" 2>/dev/null) || exe=""
+            if [[ -z "$exe" || "$exe" == */* || ! -f "$b/Contents/MacOS/$exe" ]]; then
+                bundle_ok "$b" "$exe" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$b"
+                continue
+            fi
             PLUG_N=$(( PLUG_N + 1 ))
             k=$(arch_kind "$b/Contents/MacOS/$exe") || SCAN_NOREAD=$(( SCAN_NOREAD + 1 ))
             [[ "$k" == intel ]] && PLUG_INTEL[${#PLUG_INTEL[@]}]="$b"
-        done < <(find -L "$d" -mindepth 1 -maxdepth 2 -type d -name Contents -prune -o -type d -print0 2>/dev/null)
+        done < <(find -L "$d" -mindepth 1 -maxdepth 2 -type d -name Contents -prune -o \( -type d -o -type l \) -print0 2>/dev/null)
     done
     return 0
 }
@@ -502,6 +560,10 @@ tools_scan() {
     while IFS= read -r -d '' p; do
         n=$(( n + 1 ))
         (( n > SCAN_MAX )) && { SCAN_CUT=1; break; }
+        if [[ ! -e "$p" ]]; then      # a broken link
+            scan_dir_ok "$p" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$p"
+            continue
+        fi
         [[ -f "$p" && -x "$p" ]] || continue
         k=$(arch_kind "$p") || { SCAN_NOREAD=$(( SCAN_NOREAD + 1 )); continue; }
         [[ -n "$k" ]] || continue
@@ -674,20 +736,27 @@ cr_read() {
 # (an old Electron 22 app has no _cornerMask, LOCAL). EL_BAD[] "name|version",
 # EL_FIXED (Electron apps without it).
 el_scan() {
-    local app fw ver dirs=("$@")
-    (( ${#dirs[@]} > 0 )) || dirs=(/Applications "$HOME/Applications")
+    local app fw ver
     EL_BAD=(); EL_FIXED=0
-    while IFS= read -r app; do
+    # The folders apps_scan reads; what cannot be read goes to SCAN_DENIED and
+    # SCAN_NOREAD.
+    SCAN_DENIED=(); SCAN_CUT=0; SCAN_NOREAD=0
+    apps_find "$@"
+    for app in ${APP_ALL[@]+"${APP_ALL[@]}"}; do
         fw="$app/Contents/Frameworks/Electron Framework.framework"
-        [[ -f "$fw/Electron Framework" ]] || continue
-        if grep -aqF _cornerMask "$fw/Electron Framework" 2>/dev/null; then
-            ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$fw/Resources/Info.plist" 2>/dev/null)
-            app="${app##*/}"
-            EL_BAD[${#EL_BAD[@]}]="${app%.app}|$ver"
-        else
-            EL_FIXED=$(( EL_FIXED + 1 ))
+        if [[ ! -f "$fw/Electron Framework" ]]; then
+            scan_dir_ok "$fw/Electron Framework" || SCAN_DENIED[${#SCAN_DENIED[@]}]="$app"
+            continue
         fi
-    done < <(find "${dirs[@]}" -maxdepth 3 -type d -name '*.app' -prune 2>/dev/null | sort -f)
+        grep -aqF _cornerMask "$fw/Electron Framework" 2>/dev/null
+        case $? in
+            0)  ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$fw/Resources/Info.plist" 2>/dev/null) || ver=""
+                app="${app##*/}"
+                EL_BAD[${#EL_BAD[@]}]="${app%.app}|$ver" ;;
+            1)  EL_FIXED=$(( EL_FIXED + 1 )) ;;
+            *)  SCAN_NOREAD=$(( SCAN_NOREAD + 1 )) ;;
+        esac
+    done
     return 0
 }
 
