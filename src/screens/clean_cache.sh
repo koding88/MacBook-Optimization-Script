@@ -1215,13 +1215,16 @@ lg_sys_find() {
 lg_sum() { awk '$1 ~ /^[0-9]+$/ { n++; s += $1 } END { printf "%d %.0f", n, s }'; }
 
 lg_measure() { # lg_measure <area> — LG_N (files) and LG_B (bytes) for it
-    local out
+    local out rc=0
     case "$1" in
         0) out=$(lg_user_find | xargs -0 stat -f %z 2>/dev/null | lg_sum) ;;
         1) out=$(lg_crash_find | xargs -0 stat -f %z 2>/dev/null | lg_sum) ;;
-        2) out=$(lg_sys_find preview 2>/dev/null | lg_sum) ;;
+        2) out=$(lg_sys_find preview 2>/dev/null | lg_sum; exit "${PIPESTATUS[0]}") || rc=$? ;;
     esac
     LG_N[$1]="${out% *}"; LG_B[$1]="${out#* }"
+    # A find that failed and counted nothing has not seen "nothing old": both
+    # stay empty, unknown.
+    if (( rc != 0 && LG_N[$1] == 0 )); then LG_N[$1]=""; LG_B[$1]=""; fi
 }
 
 lg_rm_list() { # lg_rm_list <find fn> — each file it names, through cl_rm
@@ -1248,7 +1251,10 @@ lg_where() {
     esac
 }
 
-lg_count() { printf "$(t K_lg_n)" "${LG_N[$1]}" "$(fmt_bytes "${LG_B[$1]}" 1000)"; }
+lg_count() { # lg_count <area> — "3 files, 1.2 MB"; ? when it is unknown
+    [[ -n "${LG_N[$1]}" ]] || { printf '?'; return 0; }
+    printf "$(t K_lg_n)" "${LG_N[$1]}" "$(fmt_bytes "${LG_B[$1]}" 1000)"
+}
 
 lg_scan() {
     LG_N=(); LG_B=()
@@ -1299,28 +1305,32 @@ screen_logs() {
     done
 }
 
-# lg_clean — empty areas among the picked ones are shown and skipped
+# lg_clean — empty areas among the picked ones are shown and skipped, and so
+# is the system area when it could not be read
 lg_clean() {
-    local a sel=() n=0 bytes=0 rc=0 r before=0 after=0 b was told=0 skip2=0
+    local a sel=() n=0 bytes=0 rc=0 r before=0 after=0 b was told=0 skip="" more=""
     act_open ""
     for a in "${CL_PICK[@]}"; do
         if (( a == 2 )) && [[ -z "${LG_N[2]}" ]]; then
             note "$(t K_lg_sys_what)"
             told=1
-            # No admin rights: the system area is skipped, the others go on.
+            # No admin rights, or find failed: the system area is skipped,
+            # the others go on.
             if ! auth_sudo; then
-                skip2=1
+                skip="$(lg_name 2) $G_SEP $(t K_auth_fail)"
                 continue
             fi
             lg_measure 2
+            [[ -n "${LG_N[2]}" ]] || skip="$(lg_name 2) $G_SEP $(t K_lg_unread)"
         fi
     done
 
     section "$(t K_cc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
     for a in "${CL_PICK[@]}"; do
-        if (( a == 2 && skip2 == 1 )); then
-            finding "$C_MUTED" "$(lg_name 2) $G_SEP $(t K_auth_fail)"
+        if (( a == 2 )) && [[ -n "$skip" ]]; then
+            finding "$C_MUTED" "$skip"
+            ACT_LEFT=$(( ACT_LEFT + 1 ))
             continue
         fi
         if (( LG_N[a] == 0 )); then
@@ -1331,7 +1341,7 @@ lg_clean() {
         sel[${#sel[@]}]=$a
         n=$(( n + LG_N[a] )); bytes=$(( bytes + LG_B[a] ))
     done
-    (( ${#sel[@]} > 0 )) || { act_cancel "$(t K_lg_nothing)"; return 0; }
+    (( ${#sel[@]} > 0 )) || { act_cancel "${skip:-$(t K_lg_nothing)}"; return 0; }
     printf '\n'
     note "$(printf "$(t K_cc_sel)" "$n" "$(fmt_bytes "$bytes" 1000)")"
     for a in "${sel[@]}"; do
@@ -1357,12 +1367,15 @@ lg_clean() {
         esac
         (( r == 0 )) || rc=$r
         b=${LG_B[a]}; was=$(lg_count "$a")
-        before=$(( before + b ))
         lg_measure "$a"
-        after=$(( after + ${LG_B[a]:-0} ))
+        if [[ -n "${LG_B[a]}" ]]; then
+            before=$(( before + b )); after=$(( after + LG_B[a] ))
+        else
+            more=$(t K_dc_unmeasured)
+        fi
         printf '    %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 4 ))" "$was → $(lg_count "$a")")" "$C_RESET"
     done
     (( before > after )) || after=$before
-    cc_result "$rc" K_cc_act "$(fmt_bytes "$(( before - after ))" 1000)"
+    cc_result "$rc" K_cc_act "$(fmt_bytes "$(( before - after ))" 1000)" "$more"
     return 0
 }
