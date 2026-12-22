@@ -2,8 +2,9 @@
 # restore.sh — Put everything back (key R, `macopt --restore-all`): every
 # change macopt keeps track of goes back through the Undo of its own screen,
 # one after the other, after one confirmation. A step that does not work is
-# reported at the end and does not stop the others. A new resolution is
-# left to its screen: putting it back is a trial the user has to see.
+# reported at the end and does not stop the others; without admin rights only
+# the steps that need them are left out. A new resolution is left to its
+# screen: putting it back is a trial the user has to see.
 
 RA_RC=0   # 0 done or nothing to do, 1 something was not put back, 2 cancelled
 
@@ -132,6 +133,19 @@ ra_sub() {
     printf '%s' "$(trunc_text "$2" "$(t "${RA_SUB[$1]#:}")")"
 }
 
+# ra_rows <0|1> — the plan's steps that need no admin rights (0), or those
+# that do
+ra_rows() {
+    local i sub
+    for (( i = 0; i < ${#RA_IT[@]}; i++ )); do
+        (( RA_SUDO[i] == $1 )) || continue
+        printf '  %s%s%s %s\n' "${C_HUE[RA_G[i]]}" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 6 ))" "$(ra_name "$i")")"
+        sub=$(ra_sub "$i" "$(( W - 6 ))") && printf '    %s\n' "$sub"
+    done
+}
+
+ra_tid_text() { printf "$(t K_ra_tid_odd)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)"; }
+
 # ra_left — what this screen does not do, and what macopt has no record of
 ra_left() {
     local g
@@ -146,11 +160,14 @@ ra_left() {
     fi
     if (( RA_TID_ODD == 1 )); then
         printf '\n'
-        finding "$C_YELLOW" "$(printf "$(t K_ra_tid_odd)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+        finding "$C_YELLOW" "$(ra_tid_text)"
     fi
     printf '\n'
     note "$(printf "$(t K_ra_untracked)" "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" \
         "$(t K_g_cleanup) $G_CHEV $(t K_it_spot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
+    if [[ "$PLAT_ARCH" == intel ]]; then
+        note "$(printf "$(t K_ra_trim)" "$(t K_g_fix) $G_CHEV $(t K_it_trim)")"
+    fi
 }
 
 ra_box_text() { # ra_box_text <text> — wrapped inside a result box
@@ -159,8 +176,18 @@ ra_box_text() { # ra_box_text <text> — wrapped inside a result box
     for line in "${WRAPPED[@]}"; do box_row "$line"; done
 }
 
-# ra_left_after <failed indexes> — RA_LATER (box rows) and RA_NLATER: steps
-# that reported success yet are still in the plan
+# ra_box_steps <heading> <indexes> — these steps in the result box
+ra_box_steps() {
+    local i sub
+    ra_box_text "$1"
+    for i in $2; do
+        box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
+        sub=$(ra_sub "$i" "$(( W - 12 ))") && box_row "    $sub"
+    done
+}
+
+# ra_left_after <indexes that failed or did not run> — RA_LATER (box rows)
+# and RA_NLATER: steps that reported success yet are still in the plan
 ra_left_after() {
     local -a old_g old_it old_sub
     local i j sub
@@ -182,7 +209,7 @@ ra_left_after() {
 }
 
 screen_restore_all() {
-    local i n sub need=0 failed="" nf=0 ns="" save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
+    local i n need=0 failed="" nf=0 na="" ns="" save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
     RA_RC=0
     ra_plan
     n=${#RA_IT[@]}
@@ -190,36 +217,53 @@ screen_restore_all() {
     screen_clear
     ui_header
     section "$(t K_ra_title)"
-    printf '\n'
     if (( n == 0 )); then
-        note "$(t K_ra_none)"
+        # What ra_left names below may still be a change macopt keeps.
+        if (( RA_TID_ODD == 1 )); then
+            RA_RC=1
+        elif ! ra_has_res; then
+            printf '\n'
+            note "$(t K_ra_none)"
+        fi
         ra_left
         pause "$(t K_press_enter)"
         return 0
     fi
-    note "$(t K_ra_body)"
+    for (( i = 0; i < n; i++ )); do need=$(( need + RA_SUDO[i] )); done
     printf '\n'
-    for (( i = 0; i < n; i++ )); do
-        printf '  %s%s%s %s\n' "${C_HUE[RA_G[i]]}" "$G_DOT" "$C_RESET" "$(trunc_text "$(( W - 6 ))" "$(ra_name "$i")")"
-        sub=$(ra_sub "$i" "$(( W - 6 ))") && printf '    %s\n' "$sub"
-        (( RA_SUDO[i] == 1 )) && need=1
-    done
+    note "$(t K_ra_body)"
+    if (( need < n )); then
+        printf '\n'
+        ra_rows 0
+        (( need == 0 )) || printf '\n'
+    fi
+    if (( need > 0 )); then
+        note "$(t K_ra_admin)"
+        printf '\n'
+        ra_rows 1
+    fi
     ra_left
     if ! ui_confirm; then
         RA_RC=2
         return 0
     fi
-    if (( need == 1 )); then
+    if (( need > 0 )); then
         printf '\n'
         if ! auth_sudo; then
-            act_cancel "$(t K_auth_fail)"
-            RA_RC=2
-            return 0
+            if (( need == n )); then
+                act_cancel "$(t K_auth_fail)"
+                RA_RC=2
+                return 0
+            fi
+            for (( i = 0; i < n; i++ )); do
+                (( RA_SUDO[i] == 1 )) && na+="$i "
+            done
         fi
     fi
 
     ACT_BATCH=1
     for (( i = 0; i < n; i++ )); do
+        [[ " $na" == *" $i "* ]] && continue
         CUR_G="${RA_G[i]}"
         CUR_ITEM="${RA_IT[i]}"
         ACT_RC=""
@@ -231,7 +275,9 @@ screen_restore_all() {
         fi
         # Ctrl-C: no next action; the summary names them, then macopt quits.
         if (( TASK_STOP == 1 )); then
-            for (( i = i + 1; i < n; i++ )); do ns+="$i "; done
+            for (( i = i + 1; i < n; i++ )); do
+                [[ " $na" == *" $i "* ]] || ns+="$i "
+            done
             break
         fi
     done
@@ -240,33 +286,24 @@ screen_restore_all() {
 
     # A step can work and still keep its record, e.g. limits macOS gives back
     # only after a restart: it shows up in a new plan, so say it is not done.
-    # Those Ctrl-C left out never ran.
-    ra_left_after "$failed $ns"
+    # Those left out, or stopped by Ctrl-C, never ran.
+    ra_left_after "$failed $na $ns"
 
     printf '\n'
-    if (( nf == 0 && RA_NLATER == 0 )) && [[ -z "$ns" ]]; then
+    if (( nf + RA_NLATER + RA_TID_ODD == 0 )) && [[ -z "$na$ns" ]]; then
         box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
         ra_box_text "$(t K_ra_ok)"
     else
         RA_RC=1
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        if (( nf > 0 )); then
-            ra_box_text "$(printf "$(t K_ra_fail)" "$nf" "$n")"
-            for i in $failed; do
-                box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
-                sub=$(ra_sub "$i" "$(( W - 12 ))") && box_row "    $sub"
-            done
-        fi
+        (( nf > 0 )) && ra_box_steps "$(printf "$(t K_ra_fail)" "$nf" "$n")" "$failed"
         if (( RA_NLATER > 0 )); then
             ra_box_text "$(t K_ra_later)"
             printf '%s' "$RA_LATER"
         fi
-        if [[ -n "$ns" ]]; then
-            ra_box_text "$(t K_ra_stopped)"
-            for i in $ns; do
-                box_row "  $(trunc_text "$(( W - 10 ))" "$(ra_name "$i")")"
-            done
-        fi
+        [[ -n "$na" ]] && ra_box_steps "$(t K_ra_noadmin)" "$na"
+        [[ -n "$ns" ]] && ra_box_steps "$(t K_ra_stopped)" "$ns"
+        (( RA_TID_ODD == 1 )) && ra_box_text "$(ra_tid_text)"
     fi
     box_bottom
     pause "$(t K_press_enter)"
