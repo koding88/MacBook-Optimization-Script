@@ -254,8 +254,9 @@ fmt_day() { date -r "$1" '+%d/%m/%Y' 2>/dev/null; }
 # Time Machine keeps in its preferences), "" when none; TM_LOCAL local snapshots.
 # `tmutil latestbackup` is not used: it tries to mount the destination and
 # needs root and Full Disk Access.
+TM_PLIST=/Library/Preferences/com.apple.TimeMachine.plist
 tm_read() {
-    local out line name="" kind="" plist=/Library/Preferences/com.apple.TimeMachine.plist xml d e
+    local out line name="" kind="" xml d e
 
     TM_DEST=()
     out=$(tmutil destinationinfo 2>/dev/null)
@@ -281,12 +282,18 @@ tm_read() {
     # refuses the file to a terminal without Full Disk Access. cfprefsd reads
     # it for us (`defaults export`, LOCAL 13.2); plutil is the fallback when
     # that fails or a destination exists but the dates did not come through.
+    # When that is refused, settings that list the destinations count as read:
+    # without dates, no finished backup is recorded in them.
     TM_FDA=1; TM_AUTO=""; TM_LAST=""; xml=""
-    if [[ -e "$plist" ]]; then
-        xml=$(defaults export "${plist%.plist}" - 2>/dev/null)
+    if [[ -e "$TM_PLIST" ]]; then
+        xml=$(defaults export "${TM_PLIST%.plist}" - 2>/dev/null)
         if [[ "$xml" != *"<plist"* ]] \
             || { (( ${#TM_DEST[@]} > 0 )) && [[ "$xml" != *"<key>SnapshotDates</key>"* ]]; }; then
-            xml=$(plutil -convert xml1 -o - "$plist" 2>/dev/null) || { xml=""; TM_FDA=0; }
+            if d=$(plutil -convert xml1 -o - "$TM_PLIST" 2>/dev/null); then
+                xml="$d"
+            elif [[ "$xml" != *"<key>Destinations</key>"* ]]; then
+                xml=""; TM_FDA=0
+            fi
         fi
     fi
     if [[ -n "$xml" ]]; then
@@ -294,7 +301,7 @@ tm_read() {
         # Dates are ISO 8601 in UTC, so the largest string is the newest.
         d=$(awk '
             /<key>SnapshotDates<\/key>/ { in_list = 1; next }
-            in_list && /<\/array>/      { in_list = 0 }
+            in_list && /<\/array>|<array\/>/ { in_list = 0 }
             in_list && /<date>/ {
                 gsub(/.*<date>|<\/date>.*/, "")
                 if ($0 > best) best = $0
