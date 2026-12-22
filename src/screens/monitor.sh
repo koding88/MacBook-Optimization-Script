@@ -7,9 +7,12 @@ MON_COL=20   # where values start
 # mon_row <label> <value> — value may carry colour codes. A value too wide
 # for the pane loses its colours and is cut with "…".
 mon_row() {
-    local value="$2" pad=$(( MON_COL - 2 - $(disp_width "$1") ))
+    local value="$2" w pad
+    w=$(disp_width "$1")   # see log.sh
+    pad=$(( MON_COL - 2 - ${w:-0} ))
     (( pad < 1 )) && pad=1
-    if (( $(vis_width "$value") > W - MON_COL )); then
+    w=$(vis_width "$value")
+    if (( ${w:-0} > W - MON_COL )); then
         value="$(trunc_text "$(( W - MON_COL ))" "$(strip_sgr "$value")")"
     fi
     printf '  %s%s%s%*s%s\n' "$C_MUTED" "$1" "$C_RESET" "$pad" '' "$value"
