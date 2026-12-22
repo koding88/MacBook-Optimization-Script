@@ -510,13 +510,14 @@ mf_is_ours() {
 
 # mf_scan — MF_F[] "file|kind|soft|hard" with kind lower|raise|odd (not the
 # simple shape, or no numbers found); MF_REPL the one simple file that lowers
-# (MF_NREPL how many there are); MF_SC[] kern.maxfiles* lines of sysctl.conf.
+# (MF_NREPL how many there are); MF_SC[] kern.maxfiles* lines of sysctl.conf;
+# MF_UNREAD the names of those it cannot read.
 mf_scan() {
     local f name kind
-    MF_F=(); MF_SC=(); MF_REPL=""; MF_NREPL=0
+    MF_F=(); MF_SC=(); MF_REPL=""; MF_NREPL=0; MF_UNREAD=""
     MF_OURS=0
-    [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]] && MF_OURS=2
-    mf_is_ours "$MF_DAEMONS/$MF_LABEL.plist" && MF_OURS=1
+    if [[ -e "$f" ]]; then MF_OURS=2; [[ -r "$f" ]] || MF_OURS=3; fi
+    mf_is_ours "$f" && MF_OURS=1
     while IFS= read -r f; do
         name="${f##*/}"
         [[ "$name" == "$MF_LABEL.plist" ]] && continue
@@ -543,6 +544,9 @@ mf_scan() {
         done < <(grep -E '^[[:space:]]*kern\.maxfiles(perproc)?[[:space:]]*=' "$MF_SYSCTL" 2>/dev/null \
             | tr -d ' \t' | LC_ALL=C tr -d '\000-\011\013-\037\177' | head -n 4)
     fi
+    for f in "$MF_DAEMONS" "$MF_DAEMONS"/*.plist "$MF_SYSCTL"; do
+        [[ -e "$f" && ! -r "$f" ]] && MF_UNREAD+="${MF_UNREAD:+, }${f##*/}"
+    done
     return 0
 }
 
@@ -622,7 +626,20 @@ screen_maxfiles() {
         for e in ${MF_SC[@]+"${MF_SC[@]}"}; do
             finding "$C_MUTED" "$MF_SYSCTL: $e $G_SEP $(t K_mf_sc)"
         done
-        (( MF_OURS == 0 && ${#MF_F[@]} == 0 && ${#MF_SC[@]} == 0 )) && note "$(t K_mf_none)"
+        [[ -z "$MF_UNREAD" ]] || finding "$C_MUTED" "$(cc_disp "$MF_UNREAD") $G_SEP $(t K_mf_unread)"
+        if saved_get mf.rt.boot > /dev/null; then
+            # Undone, and still in use until a restart.
+            note "$(printf "$(t K_mf_later)" "${MF_SOFT:-?}" "${MF_HARD:-?}")"
+        elif (( MF_OURS == 0 )) && mf_saved; then
+            note "$(t K_mf_ours_gone)"   # a raise that failed halfway, or deleted by hand
+        elif (( MF_OURS == 0 && ${#MF_F[@]} == 0 && ${#MF_SC[@]} == 0 )); then
+            # macOS's own only when every file was read and they are its defaults.
+            if [[ -z "$MF_UNREAD" && "$MF_SOFT $MF_HARD $MF_KM $MF_KP" == "256 unlimited $MF_DM $MF_DP" ]]; then
+                note "$(t K_mf_none)"
+            else
+                note "$(t K_mf_unknown)"
+            fi
+        fi
 
         printf '\n'
         ok_new=0; ok_undo=0; why=""
@@ -632,6 +649,8 @@ screen_maxfiles() {
             why="$(t K_mf_undo_first)"
         elif (( MF_OURS == 2 )); then
             why="$(t K_mf_odd)"
+        elif (( MF_OURS == 3 )); then
+            why="$(t K_mf_unread)"
         elif (( MF_OURS == 1 )) && [[ -z "$MF_REPL" && "$MF_SOFT" == "$MF_S" && "$MF_HARD" == "$MF_H" && "$MF_KP" == "$MF_S" && "$MF_KM" == "$MF_H" ]]; then
             why="$(t K_ds_already)"
         fi
