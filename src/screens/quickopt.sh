@@ -351,7 +351,8 @@ qo_do() {
 qo_still() {
     local k v
     for k in "$@"; do
-        v=$(saved_get "$k") || continue
+        saved_get "$k" > /dev/null || continue
+        v="$SAVED_VAL"
         case "$k" in
             spl.root)        spl_read; [[ "$SPL_ROOT" == "$v" ]] ;;
             spl.data)        spl_read; [[ "$SPL_DST" == "$v" ]] ;;
@@ -372,6 +373,8 @@ qo_still() {
 qo_keep() {
     local cmd="$1" made=() k
     shift
+    # A Ctrl-C between the record and the write must not leave the record.
+    act_trap_start
     while (( $# >= 2 )); do
         if ! saved_get "$1" > /dev/null; then
             if ! saved_set "$1" "$2"; then

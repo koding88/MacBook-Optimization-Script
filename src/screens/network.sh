@@ -348,7 +348,8 @@ tcp_undo() {
         act_result 0 K_act_undo ""
         return 0
     fi
-    v=$(saved_get tcp.delayed_ack) || v=""
+    saved_get tcp.delayed_ack > /dev/null
+    v="$SAVED_VAL"
     if ! [[ "$v" =~ ^[0-3]$ ]]; then
         # Never usable: dropped, so Put everything back does not fail on it again.
         saved_del tcp.delayed_ack; saved_del tcp.boot
