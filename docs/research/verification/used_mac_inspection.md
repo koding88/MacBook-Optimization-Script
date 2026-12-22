@@ -358,7 +358,7 @@ Cờ (mỗi cờ có mức độ và câu chữ cố định):
 | F6 Máy đã xoá/cài lại | `setup_date` > max(`batt_start`, `model_release`) + 3 tháng | `[i]` | "Máy đã được xoá/cài lại; ngày cài đặt không phải ngày mua." |
 | F7 Sức khoẻ SSD | Critical Warning ≠ 0, hoặc Spare < Threshold, hoặc % Used ≥ 80, hoặc Media Errors > 0; hoặc `SMART Status: Failing` ở bất kỳ ổ trong nào (`diskutil list internal physical`: Fusion Drive có hai ổ) | `[X]` / `[!]` | "SSD báo cảnh báo sức khoẻ (theo chính SSD)." |
 | F8 Pin hỏng | `Condition` ≠ Normal, hoặc `PermanentFailureStatus` ≠ 0 | `[!]` | "macOS báo pin cần bảo dưỡng." |
-| F9 Khoá / quản lý | Activation Lock Enabled; MDM/DEP Yes; SIP tắt | `[X]` | "Máy đang bị khoá/quản lý bởi tổ chức khác. Không nên mua cho tới khi người bán gỡ." |
+| F9 Khoá / quản lý | Activation Lock Enabled; MDM/DEP Yes; SIP tắt, hoặc tắt một phần (câu riêng) | `[X]` | "Máy đang bị khoá/quản lý bởi tổ chức khác. Không nên mua cho tới khi người bán gỡ." |
 | F0 Thiếu dữ liệu | thiếu trường nào thì bỏ cờ liên quan | `[i]` | "Không đọc được X trên bản macOS/chip này, nên bỏ qua kiểm tra Y." |
 
 Nguyên tắc chữ: không dùng "gian lận", "giả", "lừa". Dùng "không khớp", "có thể", "nên hỏi lại". Luôn in dòng: "Các cờ là tín hiệu suy ra từ bộ đếm phần cứng; mỗi cờ đều có lý do hợp lệ khác (thay pin chính hãng, cắm điện liên tục, thay bo mạch bảo hành)."
