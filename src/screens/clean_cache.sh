@@ -489,7 +489,8 @@ dc_cmd() {
         npm)  printf '$ npm cache clean --force' ;;
         pnpm) printf '$ pnpm store prune' ;;
         go)   printf '$ go clean -modcache' ;;
-        brew) printf '$ brew cleanup --prune=30' ;;
+        # Without the variable brew also uninstalls formulae nothing needs.
+        brew) printf '$ HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30' ;;
         dd)   t K_dc_c_dd ;;
         sim)  printf '$ xcrun simctl delete unavailable' ;;
         uv)   printf '$ uv cache prune' ;;
@@ -902,7 +903,7 @@ dc_clean() {
             pnpm) task_run "pnpm store prune" dc_in pnpm store prune || r=$? ;;
             go)   task_run "go clean -modcache" dc_in env GOTOOLCHAIN=local go clean -modcache || r=$? ;;
             brew) task_run "brew cleanup --prune=30" \
-                      dc_in env HOMEBREW_NO_AUTO_UPDATE=1 brew cleanup --prune=30 || r=$? ;;
+                      dc_in env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30 || r=$? ;;
             dd)
                 if dc_xcode_busy; then
                     finding "$C_YELLOW" "$(t K_dc_now_xcode)"
