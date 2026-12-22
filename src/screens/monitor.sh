@@ -179,7 +179,7 @@ mon_keys() {
 mon_cpu_draw() {
     local i
     mon_row "$(t K_cpu_chip)" "$CPU_NAME"
-    mon_row "$(t K_cpu_cores)" "$CPU_TOPO"
+    mon_row "$(t K_cpu_cores)" "${CPU_TOPO:-$(printf "$(t K_cpu_threads)" "$CPU_PHYS" "$CPU_NCPU")}"
     mon_pct_row "$(t K_cpu_load)" "$CPU_BUSY" \
         "${C_MUTED}$(printf "$(t K_cpu_split)" "${CPU_USER:-?}" "${CPU_SYS:-?}")${C_RESET}"
     [[ -n "$CPU_LOAD" ]] && mon_row "$(t K_cpu_avg)" "$CPU_LOAD ${C_MUTED}$(t K_cpu_avg_v)${C_RESET}"
