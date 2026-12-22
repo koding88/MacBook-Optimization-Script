@@ -548,15 +548,10 @@ dc_in_limit() {
     return "$i"
 }
 
-# dc_bun_new — bun 1.4 or newer: 1.3.14's documentation has no
-# "bun pm cache prune", today's has it (dev_caches.md §2). The version is read,
-# never "prune --help": an older bun may not know --help there.
-dc_bun_new() {
-    local v
-    v=$(dc_in bun --version 2>/dev/null | tail -n 1)
-    [[ "$v" =~ ^([0123456789]+)\.([0123456789]+) ]] || return 1
-    (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= 4) ))
-}
+# dc_bun_new — bun 1.4.4 or newer, the first with "bun pm cache prune"
+# (dev_caches.md §2). The version is read, never "prune --help": an older bun
+# may not know --help there.
+dc_bun_new() { upd_gt "$(dc_in bun --version 2>/dev/null | tail -n 1)" 1.4.3; }
 
 # dc_hf_prune — this hf has "cache prune" with --dry-run, --cache-dir and
 # --yes, which the prune needs as it gets no terminal (huggingface_hub 1.x);

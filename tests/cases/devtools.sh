@@ -1,9 +1,9 @@
 # kind: read
-# Cleanup › Developer caches, the uv, bun, Hugging Face and Docker rows, on
-# fake commands: what opening the screen asks, what each row runs (each
-# tool's own prune, never Docker's volumes, containers or tagged images),
-# when a row is greyed out, and that "n" runs nothing. The real docker, uv,
-# bun and hf are never run: each has a fake first on PATH.
+# Cleanup › Developer caches, the Homebrew, pnpm, uv, bun, Hugging Face and
+# Docker rows, on fake commands: what opening the screen asks, what each row
+# runs (each tool's own prune, never Docker's volumes, containers or tagged
+# images), when a row is greyed out, and that "n" runs nothing. The real
+# docker, uv, bun and hf are never run: each has a fake first on PATH.
 # What this shell inherits must not move a folder or an engine.
 unset DOCKER_HOST DOCKER_CONTEXT BUILDX_BUILDER HF_HOME HF_HUB_CACHE \
     HUGGINGFACE_HUB_CACHE XDG_CACHE_HOME BUN_INSTALL_CACHE_DIR BUN_INSTALL
@@ -194,9 +194,10 @@ check "bun 1.3: not asked for its cache, never pruned" eval '! grep -q "^bun pm"
 check "hf without --dry-run: greyed, too old" eval 'row "Hugging Face cache" "$out" | grep -qF "version too old"'
 check "Docker on a remote engine: greyed, not measured" \
     eval 'row "Docker" "$out" | grep -qF "its engine is not on this Mac" && ! called "^docker (--context [^ ]+ )?system df"'
-seed; printf '2.0.0\n' > "$S/bun.ver"
-out=$(dev screen_devcache <<< $'0\n')
-check "bun 2.0: numbered, not too old" eval '[[ -n "$n_bun" && "$(no "bun cache" "$out")" == "$n_bun" ]]'
+# "bun pm cache prune" came with 1.4.4.
+check "bun: too old before 1.4.4, each part compared as a number" \
+    eq "$(app 'for v in 1.3.14 1.4.3 1.4.4 1.4.10 1.10.0 2.0.0; do echo "$v" > "$S/bun.ver"; dc_bun_new && printf "%s ok " "$v" || printf "%s old " "$v"; done' < /dev/null)" \
+    "1.3.14 old 1.4.3 old 1.4.4 ok 1.4.10 ok 1.10.0 ok 2.0.0 ok "
 # A docker CLI without contexts (or one whose context inspect fails): not
 # called remote, not measured.
 seed; : > "$S/dk.noctx"

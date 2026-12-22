@@ -28,17 +28,17 @@
 - Tài liệu hiện tại (`bun pm`): `bun pm cache` in đường dẫn cache; `bun pm cache rm` xoá **mọi thứ**, kể cả global store `<cache>/links/` (dự án `globalStore = true` phải `bun install` lại); `bun pm cache prune` "remove only the packages that are older than 30 days", tuổi tính từ lúc tải về nên gói vẫn dùng hằng ngày cũng bị coi là cũ; "The global store in `<cache>/links/`, cached git clones and package manifests stay". https://bun.com/docs/pm/cli/pm
 - Cùng trang: `rm` và `prune` lấy thư mục cache từ `$BUN_INSTALL_CACHE_DIR`, `--cache-dir` hoặc `$BUN_INSTALL`, bỏ qua thư mục đặt trong `bunfig.toml`, `.npmrc`, `.env`.
 - Tài liệu đi kèm bun-types 1.3.14 chỉ có `bun pm cache` và `bun pm cache rm`, **không có `prune`**. https://app.unpkg.com/bun-types@1.3.14/files/docs/pm/cli/pm.mdx
+- `bun pm cache prune` có từ bun **1.4.4**: tài liệu ở tag `bun-v1.4.3` chưa có lệnh này, ở tag `bun-v1.4.4` đã có. Cũng từ 1.4.4, `bun pm cache` chạy được ngoài một dự án (`no_project_ok` trong `CommandLineArguments.rs`); trước đó nó dừng vì thiếu `package.json`. Đọc 2026-12-22. https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/docs/pm/cli/pm.mdx
 - Trang `bun prune` ghi ví dụ "bun prune v1.4.0" và trỏ tới `bun pm cache prune` để dọn cache. https://bun.com/docs/pm/cli/prune.md
 - bun cần macOS 13.0 trở lên. https://bun.com/docs/installation
 - Máy kiểm tra: không có `bun`.
 
 **Quyết định**
 - Chạy `bun pm cache prune`, không bao giờ `rm` (theo kết luận reviewer: `rm` làm hỏng dự án dùng global store).
-- Làm mờ khi `bun --version` < 1.4 ("phiên bản quá cũ"). Không gọi `bun pm cache prune --help` để dò: với một bản bun chưa biết `prune`, không có bằng chứng rằng `--help` được hiểu ở vị trí đó, mà mở màn hình thì không được chạy gì có thể xoá.
+- Làm mờ khi `bun --version` < 1.4.4 ("phiên bản quá cũ"). Không gọi `bun pm cache prune --help` để dò: với một bản bun chưa biết `prune`, không có bằng chứng rằng `--help` được hiểu ở vị trí đó, mà mở màn hình thì không được chạy gì có thể xoá.
 - Dung lượng hiển thị là cả thư mục; màn hình ghi rõ chỉ gói cũ hơn 30 ngày bị gỡ nên có thể giải phóng ít hơn. Kết quả là số đo lại sau khi chạy.
 
 **UNKNOWN**
-- Bản bun đầu tiên có `bun pm cache prune` (giữa 1.3.14 và 1.4.5). Mốc 1.4 là INFERENCE từ hai bản tài liệu trên; nếu `prune` có từ một bản 1.3.x sau 1.3.14 thì dòng bị làm mờ thừa trên bản đó (an toàn, không xoá nhầm). Cách kiểm tra: `bun pm cache prune --help` trên bun 1.3.15+.
 - Khi `bunfig.toml` toàn cục đặt thư mục cache khác, `bun pm cache` có thể in thư mục đó còn `prune` dọn thư mục mặc định: số trước/sau khi ấy không đổi (trung thực, nhưng không giải phóng gì). Chưa thử được.
 
 ## 3. Hugging Face (`hf`)
@@ -97,7 +97,7 @@
 
 ## 5. Thử trên máy này và còn lại cho CI
 
-- `tests/cases/devtools.sh` (`kind: read`): uv, bun, hf, docker đều là lệnh giả trong thư mục của test. Kiểm: mở màn hình không prune gì; mỗi dòng chạy đúng lệnh (uv không `--force`, bun không `rm`, hf `--yes --cache-dir <thư mục đã hiển thị>` và không kiểm tra cập nhật; thư mục hf theo `XDG_CACHE_HOME` và `HUGGINGFACE_HUB_CACHE`; Docker `until=168h` với builder của context, không `-a`, không volume/container/`system prune`); trả lời "n" không chạy gì và không ghi History; lỗi của uv lên History với mã thoát; bun 2.0 được đề nghị; build cache tính theo cột Reclaimable, không theo cột Size; làm mờ khi bun 1.3, hf không có `--dry-run` hoặc `--help` lỗi, engine `tcp://` (trong context hoặc `DOCKER_HOST`), engine không trả lời trong 10 s, `docker context inspect` lỗi (không bị gọi là "không nằm trên máy này"), context hoặc host đổi giữa lúc liệt kê và lúc trả lời "y" (không prune gì), mọi lệnh tới engine mang `--context` của context đã đọc, tên context có khoảng trắng, `docker system df` lỗi sau khi prune (không tính là đã giải phóng), engine không trả lời, output `docker system df` lạ, không có gì để xoá, thiếu lệnh, thiếu thư mục; Quick optimize không gọi bốn lệnh đó, cũng không gọi pnpm và go; đổi đơn vị và giới hạn thời gian. Đường dẫn cache có khoảng trắng, dấu nháy, tiếng Việt và tiếng Trung.
+- `tests/cases/devtools.sh` (`kind: read`): uv, bun, hf, docker đều là lệnh giả trong thư mục của test. Kiểm: mở màn hình không prune gì; mỗi dòng chạy đúng lệnh (uv không `--force`, bun không `rm`, hf `--yes --cache-dir <thư mục đã hiển thị>` và không kiểm tra cập nhật; thư mục hf theo `XDG_CACHE_HOME` và `HUGGINGFACE_HUB_CACHE`; Docker `until=168h` với builder của context, không `-a`, không volume/container/`system prune`); trả lời "n" không chạy gì và không ghi History; lỗi của uv lên History với mã thoát; bun 1.4.3 bị coi là quá cũ, 1.4.4 thì không; build cache tính theo cột Reclaimable, không theo cột Size; làm mờ khi bun 1.3, hf không có `--dry-run` hoặc `--help` lỗi, engine `tcp://` (trong context hoặc `DOCKER_HOST`), engine không trả lời trong 10 s, `docker context inspect` lỗi (không bị gọi là "không nằm trên máy này"), context hoặc host đổi giữa lúc liệt kê và lúc trả lời "y" (không prune gì), mọi lệnh tới engine mang `--context` của context đã đọc, tên context có khoảng trắng, `docker system df` lỗi sau khi prune (không tính là đã giải phóng), engine không trả lời, output `docker system df` lạ, không có gì để xoá, thiếu lệnh, thiếu thư mục; Quick optimize không gọi bốn lệnh đó, cũng không gọi pnpm và go; đổi đơn vị và giới hạn thời gian. Đường dẫn cache có khoảng trắng, dấu nháy, tiếng Việt và tiếng Trung.
 - Chưa kiểm được ở đâu: uv, bun, hf thật (không có trên máy này); `docker builder prune`/`image prune` thật (không được chạy trên máy này); macOS khác 13.2 và Intel. Đây là công cụ người dùng tự cài, không phụ thuộc chip (INFERENCE).
 
 ## Nguồn
