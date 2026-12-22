@@ -6,8 +6,9 @@
 # ttyskeepawake, and "no" changes nothing; a failed save writes nothing; a
 # failed or unseen write keeps no record; Undo puts both sources back; a
 # value macopt does not know is neither offered nor written back; Energy
-# mode › Reset forgets the records; uninstall.sh names them; refused admin
-# rights and a pmset that cannot be read change nothing and drop nothing.
+# mode › Reset forgets the records and turns sleep back on; uninstall.sh
+# names them; refused admin rights and a pmset that cannot be read change
+# nothing and drop nothing.
 
 . tests/fake.sh
 P="$CASE_OUT/pmset"
@@ -31,6 +32,7 @@ case "${1:-}" in
         [[ -f "$CASE_OUT/pmset.noop" ]] && exit 0 ;;
 esac
 exec "$FAKE/pmset-stock" "$@"'
+fake sleep 'exec /bin/sleep 0.01'   # nothing here takes time to wait for
 
 # As on a MacBook with Apple silicon (womp differs by power source; no
 # proximitywake).
@@ -109,18 +111,18 @@ check "save fails: unchanged" eq "$(cat "$P.custom")" "$orig"
 # 7. The write fails, or is not seen on reading back: no record stays.
 touch "$P.fail"
 out=$(ws 'ws_apply powernap b 1' <<< $'\n')
-rm -f "$P.fail"
+rm -f "${CASE_OUT:?}/pmset.fail"
 check "write fails: Failed with pmset's message" eval 'has "$out" "write refused" && [[ "$(last_rc K_it_wakeset)" == 1 ]]'
 check "write fails: no record kept" eq "$(keys)" ""
 touch "$P.noop"
 out=$(ws 'ws_apply powernap c 1' <<< $'\n')
-rm -f "$P.noop"
+rm -f "${CASE_OUT:?}/pmset.noop"
 check "unseen write: Failed" eq "$(last_rc K_it_wakeset)" 1
 check "unseen write: no record kept" eq "$(keys)" ""
 printf 'pm.c.powernap\t0\n' > "$S"
 touch "$P.fail"
 ws 'ws_apply powernap c 1' <<< $'\n' > /dev/null
-rm -f "$P.fail"
+rm -f "${CASE_OUT:?}/pmset.fail"
 check "write fails: a record from before stays" eq "$(keys)" "pm.c.powernap "
 : > "$S"
 
@@ -177,6 +179,19 @@ printf 'tw.ua.reduceMotion\t0\n' >> "$S"
 ws pm_reset <<< $'y\n\n' > /dev/null
 check "reset: restoredefaults ran" called '^sudo -n pmset restoredefaults$'
 check "reset: wake records gone, others kept" eq "$(keys)" "tw.ua.reduceMotion "
+# restoredefaults leaves sleep turned off for the whole system as it is: the
+# reset turns it back on, and does not say "all" when it still is off. A
+# Keep awake of this macopt (one whose stop failed) holds it no more.
+printf 'System-wide power settings:\n SleepDisabled\t\t1\n' > "$P.live"
+touch "$P.noop"
+out=$(ws pm_reset <<< $'y\n\n')
+rm -f "${CASE_OUT:?}/pmset.noop"
+check "reset, sleep stays off: not called done" \
+    eval '[[ "$(last_rc K_it_wakeset)" == 1 ]] && ! has "$out" "All power settings are back"'
+out=$(ws 'CAFF_LID=1; pm_reset; echo "held $CAFF_LID"' <<< $'y\n\n')
+check "reset, sleep was off: on again" eq "$(awk '$1 == "SleepDisabled" { print $2 }' "$P.live")" 0
+check "reset, sleep on again: done, and not held" eval 'has "$out" "All power settings are back" && has "$out" "held 0"'
+rm -f "${CASE_OUT:?}/pmset.live"
 
 # 12. uninstall.sh names them (its inventory, read from saved.tsv): each of
 # the five keys as Wake settings, never as Energy mode; mode as Energy mode.
@@ -217,7 +232,7 @@ check "pmset fails: Undo fails and keeps the record" \
 # Undo records and a read that fails once (pmset works again here).
 fake pmset 'exec "$FAKE/pmset-stock" "$@"'
 # a) The value to change cannot be read: no write without an undo record.
-rm -f "$S" "$CASE_OUT/pmset.fail" "$CASE_OUT/pmset.noop"; mac | grep -v "^ womp" > "$P.custom"
+rm -f "${CASE_OUT:?}/state/saved.tsv" "${CASE_OUT:?}/pmset.fail" "${CASE_OUT:?}/pmset.noop"; mac | grep -v "^ womp" > "$P.custom"
 : > "$CALLS"
 out=$(ws 'ws_apply womp b 1' <<< $'y\n\n')
 check "unread value: nothing written" eval '! called "^sudo -n pmset -b womp"'
@@ -231,4 +246,4 @@ fake pmset '
 exec "$FAKE/pmset-ws" "$@"'
 check "blind read after Undo: not called done" eq "$(ws 'pm_read; pm_restore womp; echo $?' < /dev/null | tail -n 1)" 1
 check "blind read after Undo: the record kept" eq "$(cat "$S")" $'pm.b.womp\t1'
-mv "$FAKE/pmset-ws" "$FAKE/pmset"; rm -f "$CASE_OUT/pmset.blind"
+mv "$FAKE/pmset-ws" "$FAKE/pmset"; rm -f "${CASE_OUT:?}/pmset.blind"
