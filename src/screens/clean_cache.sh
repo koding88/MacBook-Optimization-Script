@@ -47,11 +47,11 @@ cc_bad_note() { # after an answer cl_pick refused: say so once
 
 # cc_result <rc> <action key> <size freed> [more text] — the result card says
 # what was freed; when a step failed, the card shows the error instead, so
-# the size goes above it.
+# that goes above it.
 cc_result() {
     local text
     text="$(printf "$(t K_cc_freed)" "$3")${4:+ $4}"
-    (( $1 == 0 )) || { printf '\n'; ok "$(printf "$(t K_cc_freed)" "$3")"; }
+    (( $1 == 0 )) || { printf '\n'; ok "$text"; }
     act_result "$1" "$2" "$text"
 }
 
@@ -854,7 +854,7 @@ screen_devcache() {
 }
 
 dc_clean() {
-    local j i id rc=0 r k b a before=0 after=0 ran=0 kb=0 pt=0 dk=0 unk=0
+    local j i id rc=0 r k b a before=0 after=0 ran=0 kb=0 pt=0 dk=0 unk=0 brew=0 more=""
     act_open ""
     section "$(t K_dc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
@@ -907,7 +907,8 @@ dc_clean() {
                       dc_in env npm_config_update_notifier=false npm cache clean --force || r=$? ;;
             pnpm) task_run "pnpm store prune" dc_pnpm store prune || r=$? ;;
             go)   task_run "go clean -modcache" dc_in env GOTOOLCHAIN=local go clean -modcache || r=$? ;;
-            brew) task_run "brew cleanup --prune=30" \
+            brew) brew=1
+                  task_run "brew cleanup --prune=30" \
                       dc_in env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30 || r=$? ;;
             dd)
                 if dc_xcode_busy; then
@@ -946,17 +947,18 @@ dc_clean() {
         printf '    %s%s%s\n' "$C_MUTED" \
             "$(trunc_text "$(( W - 4 ))" "$(cl_size "${b:-}") → $(cl_size "${a:-}")")" "$C_RESET"
         # Not measured before or after: not counted, and the card says so.
-        [[ -n "$b" && -n "$a" ]] || unk=1
-        before=$(( before + ${b:-0} ))
-        after=$(( after + ${a:-${b:-0}} ))
+        if [[ -n "$b" && -n "$a" ]]; then
+            before=$(( before + b )); after=$(( after + a ))
+        else
+            unk=1
+        fi
     done
     (( ran > 0 )) || { act_cancel "$(t K_cancelled)"; return 0; }
     (( before > after )) || after=$before
-    if (( unk == 1 )); then
-        cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")" "$(t K_dc_unmeasured)"
-    else
-        cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")"
-    fi
+    (( unk == 1 )) && more=$(t K_dc_unmeasured)
+    # Only brew's download cache is measured, not the old versions it removes.
+    (( brew == 1 )) && more+="${more:+ }$(t K_dc_cellar)"
+    cc_result "$rc" K_act_run "$(cl_size "$(( before - after ))")" "$more"
 }
 
 # ---------------------------------------------------------------- Xcode extras
