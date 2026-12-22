@@ -4,8 +4,9 @@
 # garbled or unknown saved value is never written back; a deleted file
 # leaves nothing to undo; a state folder macopt cannot write (as after an
 # old `sudo macopt`), a saved.tsv it cannot read or a folder of that name
-# stops Apply before it changes anything. And a list screen with nothing in
-# it says so.
+# stops Apply before it changes anything. What cannot be read is not taken
+# for nothing to undo, by the screens or by uninstall.sh. And a list screen
+# with nothing in it says so.
 
 . tests/fake.sh
 D="$CASE_OUT/defaults/com.apple.desktopservices"
@@ -68,12 +69,35 @@ else
     printf 'tw.dock.launchanim\t1\n' > "$S/saved.tsv"
     chmod 000 "$S/saved.tsv"
     : > "$CALLS"
-    # saved_get reads it unchecked: bash's "Permission denied" goes aside.
-    ds ds_apply <<< $'\n' > /dev/null 2> "$CASE_OUT/unreadable.err"
+    ds ds_apply <<< $'\n' > /dev/null
     chmod 600 "$S/saved.tsv"
     check "file not readable: rc not 0" eval '[[ "$(last_rc K_it_ds)" != 0 ]]'
     check "file not readable: nothing written" eval '! called "^defaults write"'
     check "file not readable: other keys kept" eq "$(cat "$S/saved.tsv")" $'tw.dock.launchanim\t1'
+
+    # What is kept is not taken for "nothing to undo": the Undo row, Put
+    # everything back and uninstall.sh say that it cannot be read. The same
+    # for a folder that cannot be entered.
+    flat() { tr -d ' \n│'; }   # the text, however it was wrapped
+    fake brew 'exit 1'
+    # --purge asks before it deletes: without a terminal it stops there, on
+    # one it would wait for an answer.
+    how=--purge; { : < /dev/tty; } 2>/dev/null && how=--yes
+    for what in "$S/saved.tsv" "$S"; do
+        n="${what##*/} not readable"
+        chmod 000 "$what"
+        row=$(ds screen_dsstore <<< $'0\n' 2>&1)
+        ra=$(ds 'screen_restore_all; echo; echo "RA_RC=$RA_RC"' <<< $'\n' 2>&1)
+        un=$(bash uninstall.sh --yes "$how" --app-dir "$CASE_OUT/none" --bin-dir "$CASE_OUT/none" < /dev/null 2>&1)
+        chmod 700 "$S"; chmod 600 "$S/saved.tsv"
+        check "$n: the Undo row says so" eval 'grep -qF "$(txt K_ds_opt_undo)  $(txt K_mf_unread)" <<< "$row"'
+        check "$n: Put everything back names it, RA_RC 1" \
+            eval '[[ "$(flat <<< "$ra")" == *"$(printf "$(txt K_ra_unread)" "$S/saved.tsv" | flat)"*"RA_RC=1" ]]'
+        check "$n: Put everything back does not say all is undone" eval '! grep -qF "$(txt K_ra_none)" <<< "$ra"'
+        check "$n: uninstall.sh names it" eval 'grep -qxF "  $S/saved.tsv" <<< "$un"'
+        [[ "$how" == --yes ]] || check "$n: --purge says what it takes away" eval 'grep -q "^After --purge macopt cannot undo" <<< "$un"'
+        check "$n: no shell error in between" eval '! grep -q "Permission denied" <<< "$row$ra$un"'
+    done
 fi
 
 # 6. A list with nothing in it: App caches in an empty home folder.

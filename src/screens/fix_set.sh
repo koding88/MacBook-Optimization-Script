@@ -668,7 +668,7 @@ screen_maxfiles() {
         if mf_saved || (( MF_OURS != 0 )); then
             ok_undo=1; ui_item 2 "$(t K_ds_opt_undo)"
         else
-            ui_item_off 2 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+            ui_item_off 2 "$(t K_ds_opt_undo)" "$(undo_none)"
         fi
         ui_item 0 "$(t K_menu_back)"
         printf '\n'

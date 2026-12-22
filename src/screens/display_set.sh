@@ -181,7 +181,7 @@ rz_display() {
             # shellcheck disable=SC2086
             ui_item r "$(t K_rz_restore)" "$(rz_label $prev)"
         else
-            ui_item_off r "$(t K_rz_restore)" "$(t K_ds_no_undo)"
+            ui_item_off r "$(t K_rz_restore)" "$(undo_none)"
         fi
         ui_item 0 "$(t K_menu_back)"
         printf '\n'

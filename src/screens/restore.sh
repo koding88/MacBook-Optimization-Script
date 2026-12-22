@@ -221,6 +221,18 @@ ra_left_after() {
 screen_restore_all() {
     local i n need=0 failed="" nf=0 na="" ns="" save_g="${CUR_G:-0}" save_it="${CUR_ITEM:-}"
     RA_RC=0
+    # Nothing goes back while the kept values cannot be read: the plan would
+    # miss steps, and one without its value would write another one back.
+    if saved_unread; then
+        RA_RC=1
+        screen_clear
+        ui_header
+        section "$(t K_ra_title)"
+        printf '\n'
+        finding "$C_RED" "$(printf "$(t K_ra_unread)" "$(tilde "$STATE_SAVED")")"
+        pause "$(t K_press_enter)"
+        return 0
+    fi
     ra_plan
     n=${#RA_IT[@]}
 
