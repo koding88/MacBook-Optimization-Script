@@ -4,6 +4,21 @@
 # N4, N11) and docs/research/verification/new_features_pain_points.md.
 
 # ---------------------------------------------------------------- security
+# sec_boot_key <text> — the English name of a startup security level that
+# macOS gave in its own language, from the table it takes the text from
+# (LOCAL 13.2: both helpers of this report, Apple silicon and T2, use it), or
+# nothing. One file holds every language, or each language has its own.
+SEC_BOOT_DIR=/System/Library/SystemProfiler/SPiBridgeReporter.spreporter/Contents/Resources
+sec_boot_key() {
+    local f
+    for f in "$SEC_BOOT_DIR/Localizable.loctable" "$SEC_BOOT_DIR"/*.lproj/Localizable.strings; do
+        [[ -f "$f" ]] && plutil -convert xml1 -o - "$f" 2>/dev/null
+    done | TEXT="$1" awk '
+        /<key>/    { k = $0; gsub(/^[[:space:]]*<key>|<\/key>.*$/, "", k) }
+        /<string>/ { v = $0; gsub(/^[[:space:]]*<string>|<\/string>.*$/, "", v)
+                     if (v == ENVIRON["TEXT"]) { print k; exit } }'
+}
+
 # SEC_FV SEC_GK          on | off | "" (unknown)
 # SEC_SIP                 on | off | custom (some protections off) | ""
 # SEC_FW                  0 off, 1 on, 2 block all, "" unknown
@@ -12,7 +27,8 @@
 # SEC_AU_<key>            com.apple.SoftwareUpdate: 1, 0, or "" when unset
 #                         (unset means the macOS default, which is on)
 # SEC_ALOCK               on | off | "" (only Apple silicon and T2 report it)
-# SEC_BOOT                "Full Security" / "Reduced Security" / … or ""
+# SEC_BOOT                the startup security level as macOS words it, or ""
+# SEC_BOOT_EN             "Full Security" / "Reduced Security" / … or ""
 # SEC_T2                  1 on an Intel Mac with the T2 chip
 sec_read() {
     local out fw=/usr/libexec/ApplicationFirewall/socketfilterfw xp key v
@@ -74,8 +90,8 @@ sec_read() {
     done
 
     # system_profiler prints its text in the Mac's language ("Trạng thái của
-    # Khóa kích hoạt: Bị vô hiệu"); -json keeps the raw keys and, for these two,
-    # raw values (LOCAL 13.2). The English text is the fallback.
+    # Khóa kích hoạt: Bị vô hiệu"); -json keeps the raw keys and, here, a raw
+    # value (LOCAL 13.2). The English text is the fallback.
     v=$(system_profiler -json SPHardwareDataType 2>/dev/null \
         | sed -nE 's/.*"activation_lock_status" *: *"activation_lock_([a-z]+)".*/\1/p' | head -1)
     [[ -n "$v" ]] || v=$(system_profiler SPHardwareDataType 2>/dev/null \
@@ -96,6 +112,9 @@ sec_read() {
         [[ -n "$SEC_BOOT" ]] || SEC_BOOT=$(awk -F': *' '/Secure Boot:/ { print $2; exit }' <<< "$out")
         [[ "$PLAT_ARCH" == intel ]] && grep -q 'T2' <<< "$out" && SEC_T2=1
     fi
+    # This value is translated in -json too.
+    SEC_BOOT_EN="$SEC_BOOT"
+    [[ -z "$SEC_BOOT" || "$SEC_BOOT" == *" Security" ]] || SEC_BOOT_EN=$(sec_boot_key "$SEC_BOOT")
     return 0
 }
 

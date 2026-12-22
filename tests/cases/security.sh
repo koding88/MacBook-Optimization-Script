@@ -1,6 +1,7 @@
 # kind: read
 # Security, the screens that change nothing, on fake commands (tests/fake.sh)
 # and files inside this case's folder.
+# Security status: the startup security level is judged in every language.
 # Login and background items: a job that runs as root while a user account can
 # change its program is marked and explained; one on a disk that is not
 # connected is not called gone; a file that is no plist is counted; and the
@@ -8,6 +9,41 @@
 
 . tests/fake.sh
 SEC="CUR_G=3; CUR_ITEM=K_it_secstat"
+says() { tr '\n' ' ' <<< "$out" | tr -s ' ' | grep -qF -- "$1"; }   # $out, also over a line break
+
+# ---- Security status
+# system_profiler gives the startup security level from $CASE_OUT/boot, in the
+# language of the Mac, and macOS's table of translations is one of ours: one
+# file for all languages, or one for each.
+fake fdesetup 'echo "FileVault is On."'
+fake spctl 'echo "assessments enabled"'
+fake csrutil 'echo "System Integrity Protection status: enabled."'
+fake system_profiler '
+[[ "$*" == "-json SPiBridgeDataType" ]] || exit 0
+printf "{\n  \"SPiBridgeDataType\" : [\n    {\n      \"ibridge_secure_boot\" : \"%s\"\n    }\n  ]\n}\n" "$(cat "$CASE_OUT/boot")"'
+T="$CASE_OUT/tables"
+mkdir -p "$T/one" "$T/each/fr.lproj"
+printf '<plist version="1.0"><dict><key>fr</key><dict><key>Full Security</key><string>Tout</string><key>Reduced Security</key><string>Moins &#233;lev&#233;</string></dict></dict></plist>\n' \
+    | plutil -convert binary1 -o "$T/one/Localizable.loctable" -
+printf '"Full Security" = "Tout";\n"Reduced Security" = "Moins élevé";\n' > "$T/each/fr.lproj/Localizable.strings"
+echo "Moins élevé" > "$CASE_OUT/boot"
+# And the table of the macOS this runs on, when it has one.
+export FR
+FR=$(plutil -extract 'fr.Reduced Security' xml1 -o - \
+    /System/Library/SystemProfiler/SPiBridgeReporter.spreporter/Contents/Resources/Localizable.loctable 2>/dev/null \
+    | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+out=$(app "$SEC; C_GREEN=g: C_YELLOW=y: C_MUTED=m:; echo \"macOS: \$(sec_boot_key \"\$FR\")\"
+    SEC_BOOT_DIR='$T/one'; sec_read; sec_draw; echo \"= \$(sec_boot_key Tout), \$(sec_boot_key Autre)\"
+    SEC_BOOT_DIR='$T/each'; echo \"= \$(sec_boot_key 'Moins élevé')\"" < /dev/null)
+check "status: a lowered startup security is yellow in any language" says "y:● Moins élevé"
+check "status: and has its advice" says "Startup security is not at Full Security"
+check "status: the level's English name from the table" eq "$(sed -n 's/^= //p' <<< "$out")" "Full Security, 
+Reduced Security"
+if [[ -n "$FR" ]]; then
+    check "status: the same from macOS's own table" says "macOS: Reduced Security"
+else
+    echo "     skip macOS's own table: not found here, so the level stays grey in other languages"
+fi
 
 # ---- Login and background items
 LB="$CASE_OUT/lb"
@@ -59,7 +95,6 @@ out=$(app "$SEC; LB_ROOT='$LB'; lb_read
     lb_draw" < /dev/null)
 /bin/rm -f "${CASE_OUT:?}/fake/stat"
 is() { sed -n "s/^= $1 //p" <<< "$out" | LC_ALL=C sort | tr '\n' ' '; }
-says() { tr '\n' ' ' <<< "$out" | tr -s ' ' | grep -qF -- "$1"; }   # also over a line break
 check "login items: root runs what a user account can change" eq "$(is open)" "all home link-of-user link-to-user staff user user-as-root "
 check "login items: the rest is fine" eq "$(is ok)" "admin agent own root user-as-other "
 check "login items: turned off, gone, no plist" eq "$(is off)$(is missing)$(is bad)" "user-off gone broken "
