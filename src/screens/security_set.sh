@@ -270,16 +270,20 @@ tid_enable() {
         rc=$?
     fi
     if (( rc == 0 )); then
-        printf '\n'
-        note "$(t K_tid_test_now)"
-        printf '\n'
-        # Ctrl-C here is a failed test: the rule comes out, macopt stays.
-        TID_INT=0
-        old_int=$(trap -p INT)
-        trap 'TID_INT=1' INT
-        sudo -k -p "  $(t K_auth_prompt) " true
-        rc=$?
-        if [[ -n "$old_int" ]]; then eval "$old_int"; else trap - INT; fi
+        # After a Ctrl-C in the steps above no test starts: it would wait
+        # for an answer. That is a cancelled test too.
+        TID_INT=$TASK_STOP
+        if (( TID_INT == 0 )); then
+            printf '\n'
+            note "$(t K_tid_test_now)"
+            printf '\n'
+            # Ctrl-C here is a failed test: the rule comes out, macopt stays.
+            old_int=$(trap -p INT)
+            trap 'TID_INT=1' INT
+            sudo -k -p "  $(t K_auth_prompt) " true
+            rc=$?
+            if [[ -n "$old_int" ]]; then eval "$old_int"; else trap - INT; fi
+        fi
         (( TID_INT == 1 && rc == 0 )) && rc=130
         if (( rc == 0 )); then
             printf '  %s%s%s %s\n' "$C_GREEN" "$G_OK" "$C_RESET" "$(t K_tid_s_test)"
@@ -293,7 +297,8 @@ tid_enable() {
             if task_run "$(t K_tid_s_revert)" tid_revert; then
                 saved_del tid.created || true
             else
-                printf '%s\n' "$(t K_tid_e_revert)" >> "$TASK_ERR"
+                # In place of the text above, which says it was taken out.
+                printf '%s\n' "$(t K_tid_e_revert)" > "$TASK_ERR"
             fi
         fi
     fi
