@@ -124,14 +124,13 @@ sec_rows() {
     fi
 
     if [[ -n "$full" ]]; then
-        # Only the English values are judged: a translated one is shown as is.
-        case "$SEC_BOOT" in
-            "")              ;;
+        # Judged by its English name, shown in macOS's own words.
+        case "$SEC_BOOT_EN" in
             "Full Security") mon_row "$(t K_sec_boot)" "$(st "$C_GREEN" "$SEC_BOOT")" ;;
             "Reduced Security"|"Permissive Security"|"Medium Security"|"No Security")
                              mon_row "$(t K_sec_boot)" "$(st "$C_YELLOW" "$SEC_BOOT")"
                              adv "$C_YELLOW" "$(t K_fix_boot)" ;;
-            *)               mon_row "$(t K_sec_boot)" "$(st "$C_MUTED" "$SEC_BOOT")" ;;
+            *)               [[ -z "$SEC_BOOT" ]] || mon_row "$(t K_sec_boot)" "$(st "$C_MUTED" "$SEC_BOOT")" ;;
         esac
         case "$SEC_ALOCK" in
             on)  mon_row "$(t K_sec_alock)" "$(t K_st_on)" ;;
