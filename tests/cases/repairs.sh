@@ -3,8 +3,9 @@
 # fake commands (tests/fake.sh), in a fake home folder: the home folder's
 # permissions saved first, the reset tried as the user and again with sudo,
 # and what changed shown; a SATA drive without TRIM read from system
-# profiler's XML and trimforce run after both questions; periodic run, and
-# confirmed only by logs written after it.
+# profiler's XML, trimforce run after both questions, and a no to its own
+# questions shown as cancelled; periodic run, and confirmed only by logs
+# written after it.
 
 . tests/fake.sh
 
@@ -15,7 +16,7 @@ chmod 755 "$HOME/Desktop" "$HOME/Documents"
 # fails once while $CASE_OUT/diskutil.fail exists.
 fake diskutil '
 [[ "${1:-} ${2:-} ${3:-}" == "resetUserPermissions / $(id -u)" ]] || exit 2
-if [[ -f "$CASE_OUT/diskutil.fail" ]]; then rm -f "$CASE_OUT/diskutil.fail"; exit 69; fi
+if [[ -f "$CASE_OUT/diskutil.fail" ]]; then rm -f "${CASE_OUT:?}/diskutil.fail"; exit 69; fi
 chmod 700 "$HOME/Desktop" "$HOME/Documents"'
 hp() { app "CUR_G=7; CUR_ITEM=K_it_homeperm; $1"; }
 mode() { stat -f %Lp "$HOME/$1"; }
@@ -94,7 +95,14 @@ cat > "$CASE_OUT/sata.xml" <<'EOX'
 </plist>
 EOX
 fake system_profiler '[[ "$*" == "-xml SPSerialATADataType" ]] && cat "$CASE_OUT/sata.xml"'
-fake trimforce 'exit 0'
+# trimforce asks twice; anything but y, the end of its input too, is a no, and
+# it exits 0 then as well. After two yes it sets an NVRAM variable.
+fake trimforce '
+for q in "Are you sure you wish to proceed" "Is this OK"; do
+    printf "%s (y/N)? " "$q"; read -r a
+    [[ "$a" == [yY]* ]] || { echo "Canceling operation."; exit 0; }
+done
+nvram EnableTRIM=%01'
 trim() { app "PLAT_ARCH=intel; CUR_G=7; CUR_ITEM=K_it_trim; $1"; }
 check "TRIM: the drives as read" eq "$(trim 'tr_read; printf "%s\n" "${TR_DRIVES[@]}"' < /dev/null)" \
     $'Samsung SSD 860 EVO 500GB|Solid State|No\nST1000LM024 HN-M101MBB|Rotational|No'
@@ -105,7 +113,12 @@ check "TRIM: option 1 offered" eval 'grep -q "\[1\]  Turn on TRIM" <<< "$out"'
 : > "$CALLS"
 out=$(trim screen_trim <<< $'1\ny\nn\n\n0\n')
 check "TRIM: no to the second question: not run" eval '! called "^trimforce"'
-out=$(trim screen_trim <<< $'1\ny\ny\n\n0\n')
+# No to trimforce's second question, then Ctrl-D at its first one.
+out=$(trim screen_trim <<< $'1\ny\ny\ny\nn\n\n1\ny\ny')
+check "TRIM: no or Ctrl-D to trimforce: it ran twice" eq "$(grep -c '^trimforce enable' "$CALLS")" 2
+check "TRIM: no or Ctrl-D to trimforce: cancelled" eq "$(grep -c "Cancelled" <<< "$out")" 2
+check "TRIM: no or Ctrl-D to trimforce: no result kept" eq "$(last_rc K_it_trim)" ""
+out=$(trim screen_trim <<< $'1\ny\ny\ny\ny\n\n0\n')
 check "TRIM: both answered: trimforce enable with sudo" called "^sudo -n trimforce enable\$"
 check "TRIM: rc 0" eq "$(last_rc K_it_trim)" 0
 
