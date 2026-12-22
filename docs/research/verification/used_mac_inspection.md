@@ -350,14 +350,14 @@ Cờ (mỗi cờ có mức độ và câu chữ cố định):
 
 | Cờ | Điều kiện | Mức | Câu hiển thị |
 |---|---|---|---|
-| F1 Pin có thể đã được thay | `batt_start` (hoặc `batt_serial_date`) > `model_release` + 24 tháng | `[i]` | "Pin trẻ hơn đời máy khá nhiều, có thể đã được thay sau khi máy sản xuất. Thay pin chính hãng là bình thường; hỏi người bán hoá đơn/nơi thay." |
+| F1 Pin có thể đã được thay | `batt_start` (hoặc `batt_serial_date`) > `model_release` + 24 tháng | `[i]` | "Pin trẻ hơn đời máy khá nhiều: đã được thay, hoặc máy được sản xuất/bán ra rất lâu sau khi đời máy ra mắt. Cả hai đều bình thường; hỏi người bán là trường hợp nào, hoá đơn/nơi thay." |
 | F2 Pin có vẻ không khớp với máy hoặc với chính nó | `batt_start` < `model_release` − 6 tháng; **hoặc** \|`batt_start` − `batt_serial_date`\| > 12 tháng; **hoặc** `CycleCount` < `CycleCountLastQmax` | `[!]` | "Thông số pin không khớp nhau (ngày/bộ đếm). Có thể là pin từ máy khác hoặc dữ liệu pin đã bị chỉnh. Nên kiểm tra tại trung tâm." |
 | F3 Chu kỳ sạc thấp so với độ chai | `CycleCount` < 100 **và** `health` < 85%, **hoặc** `CycleCount` rất thấp (< 30) trong khi `batt_start` cách đây > 2 năm | `[!]` | "Pin chai nhiều nhưng số chu kỳ sạc rất thấp. Số chu kỳ có thể đã bị đặt lại, hoặc máy cắm sạc liên tục." |
 | F4 SSD làm việc nhiều so với số chu kỳ pin | `fdw` ≥ 50 **và** `CycleCount` < 50 | `[i]`/`[!]` | "SSD đã ghi khối lượng lớn so với số chu kỳ sạc của pin. Hoặc pin mới được thay, hoặc máy chủ yếu cắm điện, hoặc số chu kỳ đã bị chỉnh." |
 | F5 SSD hoặc bo mạch có thể đã thay | `batt_start` cách đây > 2 năm **và** DUW < 1 TB **và** Power Cycles < 50 | `[i]` | "Pin đã dùng lâu nhưng SSD gần như mới. Bo mạch/SSD có thể đã được thay (trên macOS 26+ xem Parts & Service)." |
 | F6 Máy đã xoá/cài lại | `setup_date` > max(`batt_start`, `model_release`) + 3 tháng | `[i]` | "Máy đã được xoá/cài lại; ngày cài đặt không phải ngày mua." |
 | F7 Sức khoẻ SSD | Critical Warning ≠ 0, hoặc Spare < Threshold, hoặc % Used ≥ 80, hoặc Media Errors > 0; hoặc `SMART Status: Failing` ở bất kỳ ổ trong nào (`diskutil list internal physical`: Fusion Drive có hai ổ) | `[X]` / `[!]` | "SSD báo cảnh báo sức khoẻ (theo chính SSD)." |
-| F8 Pin hỏng | `Condition` ≠ Normal, hoặc `PermanentFailureStatus` ≠ 0 | `[!]` | "macOS báo pin cần bảo dưỡng." |
+| F8 Pin hỏng | `Condition` ≠ Normal, hoặc `PermanentFailureStatus` ≠ 0; hoặc MacBook (theo tên hay Model Identifier) mà `pmset -g batt` không thấy pin | `[!]` | "macOS báo pin cần bảo dưỡng." |
 | F9 Khoá / quản lý | Activation Lock Enabled; MDM/DEP Yes; SIP tắt, hoặc tắt một phần (câu riêng) | `[X]` | "Máy đang bị khoá/quản lý bởi tổ chức khác. Không nên mua cho tới khi người bán gỡ." |
 | F0 Thiếu dữ liệu | thiếu trường nào thì bỏ cờ liên quan | `[i]` | "Không đọc được X trên bản macOS/chip này, nên bỏ qua kiểm tra Y." |
 
