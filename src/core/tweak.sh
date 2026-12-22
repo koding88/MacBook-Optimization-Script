@@ -288,6 +288,13 @@ tw_same() {
     awk -v a="$1" -v b="$2" 'BEGIN { d = a - b; exit !(d < 1e-9 && d > -1e-9) }'
 }
 
+# tw_same_word <a> <b> — equal but for upper and lower case (JPG is jpg).
+# Not for a write or its undo: those stay exact.
+tw_same_word() {
+    [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" \
+        == "$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" ]]
+}
+
 tw_is() { # tw_is <id> <value>
     local c
     c=$(tw_get "$1")
@@ -302,10 +309,8 @@ tw_is() { # tw_is <id> <value>
 # 0.2, autohide-time-modifier 0.5) are slower, and the others are not known.
 tw_good() {
     tw_same "$1" "$TW_WANT" && return 0
-    # Screenshot type JPG is jpg. Only here: a write and its undo stay exact.
     if [[ "$TW_TYPE" == string ]]; then
-        [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" \
-            == "$(printf '%s' "$TW_WANT" | tr '[:upper:]' '[:lower:]')" ]]
+        tw_same_word "$1" "$TW_WANT"
         return
     fi
     [[ "$TW_TYPE" == float || "$TW_TYPE" == int ]] || return 1

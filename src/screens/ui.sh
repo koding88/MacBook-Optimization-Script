@@ -466,6 +466,17 @@ pf_write() { # pf_write <file> — PF_BODY to it, then read back
     [[ "$(cat "$1" 2>/dev/null)" == "${PF_BODY%$'\n'}" ]]
 }
 
+# pf_free <file.txt> — that path, or with -2, -3… when it is taken: a second
+# file made in the same minute never replaces the first
+pf_free() {
+    local f="$1" n=1
+    while [[ -e "$f" || -L "$f" ]]; do
+        n=$(( n + 1 ))
+        f="${1%.txt}-$n.txt"
+    done
+    printf '%s' "$f"
+}
+
 pf_export() {
     local name file rc ok
     act_open "$(t K_pf_ex_body)"
@@ -474,11 +485,11 @@ pf_export() {
     # As the diagnostic report: the Desktop can be refused, macopt's own
     # folder works (Import looks in both).
     name="macopt-profile-$(date +%Y%m%d-%H%M).txt"
-    file="$HOME/Desktop/$name"
+    file=$(pf_free "$HOME/Desktop/$name")
     task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" pf_write "$file"
     rc=$?
     if (( rc != 0 )); then
-        file="$STATE_DIR/$name"
+        file=$(pf_free "$STATE_DIR/$name")
         task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" pf_write "$file"
         rc=$?
     fi
@@ -559,7 +570,8 @@ pf_read() {
             cur=$(tw_cur "$id")
             if [[ "$cur" == "?" ]]; then
                 pf_skip "$(t "$TW_LABEL")" "$(t K_pf_w_cur)"
-            elif tw_same "$cur" "$v"; then
+            elif tw_same "$cur" "$v" || { [[ "$TW_TYPE" == string ]] && tw_same_word "$cur" "$v"; }; then
+                # Also JPG here and jpg in the file: the preview shows both as JPG.
                 PF_SAME=$(( PF_SAME + 1 ))
             else
                 PF_ID[${#PF_ID[@]}]="$id"

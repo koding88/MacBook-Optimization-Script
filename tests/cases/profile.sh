@@ -30,7 +30,7 @@ flat() { sed "s/│/ /g" <<< "$1" | tr -s "[:space:]" " "; }   # card borders ou
 has() { grep -qF -- "$1" <<< "$(flat "$2")"; }
 # A Mac's switches: <domain> <key> <value> per line.
 mac() {
-    rm -rf "$D"; mkdir -p "$D"
+    rm -rf "${CASE_OUT:?}/defaults"; mkdir -p "$D"
     while read -r d k v; do
         [[ -n "$d" ]] || continue
         mkdir -p "$D/$d"; printf '%s' "$v" > "$D/$d/$k"
@@ -45,7 +45,7 @@ h=""; [[ "${1:-}" == -currentHost ]] && { h="host:"; shift; }
 [[ -z "$h" && "${2:-}" == host:* ]] && {
     if [[ -n "${3:-}" ]]; then echo "The domain/default pair of ($2, $3) does not exist"; else echo "Domain $2 does not exist"; fi >&2
     exit 1; }
-d="$CASE_OUT/defaults/$h${2:-}"
+d="${CASE_OUT:?}/defaults/$h${2:-}"
 case "${1:-}" in
     read)
         if [[ -z "${3:-}" ]]; then
@@ -106,7 +106,7 @@ check "export: card gives the count and the left-out count" \
     eval 'has "$(printf "$(txt K_pf_ex_ok)" "$n")" "$out" && has "~/Desktop/${f##*/}" "$out" && has "$(printf "$(txt K_pf_ex_left)" "$left")" "$out"'
 check "export: changed nothing" eval '! writes && ! called "^killall"'
 check "export: history rc 0" eq "$(last_rc K_it_profile)" 0
-cp "$f" "$CASE_OUT/a.txt"; rm -f "$f"
+cp "$f" "$CASE_OUT/a.txt"; rm -f "${CASE_OUT:?}/home/Desktop"/macopt-profile-*.txt
 
 # The Desktop refused: macopt's own folder.
 chmod 500 "$HOME/Desktop"
@@ -116,14 +116,30 @@ check "Desktop refused: saved in macopt's folder" eval 'ls "$MACOPT_STATE_DIR"/m
 out=$(pf 'PLAT_OS=1400; pf_import' <<< $'0\n')
 g=$(ls "$MACOPT_STATE_DIR"/macopt-profile-*.txt 2>/dev/null | head -1)
 check "Desktop refused: Import lists the file in macopt's folder" eval '[[ -n "$g" ]] && has "${g##*/}" "$out"'
-rm -f "$MACOPT_STATE_DIR"/macopt-profile-*.txt
+rm -f "${CASE_OUT:?}/state"/macopt-profile-*.txt
 
 # The file read back is not what was meant (its last line lost): not done.
 # (file_write is the fake here, so History, written with it too, is not read.)
 out=$(pf 'PLAT_OS=1400; file_write() { sed "\$d" > "$1"; }; pf_export' <<< $'\n')
 check "read-back differs: not reported as done" \
     eval 'has "$(txt K_failed)" "$out" && ! has "$(txt K_done)" "$out"'
-rm -f "$HOME/Desktop"/macopt-profile-*.txt "$MACOPT_STATE_DIR"/macopt-profile-*.txt
+rm -f "${CASE_OUT:?}/home/Desktop"/macopt-profile-*.txt "${CASE_OUT:?}/state"/macopt-profile-*.txt
+
+# A second export in the same minute is a file of its own; so is a second
+# diagnostic report. Also in macopt's folder, when the Desktop is refused.
+pf 'PLAT_OS=1400
+    date() { if [[ "$1" == +%Y%m%d-%H%M ]]; then echo 20260101-1200; else command date "$@"; fi; }
+    report_body() { echo report; }
+    pf_export; defaults write com.apple.dock autohide -bool 0; pf_export
+    screen_report; screen_report
+    for f in profile report; do : > "$STATE_DIR/macopt-$f-20260101-1200.txt"; done
+    chmod 500 "$HOME/Desktop"; pf_export; screen_report; chmod 700 "$HOME/Desktop"' <<< $'\n\n\n\n\n\n' > /dev/null
+four="macopt-profile-20260101-1200-2.txt macopt-profile-20260101-1200.txt macopt-report-20260101-1200-2.txt macopt-report-20260101-1200.txt "
+check "twice in a minute: two files each" eq "$(cd "$HOME/Desktop" && LC_ALL=C ls | tr '\n' ' ')" "$four"
+check "... and in macopt's folder" eq "$(cd "$MACOPT_STATE_DIR" && LC_ALL=C ls macopt-*.txt | tr '\n' ' ')" "$four"
+check "twice in a minute: the first export as it was" eq "$(cd "$HOME/Desktop" && grep -h '^tw dock.autohide ' macopt-profile-20260101-1200{,-2}.txt | tr '\n' ' ')" \
+    "tw dock.autohide 1 tw dock.autohide 0 "
+rm -f "${CASE_OUT:?}/home/Desktop"/macopt-*.txt "${CASE_OUT:?}/state"/macopt-*.txt
 
 # Nothing readable (defaults refuses everything): no file, said so.
 mv "$FAKE/defaults" "$CASE_OUT/defaults.fake"
@@ -134,7 +150,7 @@ mv "$CASE_OUT/defaults.fake" "$FAKE/defaults"
 
 # ---------------------------------------------------------------- Mac B
 # Another Mac, another home: spaces, an apostrophe, Vietnamese and Chinese.
-H2="$CASE_OUT/Người dùng's 设置"
+H2="${CASE_OUT:?}/Người dùng's 设置"
 mkdir -p "$H2/Downloads" "$H2/Desktop"
 P="$H2/Downloads/macopt-profile Tiến's 配置.txt"
 cp "$CASE_OUT/a.txt" "$P"
@@ -224,7 +240,7 @@ B="$H2/Desktop/macopt-profile-bad.txt"
     printf 'tw dock.show-recents 0'                        # no newline at the end
 } > "$B"
 printf 'maybe' > "$D/com.apple.finder/ShowStatusBar" 2>/dev/null || { mkdir -p "$D/com.apple.finder"; printf 'maybe' > "$D/com.apple.finder/ShowStatusBar"; }
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 out=$(pf "HOME=\"$H2\"; PLAT_OS=1400; pf_apply \"$B\"" <<< $'\n')
 check "bad: made on macOS 15 (CRLF read)" eval 'has "macOS 15" "$out"'
 check "bad: two rows to change (autohide, show-recents)" eq "$(grep -cE '^  \[[1-9][0-9]*\]  ' <<< "$out" | tr -d ' ')" 2
@@ -260,7 +276,7 @@ NSGlobalDomain KeyRepeat 6
 EOF
 X="$CASE_OUT/range.txt"
 printf 'macopt-profile 1\ntw dock.autohide-delay 9999999999999.9\ntw dock.autohide-time-modifier 86400\ntw g.InitialKeyRepeat 0\ntw g.KeyRepeat 1\ntw dock.expose-animation-duration 0.5\n' > "$X"
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 out=$(pf "PLAT_OS=1400; pf_apply \"$X\"" <<< $'\n')
 for k in K_dk_delay K_dk_speed K_fd_delay K_fd_repeat; do
     check "range: $k from the file not allowed" eval 'grep -A1 -F "$(txt $k)" <<< "$out" | grep -qF "$(txt K_pf_w_value)"'
@@ -280,7 +296,7 @@ mac <<'EOF'
 com.apple.dock autohide-delay 1000
 NSGlobalDomain KeyRepeat 1
 EOF
-rm -f "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "${CASE_OUT:?}/state/saved.tsv"
 pf "PLAT_OS=1400; tw_run set dock.autohide-delay g.KeyRepeat" <<< $'\n' > /dev/null
 check "range: originals 1000 and 1 kept" eq "$(kept tw.dock.autohide-delay) $(kept tw.g.KeyRepeat)" "1000 1"
 check "range: macopt's values written" eq "$(val com.apple.dock autohide-delay) $(val NSGlobalDomain KeyRepeat)" "0 2"
@@ -289,10 +305,10 @@ check "range: undo puts 1000 and 1 back" eq "$(val com.apple.dock autohide-delay
 pf 'PLAT_OS=1400; pf_export' <<< $'\n' > /dev/null
 g=$(ls "$HOME/Desktop"/macopt-profile-*.txt 2>/dev/null | head -1)
 check "range: Export leaves 1000 and 1 out" eval '[[ -f "$g" ]] && ! grep -qE "^tw (dock\.autohide-delay|g\.KeyRepeat) " "$g"'
-rm -f "$HOME/Desktop"/macopt-profile-*.txt "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "${CASE_OUT:?}/home/Desktop"/macopt-profile-*.txt "${CASE_OUT:?}/state/saved.tsv"
 
 # Not a profile, too big, unreadable: nothing changes.
-rm -f "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "${CASE_OUT:?}/state/saved.tsv"
 printf 'tw dock.autohide 0\n' > "$CASE_OUT/nohead.txt"
 { printf 'macopt-profile 2\n'; printf 'tw dock.autohide 0\n'; } > "$CASE_OUT/v2.txt"
 { printf 'macopt-profile 1\n'; head -c 70000 /dev/zero | tr '\0' '#'; } > "$CASE_OUT/big.txt"
@@ -314,14 +330,15 @@ check "no file: said where to put one" eval 'has "$(txt K_pf_im_nofile)" "$out"'
 # Nothing to change: the closing line follows the real counts.
 mac <<'EOF'
 com.apple.dock autohide 1
+com.apple.screencapture type JPG
 EOF
 printf 'macopt-profile 1\n' > "$CASE_OUT/hdr.txt"
-printf 'macopt-profile 1\ntw dock.autohide 1\nbad line\n' > "$CASE_OUT/one.txt"
+printf 'macopt-profile 1\ntw dock.autohide 1\ntw shot.type jpg\nbad line\n' > "$CASE_OUT/one.txt"
 out=$(pf "PLAT_OS=1400; pf_apply \"$CASE_OUT/hdr.txt\"" <<< $'\n')
 check "header only: no switch in it, nothing said to be listed" \
     eval 'has "$(txt K_pf_empty)" "$out" && ! has "$(txt K_pf_none_left)" "$out"'
 out=$(pf "PLAT_OS=1400; pf_apply \"$CASE_OUT/one.txt\"" <<< $'\n')
-check "one row as here, one bad line: matches" \
+check "two rows as here (JPG is jpg), one bad line: matches" \
     eval 'has "$(txt K_pf_none)" "$out" && ! has "$(txt K_pf_none_left)" "$out"'
 
 # The save for undo fails: nothing is written, rc 1.
@@ -333,7 +350,7 @@ out=$(pf "HOME=\"$H2\"; PLAT_OS=1400; pf_apply \"$P\"" <<< $'a\n\n')
 chmod 600 "$MACOPT_STATE_DIR/saved.tsv"
 check "failed save: said so, nothing written" eval 'has "$(txt K_tw_e_save)" "$out" && ! writes'
 check "failed save: history rc 1" eq "$(last_rc K_it_profile)" 1
-rm -f "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "${CASE_OUT:?}/state/saved.tsv"
 
 # Liquid Glass: on 26 the same warning and question as its own screen.
 printf 'macopt-profile 1\ntw g.com.apple.SwiftUI.DisableSolarium 1\n' > "$CASE_OUT/glass.txt"
@@ -351,7 +368,7 @@ check "glass on 26: y sets it, kept for undo" \
 mac <<'EOF'
 com.apple.dock autohide 0
 EOF
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 out=$(pf "HOME=\"$H2\"; PLAT_OS=1400; pf_apply \"$P\"" <<< $'9\n*\n0\n')
 check "bad pick: asked again, nothing written" eval 'has "$(txt K_jk_bad)" "$out" && ! writes'
 
@@ -374,7 +391,7 @@ mac <<'EOF2'
 com.apple.dock autohide 0
 EOF2
 printf 'macopt-profile 1\ntw ua.reduceMotion 1\ntw dock.autohide 1\n' > "$CASE_OUT/ua.txt"
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 out=$(pf "PLAT_OS=1400; pf_apply \"$CASE_OUT/ua.txt\"" <<< $'a\n\n')
 check "refused write: said what to do" eval 'has "$(txt K_an_ua_fail)" "$out"'
 check "refused write: history rc 1" eq "$(last_rc K_it_profile)" 1
@@ -400,6 +417,6 @@ check "escape in a file name: listed without it" \
 mac <<'EOF2'
 com.apple.dock autohide 0
 EOF2
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 pf "HOME=\"$H2\"; PLAT_ARCH=intel; PLAT_OS=1500; pf_apply \"$P\"" <<< $'1\n\n' > /dev/null
 check "Intel on 15: row 1 set and kept" eq "$(val com.apple.dock autohide) $(kept tw.dock.autohide)" "true 0"
