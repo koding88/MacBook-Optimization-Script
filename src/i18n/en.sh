@@ -661,6 +661,7 @@ K_um_f9_lock="Activation Lock is on: only the owner's Apple Account can turn it 
 K_um_f9_mdm="This Mac is enrolled in, or assigned to, an organisation's management. Do not buy until the seller has it released."
 K_um_f9_hosts="/etc/hosts blocks Apple's enrollment servers, a common trace of an MDM bypass. Ask the seller whether the Mac ever belonged to a company or school."
 K_um_f9_sip="System Integrity Protection is off. Ask why; it should be on for a normal Mac."
+K_um_f9_sip_part="System Integrity Protection is partly off. Ask the seller why; it should be fully on for a normal Mac."
 K_um_ssd_health="Health"
 K_um_ssd_h="%s%% worn · spare %s%% · %s media errors"
 K_um_ssd_err="Media errors"

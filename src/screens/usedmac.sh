@@ -93,8 +93,9 @@ um_draw() {
         adv "$C_YELLOW" "$(t K_um_f9_hosts)"
     fi
     case "$SEC_SIP" in
-        off|custom) mon_row "SIP" "$(st "$C_YELLOW" "$(t K_st_off)")"; adv "$C_YELLOW" "$(t K_um_f9_sip)" ;;
-        on)         mon_row "SIP" "$(st "$C_GREEN" "$(t K_st_on)")" ;;
+        off)    mon_row "SIP" "$(st "$C_YELLOW" "$(t K_st_off)")"; adv "$C_YELLOW" "$(t K_um_f9_sip)" ;;
+        custom) mon_row "SIP" "$(st "$C_YELLOW" "$(t K_sec_sip_custom)")"; adv "$C_YELLOW" "$(t K_um_f9_sip_part)" ;;
+        on)     mon_row "SIP" "$(st "$C_GREEN" "$(t K_st_on)")" ;;
     esac
 
     # ---- SSD, or the hard disk of a Mac without one
