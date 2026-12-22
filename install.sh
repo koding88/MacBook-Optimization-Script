@@ -22,6 +22,7 @@
 # Everything runs from main() at the end, so a download cut short does
 # nothing.
 set -u
+[[ -n "${HOME:-}" ]] || { unset HOME; export HOME=~; }   # not set: the account's home
 
 REPO=koding88/MacBook-Optimization-Script
 MACOPT_INSTALL_VERSION=""   # a release's own copy names its version here
