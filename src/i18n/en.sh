@@ -557,7 +557,7 @@ K_sec_boot="Secure Boot"
 K_fix_boot="Startup security is not at Full Security, so older or unsigned system software can load. If that was not on purpose, choose Full Security in Recovery › Startup Security Utility."
 
 # ---------------------------------------------------------------- network
-K_it_netq_d="Speed and responsiveness, about 20 s"
+K_it_netq_d="~20 s, uses data"
 K_it_netinfo_d="DNS in use, ports, VPN, proxy"
 K_nq_body="Runs Apple's networkQuality test: about 20 seconds, and it downloads and uploads a few hundred megabytes on a fast line."
 K_nq_run="Measuring the connection"
