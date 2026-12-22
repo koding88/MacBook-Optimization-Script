@@ -27,7 +27,7 @@ app "saved_set tcp.delayed_ack 2 && saved_set tcp.boot $U" < /dev/null
 : > "$CASE_OUT/uuid.fail"
 check "delayed_ack: kept when only the boot time reads" eq "$(app 'tcp_kept; echo $?' < /dev/null)" 0
 check "delayed_ack: the record still there" eq "$(app 'saved_get tcp.delayed_ack' < /dev/null)" 2
-rm -f "$CASE_OUT/uuid.fail"
+rm -f "${CASE_OUT:?}/uuid.fail"
 printf '%s\n' 99999999-1111-2222-3333-444444444444 > "$CASE_OUT/uuid"
 check "delayed_ack: another boot's UUID still drops it" eq "$(app 'tcp_kept; echo $?' < /dev/null)" 1
 check "delayed_ack: and the record is gone" eq "$(app 'saved_get tcp.delayed_ack || echo none' < /dev/null)" none
@@ -35,7 +35,7 @@ check "delayed_ack: and the record is gone" eq "$(app 'saved_get tcp.delayed_ack
 app "saved_set tcp.delayed_ack 2" < /dev/null
 : > "$CASE_OUT/uuid.fail"
 check "delayed_ack: no boot kept, dropped" eq "$(app 'tcp_kept; echo $?' < /dev/null)" 1
-rm -f "$CASE_OUT/uuid.fail"
+rm -f "${CASE_OUT:?}/uuid.fail"
 
 # .DS_Store: the write works, every read after it fails (ds.noread).
 cp "$FAKE/defaults" "$FAKE/defaults.base"
@@ -48,7 +48,7 @@ check ".DS_Store: the write went through" called '^defaults write com.apple.desk
 check ".DS_Store: the check could not read it (failed)" eq "$(last_rc K_it_ds)" 1
 check ".DS_Store: the undo record kept" eq "$(app 'saved_get ds.network' < /dev/null)" absent
 # A refused write still leaves nothing to undo.
-rm -f "$CASE_OUT/ds.noread" "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "${CASE_OUT:?}/ds.noread" "${CASE_OUT:?}/state/saved.tsv"
 fake defaults '
 [[ "${1:-}" == write ]] && exit 1
 exec "$FAKE/defaults.base" "$@"'
