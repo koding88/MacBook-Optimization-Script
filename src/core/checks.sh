@@ -731,10 +731,10 @@ cr_read() {
 
 # ---------------------------------------------------------------- Electron on macOS 26
 # el_scan [dir...] — Electron apps whose framework still overrides AppKit's
-# private _cornerMask, which makes WindowServer use the GPU heavily on macOS 26
-# (electron#48311). Checked by content: the version alone gives false alarms
-# (an old Electron 22 app has no _cornerMask, LOCAL). EL_BAD[] "name|version",
-# EL_FIXED (Electron apps without it).
+# private _cornerMask, which makes WindowServer use the GPU heavily on macOS
+# 26.0 and 26.1 (electron#48311). Checked by content: the version alone gives
+# false alarms (an old Electron 22 app has no _cornerMask, LOCAL). EL_BAD[]
+# "name|version", EL_FIXED (Electron apps without it).
 el_scan() {
     local app fw ver
     EL_BAD=(); EL_FIXED=0

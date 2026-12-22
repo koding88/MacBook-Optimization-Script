@@ -297,7 +297,7 @@ K_th_measure="Đang đo trong một giây"
 
 K_slow_found="Điều đáng chú ý lúc này"
 K_slow_p_kernel="Không phải nguyên nhân: macOS giành bớt CPU của các app để máy hạ nhiệt (Apple support 102172). Hãy tìm thứ đang làm máy nóng."
-K_slow_p_ws="Vẽ mọi thứ trên màn hình. Tăng khi mở nhiều cửa sổ, màn hình lớn, hoặc app vẽ lại liên tục; trên macOS 26, app Electron cũ là nguyên nhân đã biết."
+K_slow_p_ws="Vẽ mọi thứ trên màn hình. Tăng khi mở nhiều cửa sổ, màn hình lớn, hoặc app vẽ lại liên tục; trên macOS 26.0 và 26.1, app Electron cũ là nguyên nhân đã biết."
 K_slow_p_spot="Spotlight đang lập chỉ mục. Việc này thường kéo dài vài giờ sau khi cập nhật macOS hoặc chép nhiều file, rồi tự dừng."
 K_slow_p_photos="Ảnh đang phân tích thư viện, thường sau khi cập nhật. Tự dừng."
 K_slow_p_cloud="iCloud hoặc dịch vụ đám mây khác đang đồng bộ."
@@ -635,11 +635,12 @@ K_fo_as="Tắt máy. Giữ nút nguồn tới khi hiện \"Loading startup optio
 K_fo_intel="Bật hoặc khởi động lại máy, giữ ngay phím Shift tới khi hiện màn hình đăng nhập. Máy có mật khẩu firmware không vào được Safe Mode."
 K_fo_after="Khởi động lại bình thường từ menu Apple. Nếu hết lỗi thì nguyên nhân là cache. Nếu lỗi quay lại, thủ phạm thường là một mục khởi động cùng máy hoặc font mới cài; gỡ font mới trong Font Book rồi thử lại."
 
-K_it_electron_d="App làm macOS 26 bị giật"
-K_el_bad="Vẫn còn lỗi"
-K_el_fix="Hãy cập nhật các app này: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 trở lên đã hết lỗi. Nếu app chưa có bản mới, thoát app khi không cần là hết giật."
+K_it_electron_d="App làm macOS 26.0 và 26.1 bị giật"
+K_el_bad="App còn mã Electron cũ"
+K_el_fix="Hãy cập nhật các app này: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 trở lên đã hết lỗi. Nếu app chưa có bản mới, trên macOS 26.0 và 26.1 chỉ cần thoát app khi không dùng là hết giật."
+K_el_262="Theo báo chí, macOS 26.2 đã sửa lỗi giật này trong hệ thống, nên trên máy này danh sách chỉ để tham khảo. Nếu máy vẫn chậm, hãy tìm thêm nguyên nhân khác."
 K_el_none="Không thấy app Electron nào bị lỗi (đã kiểm tra %s app Electron)."
-K_el_note="App Electron ghi đè một hàm riêng của macOS làm WindowServer dùng GPU rất nhiều trên macOS 26, khiến cả máy giật (electron#48311). Đã kiểm tra /Applications và ~/Applications, theo nội dung framework."
+K_el_note="App Electron ghi đè một hàm riêng của macOS làm WindowServer dùng GPU rất nhiều trên macOS 26.0 và 26.1, khiến cả máy giật (electron#48311). Đã kiểm tra /Applications và ~/Applications, theo nội dung framework."
 
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Chế độ đang dùng và mọi kích thước, kể cả HiDPI"

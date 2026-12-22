@@ -137,3 +137,13 @@ out=$(pd screen_periodic <<< $'1\ny\n\n0\n')
 check "periodic: a log not written: rc not 0" eval '[[ "$(last_rc K_it_periodic)" != 0 ]]'
 # The card cuts the long path: the whole line is in the step's log.
 check "periodic: names the log" grep -q "/weekly.out was not written" "$TMPDIR/task.log"
+
+# ---- Laggy Electron apps: one app whose Electron still has the old code.
+EF="$CASE_OUT/home/Applications/Example.app/Contents/Frameworks/Electron Framework.framework"
+mkdir -p "$EF/Resources"; printf 'x _cornerMask x' > "$EF/Electron Framework"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 37.2.0' "$EF/Resources/Info.plist" > /dev/null
+out=$(app 'el_scan "$HOME/Applications"; PLAT_OS=2601; el_draw; echo "== 26.2"; PLAT_OS=2602; el_draw' < /dev/null)
+check "Electron: the app is listed on 26.1 and 26.2" eq "$(grep -c "Example .*Electron 37.2.0" <<< "$out")" 2
+names_262() { tr '\n' ' ' | tr -s ' ' | grep -c 'macOS 26\.2'; }
+check "Electron: the fix reported for 26.2 is told from 26.2 on" \
+    eq "$(names_262 <<< "${out%%== 26.2*}") $(names_262 <<< "${out#*== 26.2}")" "0 1"
