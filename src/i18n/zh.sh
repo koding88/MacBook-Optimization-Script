@@ -135,6 +135,7 @@ K_hint_pick="输入编号后按 Enter"
 K_bad_key="没有对应此按键的项目。"
 K_lang_saved="语言已设为中文"
 K_lang_hint="之后可按 L 更改。"
+K_lang_unsaved="语言未能保存（%s）：仅在退出前有效。"
 
 K_stat_disk="磁盘"
 K_stat_mem="内存"
