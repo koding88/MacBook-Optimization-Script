@@ -6,7 +6,8 @@
 # rows are greyed below macOS 15 (15.1 for the top edge, 11 for grouping) and
 # typing their number changes nothing; a value macopt does not understand, a
 # save that fails and a write that fails change nothing and keep no record;
-# Put everything back finds both screens; no row is recommended.
+# Put everything back finds both screens; no row is recommended. A switch a
+# configuration profile sets too says so on its card.
 
 . tests/fake.sh
 # The stock fake lists file names for a whole domain, which no macOS does;
@@ -18,7 +19,7 @@ h=""; [[ "${1:-}" == -currentHost ]] && { h="host:"; shift; }
 [[ -z "$h" && "${2:-}" == host:* ]] && {
     if [[ -n "${3:-}" ]]; then echo "The domain/default pair of ($2, $3) does not exist"; else echo "Domain $2 does not exist"; fi >&2
     exit 1; }
-d="$CASE_OUT/defaults/$h${2:-}"
+d="${CASE_OUT:?}/defaults/$h${2:-}"
 case "${1:-}" in
     read)
         if [[ -z "${3:-}" ]]; then
@@ -126,6 +127,33 @@ check "capitalization: 1 kept" eq "$(kept tw.g.NSAutomaticCapitalizationEnabled)
 fd 'tw_run restore g.NSAutomaticCapitalizationEnabled' <<< $'\n' > /dev/null
 check "capitalization: 1 back" eq "$(cat "$G/NSAutomaticCapitalizationEnabled")" 1
 
+# A configuration profile also sets two of three switches, one in the file
+# macOS keeps for every user, one in this user's: the card names those two,
+# after the undo and when a switch failed as well, and so does the .DS_Store
+# screen. A file that is no plist names nothing.
+M="$CASE_OUT/managed"; mkdir -p "$M/$(id -un)"
+managed() { printf '<plist version="1.0"><dict><key>%s</key><true/></dict></plist>\n' "$2" > "$M/$1.plist"; }
+managed com.apple.dock mru-spaces
+managed "$(id -un)/.GlobalPreferences" NSAutomaticQuoteSubstitutionEnabled
+managed com.apple.desktopservices DSDontWriteNetworkStores
+printf 'ShowPathbar\n' > "$M/com.apple.finder.plist"
+three="g.NSAutomaticQuoteSubstitutionEnabled g.NSAutomaticDashSubstitutionEnabled dock.mru-spaces"
+out=$(fd "TW_MANAGED_DIR='$M'
+    tw_run set $three; tw_run restore $three; TW_LATER=''; tw_finish 1 K_act_undo
+    CUR_G=4; CUR_ITEM=K_it_ds; ds_apply; ds_undo
+    tw_managed com.apple.finder ShowPathbar; echo no-plist=\$?" <<< $'\n\n\n\n\n')
+flat=$(sed 's/│/ /g' <<< "$out" | tr -s '[:space:]' ' ')   # wrapped in a card
+check "profile: the cards name the two switches it sets" eq "$(grep -oF "also sets: Smart quotes, Rearrange Spaces by recent use. The change may have no effect." <<< "$flat" | wc -l | tr -d ' ')" 3
+check "profile: both .DS_Store cards say so" eq "$(grep -oF "also sets: .DS_Store on network drives. The change may have no effect." <<< "$flat" | wc -l | tr -d ' ')" 2
+check "profile: a file that is no plist sets nothing" eval '[[ "$out" == *no-plist=1 ]]'
+
+# s on the Animations screen: Reduce Motion has a pane of its own since
+# macOS 26 (open is a fake here).
+fake open 'exit 0'
+out=$(app 'CUR_G=5; CUR_ITEM=K_it_anim; for PLAT_OS in 1500 2600; do tw_open_ua; done' <<< $'\n\n')
+check "s: under Display on 15, under Motion on 26" \
+    eval 'tr -s "[:space:]" " " <<< "$out" | grep -q "Reduce Motion and Reduce Transparency are under Display.*Reduce Motion is under Motion, Reduce Transparency under Display"'
+
 # Mission Control: rows 5 and 6 restart the Dock.
 : > "$CALLS"
 wn screen_windows <<< $'6\n\n5\n\n0\n' > /dev/null
@@ -162,7 +190,7 @@ check "10.15 Intel: Spaces order and typing usable" \
     eq "$(app 'PLAT_ARCH=intel; PLAT_OS=1015; tw_ok dock.mru-spaces; printf %s $?; tw_ok g.NSAutomaticDashSubstitutionEnabled; printf %s $?' < /dev/null)" 00
 
 # A value macopt does not understand: left alone, nothing kept.
-printf maybe > "$D/mru-spaces"; rm -f "$MACOPT_STATE_DIR/saved.tsv"; : > "$CALLS"
+printf maybe > "$D/mru-spaces"; rm -f "${CASE_OUT:?}/state/saved.tsv"; : > "$CALLS"
 out=$(wn 'tw_run set dock.mru-spaces' <<< $'\n')
 check "unknown value: shown as such" eval 'grep -qF "$(txt K_tw_e_unknown)" <<< "$out"'
 check "unknown value: left alone" eq "$(cat "$D/mru-spaces")" maybe
@@ -178,11 +206,11 @@ check "failed save: nothing written" eval '! writes && [[ ! -e "$G/NSAutomaticDa
 check "failed save: history rc 1" eq "$(last_rc K_it_finder)" 1
 
 # The write fails (the key's file cannot be written): rc 1, no record left.
-rm -f "$MACOPT_STATE_DIR/saved.tsv"; mkdir -p "$G/NSAutomaticSpellingCorrectionEnabled"
+rm -f "${CASE_OUT:?}/state/saved.tsv"; mkdir -p "$G/NSAutomaticSpellingCorrectionEnabled"
 fd 'tw_run set g.NSAutomaticSpellingCorrectionEnabled' <<< $'\n' > /dev/null
 check "failed write: history rc 1" eq "$(last_rc K_it_finder)" 1
 check "failed write: the record this run made is gone" eq "$(kept tw.g.NSAutomaticSpellingCorrectionEnabled)" ""
-rmdir "$G/NSAutomaticSpellingCorrectionEnabled"
+rmdir "${CASE_OUT:?}/defaults/NSGlobalDomain/NSAutomaticSpellingCorrectionEnabled"
 
 # Put everything back plans both screens from their records.
 printf 'tw.g.NSAutomaticPeriodSubstitutionEnabled\t1\ntw.wm.EnableTiledWindowMargins\tabsent\n' > "$MACOPT_STATE_DIR/saved.tsv"
