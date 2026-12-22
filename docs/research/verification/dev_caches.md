@@ -11,6 +11,7 @@
 **FACT**
 - Tài liệu cache của uv: "`uv cache prune` removes all _unused_ cache entries and all centralized project environments" và "`uv cache prune` is safe to run periodically, to keep the cache directory clean". https://docs.astral.sh/uv/concepts/cache/
 - Cùng trang: các lệnh `uv cache` sửa cache chờ khoá tới 5 phút khi một tiến trình uv khác đang chạy ("By default, those `uv cache` commands have a 5 min timeout"); `--force` bỏ qua khoá. https://docs.astral.sh/uv/concepts/cache/
+- "Unused" không phải là "không dự án nào dùng": `Cache::prune` xoá thư mục cấp một không thuộc bucket nào của bản uv đang chạy (bản cũ để lại), mọi môi trường và môi trường build tạm, rồi các archive và file không còn được trỏ tới từ trong cache. Không có dự án, venv hay lockfile nào được xét, nên gói ở định dạng hiện tại ở lại dù không dự án nào dùng. Đọc 2026-12-22. https://raw.githubusercontent.com/astral-sh/uv/main/crates/uv-cache/src/lib.rs
 - CLI reference có `uv cache dir` để in thư mục cache. https://docs.astral.sh/uv/reference/cli/
 - Nền tảng: macOS 13 trở lên được hỗ trợ chính thức. https://docs.astral.sh/uv/reference/policies/platforms/
 - Máy kiểm tra: không có `uv` (`command -v uv` rỗng).
@@ -52,7 +53,7 @@
 
 **Quyết định**
 - Thư mục được tính theo đúng thứ tự tài liệu: `HF_HUB_CACHE`, rồi `HUGGINGFACE_HUB_CACHE`, rồi `HF_HOME/hub`, rồi `XDG_CACHE_HOME/huggingface/hub`, rồi `~/.cache/huggingface/hub`. Lệnh chạy là `hf cache prune --yes --cache-dir <thư mục đó>`: thư mục được hiển thị, đo trước/sau và bị prune là **một**, kể cả khi hf tự tính khác macopt. Bản đầu của tính năng chỉ đọc `HF_HUB_CACHE`/`HF_HOME` và không truyền `--cache-dir`: reviewer cho thấy trên lệnh giả làm theo tài liệu rằng với `XDG_CACHE_HOME` hay `HUGGINGFACE_HUB_CACHE`, màn hình đo `~/.cache/huggingface/hub` còn hf prune thư mục khác ("Freed 0 B").
-- Dòng chỉ được đề nghị khi `hf cache prune --help` có cả `--dry-run` và `--cache-dir`. Cả lệnh dò lẫn lệnh prune chạy với `HF_HUB_DISABLE_UPDATE_CHECK=1`, như npm (`npm_config_update_notifier=false`) và Homebrew (`HOMEBREW_NO_AUTO_UPDATE=1`), để mở màn hình (cả trong walk) không hỏi PyPI.
+- Dòng chỉ được đề nghị khi `hf cache prune --help` có cả `--dry-run`, `--yes` và `--cache-dir`. Cả lệnh dò lẫn lệnh prune chạy với `HF_HUB_DISABLE_UPDATE_CHECK=1`, như npm (`npm_config_update_notifier=false`) và Homebrew (`HOMEBREW_NO_AUTO_UPDATE=1`), để mở màn hình (cả trong walk) không hỏi PyPI.
 
 **INFERENCE**
 - Đường dẫn trong biến bắt đầu bằng `~` (Python tự mở rộng) không bắt đầu bằng `/` nên dòng bị làm mờ ("không tìm thấy thư mục kho"): an toàn, không đoán.
@@ -60,7 +61,7 @@
 - Bản `huggingface_hub` cũ không có `cache prune` thì `hf cache prune --help` lỗi hoặc không có `--dry-run`: dòng bị làm mờ ("phiên bản quá cũ"). `--help` của CLI Python (typer/argparse) in trợ giúp rồi thoát trước khi chạy lệnh.
 
 **UNKNOWN**
-- Bản đầu tiên có `prune --dry-run`. Định dạng thật của `hf cache prune --help` (chỉ tìm chuỗi `--dry-run` và `--cache-dir`).
+- Bản đầu tiên có `prune --dry-run`. Định dạng thật của `hf cache prune --help` (chỉ tìm chuỗi `--dry-run`, `--yes` và `--cache-dir`).
 - `--help` có chạm tới việc kiểm tra cập nhật hay không (hf không có trên máy này); biến môi trường tắt nó trong mọi trường hợp.
 
 ## 4. Docker: build cache và image không tag
@@ -105,6 +106,7 @@
 - https://docs.astral.sh/uv/concepts/cache/
 - https://docs.astral.sh/uv/reference/cli/
 - https://docs.astral.sh/uv/reference/policies/platforms/
+- https://raw.githubusercontent.com/astral-sh/uv/main/crates/uv-cache/src/lib.rs
 - https://bun.com/docs/pm/cli/pm
 - https://bun.com/docs/pm/cli/prune.md
 - https://bun.com/docs/installation

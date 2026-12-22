@@ -75,11 +75,12 @@
 - `claude purge` xóa của một dự án: bản ghi và auto memory, `tasks/`, `debug/`, `file-history/` theo phiên, các dòng lời nhắc khớp trong `history.jsonl`, mục của dự án trong `~/.claude.json`; "Before v2.1.288, the command was `claude project purge`"; `--dry-run` chỉ in kế hoạch; khi xóa thật nó hỏi "… This can't be undone. [y/N]". Bỏ đường dẫn thì nó cho chọn dự án trong danh sách tương tác.
 - `CLAUDE_CONFIG_DIR` đổi thư mục `~/.claude`.
 - Máy kiểm tra: `claude` có; `claude purge --help` chạy được (khoảng 0,1 s), in mô tả và các cờ `--all`, `--dry-run`, `-i`, `-y`.
-- Codex: tài liệu chính thức chỉ nêu `history.jsonl` và các tùy chọn `history.max_bytes`/`persistence`; không có lệnh xóa phiên. https://learn.chatgpt.com/docs/config-file/config-advanced.md
+- Codex: trang cấu hình nêu `history.jsonl` và các tùy chọn `history.max_bytes`/`persistence`. https://learn.chatgpt.com/docs/config-file/config-advanced.md
+- Codex có lệnh xóa phiên: `codex delete <SESSION>` ("Permanently delete a saved interactive session by session ID or session name") và `/delete` ("Permanently delete the current session"), từ bản 0.140.0 (2026-06-15). Đọc 2026-12-22. https://learn.chatgpt.com/docs/developer-commands.md?surface=cli, https://github.com/openai/codex/releases/tag/rust-v0.140.0
 
 **Quyết định**
 - Claude Code: chỉ in tổng dung lượng `projects` và `file-history` (tên thư mục con mã hóa đường dẫn dự án nên không in), nói rõ đó không phải rác, và chỉ khi `claude purge --help` là trợ giúp của `claude purge` và có `--dry-run` (giới hạn 10 s) mới in `$ claude purge <thư mục dự án> --dry-run` cùng danh sách những gì lệnh thật xóa và rằng không hoàn tác được. Không có lệnh `claude` thì chỉ nói thiếu lệnh (thư mục có thể còn từ bản cài cũ); có `claude` mà trợ giúp không như trên thì nói bản này chưa có `claude purge`. macopt không chạy `claude purge`.
-- Codex: đo `${CODEX_HOME:-~/.codex}/sessions` và `archived_sessions` (bố cục chỉ nguồn cộng đồng, UNKNOWN), nói Codex không có lệnh xóa và macopt không xóa.
+- Codex: đo `${CODEX_HOME:-~/.codex}/sessions` và `archived_sessions` (bố cục chỉ nguồn cộng đồng, UNKNOWN), nêu `codex delete <phiên>` và `/delete` cùng bản đầu tiên có chúng, nói không hoàn tác được; macopt không chạy.
 
 ## 5. Không hoàn tác, không lưu gì
 
@@ -111,3 +112,4 @@
 - https://lmstudio.ai/docs/app/basics/download-model
 - https://code.claude.com/docs/en/claude-directory
 - https://learn.chatgpt.com/docs/config-file/config-advanced.md
+- https://learn.chatgpt.com/docs/developer-commands.md?surface=cli
