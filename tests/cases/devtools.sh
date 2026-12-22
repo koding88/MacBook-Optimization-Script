@@ -291,10 +291,13 @@ check "pnpm store prune: ran, what went measured" \
     eval '[[ ! -e "$PND/old" ]] && grep -qF "Freed 716.8 KB" <<< "$out"'
 check "pnpm: never downloads another version" eval '! called pnpm-would-download'
 
-# 6. Quick optimize does not ask any of them.
+# 6. Quick optimize asks only the tools it can offer: not pnpm and Go (a big
+# store takes seconds to measure), nor any of the newer rows.
+fake go 'printf "%s\n" "$HOME/go/pkg/mod"'
 seed
-app 'CUR_G=4; CUR_ITEM=K_it_devcache; qo_scan_dev' < /dev/null > /dev/null
-check "Quick optimize: uv, bun, hf and docker never run" eval '! grep -Eq "^(uv|bun|hf|docker) " "$CALLS"'
+out=$(app 'CUR_G=4; CUR_ITEM=K_it_devcache; QO_CHOSEN=(); QO_SLOW=""; QO_ID=(); qo_scan_dev; printf "%s\n" "${QO_SUB[0]}"' < /dev/null)
+check "Quick optimize: Homebrew offered" eval 'grep -qx "Homebrew · about 4MB" <<< "$out"'
+check "Quick optimize: pnpm, go, uv, bun, hf and docker never run" eval '! grep -E "^(pnpm|go|uv|bun|hf|docker) " "$CALLS"'
 
 # 7. Helpers: Docker's sizes, and a time limit that holds.
 check "dc_si_kb: GB, kB, B, refused" \
