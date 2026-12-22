@@ -95,6 +95,7 @@ el_draw() {
             mon_row "$(trunc_text "$(( MON_COL - 3 ))" "${e%%|*}")" "$(st "$C_YELLOW" "Electron ${e#*|}")"
         done
         printf '\n'
+        (( PLAT_OS >= 2602 )) && note "$(t K_el_262)"
         note "$(t K_el_fix)"
     elif ia_scan_part; then
         note "$(printf "$(t K_el_none)" "$EL_FIXED")"
