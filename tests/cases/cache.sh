@@ -114,7 +114,7 @@ expect Sẽ bị xóa hẳn
 expect com\.example\.macopttest\.a ·
 expect macopttest-plain ·
 expect 2 mục, tổng
-expect Có 1 mục không thuộc
+expect Có 2 mục không thuộc
 key y
 expect Hoàn tất
 key
