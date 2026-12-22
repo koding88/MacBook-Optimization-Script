@@ -237,7 +237,7 @@ os.execv("/bin/bash", ["bash", "-c", ". tests/fake.sh && app_load && eval \"$1\"
             printf . >> "$S/calls"; read -r n < "$S/calls"
             (( ${#n} == NTH )) && kill -INT 0
         }
-        for f in saved_get hd_file; do
+        for f in saved_get hd_file disp_width; do
             eval "real_$(declare -f "$f"); $f() { called_on $f \"\${1:-}\"; real_$f \"\$@\"; }"
         done
         '"$1" 2>&1
@@ -253,6 +253,19 @@ check "Put back, Ctrl-C as the second reads its kept value: still kept, quits wi
     eq "$rc $(tr '\t\n' '= ' < "$MACOPT_STATE_DIR/saved.tsv")$(last_rc K_it_sms)" "130 sms.value=0 "
 check "Put back, Ctrl-C as the second reads its kept value: named as not started" \
     eval '[[ "${out##*╭}" == *"Not started (Ctrl-C):"*"Hard drive protection"* ]]'
+# The first card is what is drawn first after a step.
+two; out=$(hit 'on disp_width 1; screen_restore_all' <<< $'y\n\n'); rc=$?
+check "Put back, Ctrl-C as a result card is drawn: recorded, quits with 130" eq "$rc $(last_rc K_it_pmode)" "130 0"
+check "Put back, Ctrl-C as a result card is drawn: the summary names what did not start" \
+    eval '[[ "${out##*╭}" == *"Not started (Ctrl-C):"*"Hard drive protection"* && "$out" != *"line "[0-9]* ]]'
+# Each part that measures its text, at the read of the width.
+out=$(hit '
+    act_trap_start
+    for c in "2 section" "1 kv" "1 mon_row" "2 mon_row" "1 box_top" "1 box_row" "2 box_row"; do
+        ( ACT_TRAP=0; act_trap_start; on disp_width ${c% *}; ${c#* } x y > /dev/null; echo "${c#* } $TASK_STOP" )
+    done' < /dev/null)
+check "Ctrl-C as a title or a row is drawn: macopt goes on" \
+    eq "$(tr '\n' ' ' <<< "$out")" "section 1 kv 1 mon_row 1 mon_row 1 box_top 1 box_row 1 box_row 1 "
 
 # The same at every other place that may forget a kept value: called as Put
 # everything back or Quick optimize does, with the signal at the read that
