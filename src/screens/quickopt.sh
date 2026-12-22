@@ -320,10 +320,15 @@ qo_do() {
         QO_LEFT[${#QO_LEFT[@]}]="$(t "$1") $G_SEP $(t K_qo_nomenu)"
         return 0
     fi
-    QO_DID=1
     shift
     ACT_RC=""; ACT_LEFT=0
-    "$@"
+    # Ctrl-C: no next action, also between two of one step.
+    (( TASK_STOP == 1 )) || "$@"
+    if (( TASK_STOP == 1 )) && [[ "$ACT_RC" == cancel || -z "$ACT_RC" ]]; then
+        qo_skip "$CUR_ITEM"
+        return 0
+    fi
+    QO_DID=1
     w=$(qo_where "$CUR_ITEM")
     case "$ACT_RC" in
         0)         (( ACT_LEFT == 0 )) || QO_PART[${#QO_PART[@]}]="$w" ;;
@@ -394,7 +399,10 @@ qo_fw() {
 # value changed since the scan is the one put back. A value that cannot be
 # read then is never changed: Put everything back could not return it.
 qo_skip() { # qo_skip <item key> [reason key] — a step left alone before it ran
-    QO_LEFT[${#QO_LEFT[@]}]="$(qo_where "$1")${2:+ $G_SEP $(t "$2")}"
+    local why="${2:-}"
+    # Ctrl-C also ends the command that was reading the value.
+    (( TASK_STOP == 1 )) && why=K_task_not_started
+    QO_LEFT[${#QO_LEFT[@]}]="$(qo_where "$1")${why:+ $G_SEP $(t "$why")}"
 }
 
 qo_run() { # qo_run <step>
@@ -508,20 +516,24 @@ qo_gone() {
 }
 
 qo_box_list() { # qo_box_list <text> <row>... — a heading and its rows in the box
-    local s
+    local s line
     ra_box_text "$1"
     shift
-    for s in "$@"; do box_row "  $(trunc_text "$(( W - 10 ))" "$s")"; done
+    for s in "$@"; do
+        wrap_text "$(( W - 10 ))" "$s"
+        for line in "${WRAPPED[@]}"; do box_row "  $line"; done
+    done
 }
 
 qo_summary() {
     printf '\n'
-    if (( ${#QO_FAIL[@]} == 0 )); then
+    # Not Done when Ctrl-C left steps out, as in Put everything back.
+    if (( ${#QO_FAIL[@]} == 0 )) && [[ "${QO_LEFT[*]-}" != *"$(t K_task_not_started)"* ]]; then
         box_top "${C_GREEN}${G_OK}${C_RESET} ${C_BOLD}$(t K_done)${C_RESET}"
         (( ${#QO_LEFT[@]} + ${#QO_PART[@]} == 0 )) && ra_box_text "$(t K_qo_ok)"
     else
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        qo_box_list "$(printf "$(t K_qo_fail)" "$QO_NFAIL" "$QO_RAN")" "${QO_FAIL[@]}"
+        (( ${#QO_FAIL[@]} > 0 )) && qo_box_list "$(printf "$(t K_qo_fail)" "$QO_NFAIL" "$QO_RAN")" "${QO_FAIL[@]}"
     fi
     (( ${#QO_PART[@]} > 0 )) && qo_box_list "$(t K_qo_part)" "${QO_PART[@]}"
     (( ${#QO_LEFT[@]} > 0 )) && qo_box_list "$(t K_qo_left)" "${QO_LEFT[@]}"

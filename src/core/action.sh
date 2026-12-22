@@ -25,6 +25,9 @@ ACT_AUTO=0
 # Items an action left alone when it ran although they were picked (an app
 # opened since the list was made, Xcode running); the rest still counts.
 ACT_LEFT=0
+# 1 once the action has started a step. In a batch a Ctrl-C can be heard
+# before that, while the action reads its values: then none of them starts.
+ACT_RAN=0
 
 # auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
 # it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
@@ -101,6 +104,7 @@ act_open() {
     [[ -n "${1:-}" ]] && { printf '\n'; note "$1"; }
     printf '\n'
     : > "$TASK_ERR"
+    ACT_RAN=0
 }
 
 # task_run <text> <command...> — run it, spin while it works, print the real
@@ -112,6 +116,9 @@ task_run() {
     text=$(trunc_text "$(( W - 6 ))" "$1")
     shift
     : > "$TASK_LOG"
+    # Stopped before the action's first step (see ACT_RAN).
+    (( ACT_BATCH == 1 && TASK_STOP == 1 && ACT_RAN == 0 )) && return 130
+    ACT_RAN=1
 
     # Stopping a delete or an install halfway is worse than finishing it:
     # from here until the action ends (act_trap_end), Ctrl-C only says to
@@ -240,6 +247,11 @@ act_error() {
 # and Quick optimize reads the user's own choices from Apply and Undo.
 act_result() {
     local rc="$1" action="$2" ok_text="$3" line
+    # Never started (see ACT_RAN): the batch's summary says so.
+    if (( rc != 0 && ACT_BATCH == 1 && TASK_STOP == 1 && ACT_RAN == 0 )); then
+        ACT_RC=cancel
+        return 0
+    fi
     if (( ACT_AUTO == 1 )); then
         action=K_act_qo
     elif (( ACT_BATCH == 1 )); then

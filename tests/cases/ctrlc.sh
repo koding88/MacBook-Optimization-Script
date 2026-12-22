@@ -4,7 +4,7 @@
 # starts, the result card and the History line say it was stopped, and then
 # macopt quits with 130. With colours and without (NO_COLOR); with a step
 # that would catch Ctrl-C itself (as node and docker do); and with Ctrl-C
-# between two steps (while macopt measures a folder).
+# between two steps (while macopt measures the next folder).
 unset DOCKER_HOST DOCKER_CONTEXT BUILDX_BUILDER HF_HOME HF_HUB_CACHE \
     HUGGINGFACE_HUB_CACHE XDG_CACHE_HOME BUN_INSTALL_CACHE_DIR BUN_INSTALL \
     HOMEBREW_CACHE GOMODCACHE GOPATH npm_config_cache NPM_CONFIG_CACHE
@@ -20,7 +20,7 @@ export S UVD BUND
 blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1024 count="$2" 2>/dev/null; }
 
 # uv's prune ($S/mode): plain, 3 s; catch, 3 s that a Ctrl-C reaching it
-# would end (130); gap, at once, then du measuring uv's folder takes 3 s.
+# would end (130); gap, at once, then du measuring bun's folder takes 3 s.
 fake uv '
 case "$1 $2" in
     "cache dir")   printf "%s\n" "$UVD" ;;
@@ -36,7 +36,7 @@ time.sleep(3)" || exit $? ;;
     *) exit 2 ;;
 esac'
 fake du '
-if [[ "$(cat "$S/mode")" == gap && -f "$S/uv.done" && "${*: -1}" == "$UVD" ]]; then
+if [[ "$(cat "$S/mode")" == gap && -f "$S/uv.done" && "${*: -1}" == "$BUND" ]]; then
     : > "$S/du.started"; sleep 3
 fi
 exec /usr/bin/du "$@"'
@@ -49,7 +49,7 @@ case "$*" in
 esac'
 
 seed() {
-    rm -rf "$HOME/.cache" "$HOME/.bun" "$MACOPT_STATE_DIR"
+    rm -rf "${CASE_OUT:?}/home/.cache" "${CASE_OUT:?}/home/.bun" "$MACOPT_STATE_DIR"
     blob "$UVD/old.bin" 300
     blob "$BUND/old.tgz" 200
     rm -f "$S/uv.done" "$S/uv.started" "$S/du.started"
@@ -101,6 +101,44 @@ ctrlc "colours" 0 plain
 ctrlc "no colours" 1 plain
 ctrlc "a step that catches Ctrl-C" 0 catch
 ctrlc "between two steps" 0 gap
+
+# App caches has its own loop: Ctrl-C after its check, while the second
+# folder is measured. TASK_STOP=1 is what the trap does. Only the two folders
+# of these names are picked.
+seed
+C="$HOME/Library/Caches/com.example"
+blob "$C.one/a" 100; blob "$C.two/b" 100
+export C
+out=$(app 'cc_scan; CC_SEL=(); CL_PICK=(0 1); ACT_AUTO=1; CUR_ITEM=K_it_cache
+    for n in one two; do for (( i = 0; i < ${#CC_N[@]}; i++ )); do
+        [[ "${CC_N[i]}" != "com.example.$n" ]] || CC_SEL[${#CC_SEL[@]}]=$i
+    done; done
+    eval "real_$(declare -f task_stopped)"
+    task_stopped() { real_task_stopped && return 0; [[ -e "$C.one/a" ]] || TASK_STOP=1; return 1; }
+    cc_delete' < /dev/null 2>&1); rc=$?
+check "app caches, while the next one is measured: it is left as it was" \
+    eq "$(cd "$C.two" && ls)|$(cd "$C.one" && ls)" "b|"
+check "app caches, while the next one is measured: said, recorded, quits with 130" \
+    eval 'grep -qF "were left as they were" <<< "$(tr "\n│" "  " <<< "$out" | tr -s " ")" && eq "$rc $(last_rc K_it_cache)" "130 130"'
+# Docker's context is read before its item is measured.
+out=$(app 'DC_P[9]=default; DC_DKB=1; DC_DKN=1; DC_SEL=(9); CL_PICK=(0); ACT_AUTO=1; CUR_ITEM=K_it_devcache
+    eval "real_$(declare -f dc_dk_where)"; dc_dk_where() { real_dc_dk_where; TASK_STOP=1; }
+    dc_clean' < /dev/null 2>&1); rc=$?
+check "Docker, while its context is read: quits, and does not say that it changed" \
+    eval '[[ "$out" == *"docker image prune"* && "$out" != *"changed after the list"* && $rc -eq 130 ]]'
+# Build folders, left out of Time Machine and then backed up again: Ctrl-C in
+# the first of two.
+mkdir -p "$HOME/dev/a/node_modules" "$HOME/dev/b/node_modules"
+D=$(cd -P "$HOME/dev" && pwd -P)
+export D
+out=$(app 'CF_P=("$D/a/node_modules" "$D/b/node_modules"); CF_KB=(1 1); CL_PICK=(0 1); CUR_ITEM=K_it_junk; ACT_BATCH=1
+    eval "real_$(declare -f task_run)"; task_run() { real_task_run "$@"; local r=$?; TASK_STOP=1; return $r; }
+    marks() { echo "marks $(find "$D" -name .fake-tm-excluded | wc -l | tr -d " ") $ACT_RC"; }
+    jk_tx_apply; marks; TASK_STOP=0; jk_tx_add_one "$D/b/node_modules"; jk_tx_undo; marks' < /dev/null 2>&1)
+check "build folders left out of Time Machine: the second is not marked" \
+    eq "$(sed -n 's/^marks //p' <<< "$out" | head -n 1)" "1 130"
+check "build folders backed up again: the second keeps its mark" \
+    eq "$(sed -n 's/^marks //p' <<< "$out" | tail -n 1)" "1 130"
 
 # Keep awake with the lid closed (Power › Keep awake, 5): Ctrl-C while sleep
 # is being turned off. The write ends, sleep is given back, the run is
@@ -163,7 +201,24 @@ check "Put back: quits with 130" eq "$rc" 130
 check "Put back: one action ran and was recorded" eq "$(grep -c 'K_act_ra' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null)" 1
 check "Put back: one record left, the other's" eq "$(cut -f1 "$MACOPT_STATE_DIR/saved.tsv" | wc -l | tr -d ' ')" 1
 check "Put back: the summary names what did not start" eval 'grep -qF "Not started (Ctrl-C):" "$S/ra.out"'
+check "Put back: it was not opened (named in the list and in the summary only)" \
+    eq "$(grep -cF "Interface › Windows, Mission Control" "$S/ra.out")" 2
 mv "$FAKE/defaults0" "$FAKE/defaults"
+
+# The same with Ctrl-C while the second action (Sleep mode) reads its values:
+# nothing of it is written. TASK_STOP=1 is what the trap does.
+for s in "Battery Power" "AC Power"; do printf '%s:\n powermode 1\n hibernatemode 0\n' "$s"; done > "$CASE_OUT/pmset.custom"
+printf 'pm.c.mode\t0\npm.c.hibernatemode\t3\n' > "$MACOPT_STATE_DIR/saved.tsv"
+rm -f "$MACOPT_STATE_DIR/history.tsv"
+out=$(app 'eval "real_$(declare -f pm_read)"
+    pm_read() { real_pm_read; [[ "$CUR_ITEM" != K_it_sleep ]] || TASK_STOP=1; }
+    screen_restore_all' <<< $'y\n\n' 2>&1); rc=$?
+check "Put back, Ctrl-C during the reads: quits with 130, the first action done" \
+    eq "$rc $(last_rc K_it_pmode) $(awk '/^AC/ { a = 1 } a && $1 == "powermode" { print $2 }' "$CASE_OUT/pmset.custom")" "130 0 0"
+check "Put back, Ctrl-C during the reads: the second wrote nothing, and has no History line" \
+    eq "$(awk '$1 == "hibernatemode" { printf "%s ", $2 }' "$CASE_OUT/pmset.custom")$(last_rc K_it_sleep)" "0 0 "
+check "Put back, Ctrl-C during the reads: named once, as not started" \
+    eval 'end=${out##*╭}; [[ "$end" == *"Not started (Ctrl-C):"*"Sleep mode"* && "$end" != *"did not go back"* && "${end#*Sleep mode}" != *"Sleep mode"* ]]'
 
 # A step that waits for an answer in the terminal is stopped by macOS (its
 # own process group is not the terminal's): it is ended, with KILL when it

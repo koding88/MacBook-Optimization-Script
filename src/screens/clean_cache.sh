@@ -304,6 +304,8 @@ cc_delete() {
     for r in "${left[@]}"; do
         task_stopped && { (( rc == 0 )) && rc=130; break; }
         b=$(cl_kb "${CC_P[r]}")
+        # Again: measuring a large folder takes a while.
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         before=$(( before + ${b:-${CC_K[r]}} ))
         if [[ -d "${CC_P[r]}" && ! -L "${CC_P[r]}" ]]; then
             task_run "$(cc_disp "${CC_N[r]}")" cl_rm_inside "${CC_P[r]}" || rc=$?
@@ -754,6 +756,7 @@ dc_clean() {
             # The context may have changed since the list ("docker context
             # use" in another terminal): never prune an engine not shown.
             dc_dk_where
+            task_stopped && { (( rc == 0 )) && rc=130; break; }
             if [[ "$DC_DKH" != unix://* || "$DC_DKC" != "${DC_P[i]}" ]]; then
                 finding "$C_YELLOW" "$(t K_dc_now_ctx)"
                 ACT_LEFT=$(( ACT_LEFT + 1 ))
@@ -764,6 +767,8 @@ dc_clean() {
         else
             b=$(cl_kb "${DC_P[i]}")
         fi
+        # Again: measuring a large folder takes a while.
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         r=0
         case "$id" in
             npm)  task_run "npm cache clean --force" \
