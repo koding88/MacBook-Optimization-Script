@@ -661,6 +661,7 @@ K_um_f9_lock="激活锁已开启：只有机主的 Apple 账户才能关闭。�
 K_um_f9_mdm="这台 Mac 已注册或分配到某个组织的管理系统。在卖家让组织解除之前请不要购买。"
 K_um_f9_hosts="/etc/hosts 屏蔽了 Apple 注册服务器，这是绕过 MDM 的常见痕迹。请询问卖家这台 Mac 是否曾属于公司或学校。"
 K_um_f9_sip="系统完整性保护（SIP）已关闭。请询问原因；正常的 Mac 应当开启。"
+K_um_f9_sip_part="系统完整性保护（SIP）被部分关闭。请向卖家询问原因；正常的 Mac 应当完全开启。"
 K_um_ssd_health="健康"
 K_um_ssd_h="已磨损 %s%% · 备用 %s%% · 介质错误 %s"
 K_um_ssd_err="介质错误"
