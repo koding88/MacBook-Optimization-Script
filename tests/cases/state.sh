@@ -5,6 +5,10 @@
 # lock one would drop the other's lines: an original value lost for undo.
 # And what stays of a long history.
 
+# run.sh moves HOME for every read case: one that forgets tests/fake.sh
+# must not write or delete in the real home folder.
+check "HOME is the case's own folder" eq "$HOME" "$CASE_OUT/home"
+
 . src/core/state.sh
 mkdir -p "$MACOPT_STATE_DIR" || exit 1
 # run <command...> — in a process of its own, as another macopt would

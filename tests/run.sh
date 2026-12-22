@@ -49,11 +49,16 @@ for f in tests/cases/*.sh; do
         skip=$(( skip + 1 ))
         continue
     fi
-    mkdir -p "$OUT/$name"
+    # A read case may run on anyone's Mac: its HOME is a folder of its own, so
+    # that nothing it writes or deletes there is the user's. walk, which only
+    # opens the screens, goes back to $REAL_HOME.
+    home="$HOME"
+    [[ "$kind" == read ]] && home="$OUT/$name/home"
+    mkdir -p "$OUT/$name" "$home"
     printf '── %s\n' "$name"
     # shellcheck source=/dev/null
     # Shown as it runs (a case can take minutes) and kept in <name>.txt.
-    ( CASE="$name" CASE_OUT="$OUT/$name"; . tests/lib.sh; . "$f"; exit $(( FAILS > 0 )) ) 2>&1 \
+    ( CASE="$name" CASE_OUT="$OUT/$name"; export REAL_HOME="$HOME" HOME="$home"; . tests/lib.sh; . "$f"; exit $(( FAILS > 0 )) ) 2>&1 \
         | tee "$OUT/$name.txt" | sed -u 's/^/   /'
     rc=${PIPESTATUS[0]}
     if (( rc == 0 )); then
