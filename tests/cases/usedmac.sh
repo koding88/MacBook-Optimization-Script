@@ -41,7 +41,7 @@ used() {
         mdm_read() { MDM_ENROLLED=no; MDM_DEP=no; MDM_HOSTS=0; MDM_TRACE=(); }
         smart_helper() { SM_HELPER="$FAKE/nvme"; SM_VIA=built; }
         um_setup_date() { :; }
-        note() { :; }      # no check reads the notes, and wrapping them is slow
+        note() { printf "%s\n" "$1" >> "$CASE_OUT/$SET/notes"; }   # not on the screen: wrapping them is slow
         for SET in '"$*"'; do
             export SET; PLAT_ARCH=intel; PLAT_BATT=0
             [[ -f "$CASE_OUT/$SET/model" ]] && cp "$CASE_OUT/$SET/model" "$CASE_OUT/hw.model"
@@ -58,6 +58,7 @@ healthy one; echo iMac19,1 > "$CASE_OUT/one/model"
 disk one disk4 "SD Card Reader" $ssd "Not Supported" Yes Removable   # a card is no part of the Mac
 healthy fusion
 disk fusion disk1 "APPLE HDD ST1000DM003" $hdd Failing No
+echo PLAT_OS=1400 > "$CASE_OUT/one/env"; echo PLAT_OS=1401 > "$CASE_OUT/fusion/env"
 disk fusion2 disk0 "APPLE HDD ST2000DM001" $hdd Verified No
 disk fusion2 disk1 "APPLE SSD SM0128G" $ssd Failing Yes; : > "$CASE_OUT/fusion2/nvme.disk1"
 disk hdd disk0 "APPLE HDD ST1000LM024" $hdd Failing No
@@ -113,3 +114,10 @@ check "MacBookPro16,1 with a battery from 2017: they do not agree" eval 'has "$(
 s=$(of noyear)
 check "a model without a known year: the battery's age was not checked, said" \
     eval 'has "$s" "$K_um_noyear" && ! has "$s" "$K_adv_none"'
+
+# ---- the warranty: System Settings lists it from macOS 14.1 on
+cover() { grep checkcoverage.apple.com "$CASE_OUT/$1/notes"; }
+check "macOS 14.0: the warranty is on Apple's page, not in a setting this Mac lacks" \
+    eval 'has "$(cover one)" "About This Mac" && ! has "$(cover one)" "System Settings"'
+check "macOS 14.1: in System Settings too, under both of its names" \
+    eval 'has "$(cover fusion)" "System Settings › General › AppleCare & Warranty" && has "$(cover fusion)" "Coverage on older"'
