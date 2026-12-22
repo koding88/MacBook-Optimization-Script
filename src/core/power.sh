@@ -502,11 +502,19 @@ chg_copy() {
     root_put "$CHG_JS" "$js" && root_put "$CHG_PLIST" "$(chg_plist "$1")"
 }
 
-# chg_start — (re)load the job. Right after a bootout launchd can still be
-# busy with it, so the bootstrap is tried a few times.
+# chg_start <limit> <limit until now, or ""> — (re)load the job. Right after a
+# bootout launchd can still be busy with it, so the bootstrap is tried a few
+# times. On Apple silicon a first or a higher limit starts from charging: left
+# paused (by the lower limit, or by another tool), the job would only resume it
+# 5% below the new limit. The old job has to be gone by then, or its next run
+# could pause it again.
 chg_start() {
     local i
-    sudo -n /bin/launchctl bootout "system/$CHG_LABEL" 2>/dev/null
+    if [[ "$PLAT_ARCH" == as ]] && (( $1 > ${2:-0} )); then
+        chg_stop && chg_normal || return 1
+    else
+        sudo -n /bin/launchctl bootout "system/$CHG_LABEL" 2>/dev/null
+    fi
     for i in 1 2 3 4 5; do
         sudo -n /bin/launchctl bootstrap system "$CHG_PLIST" && return 0
         sleep 1
@@ -560,9 +568,9 @@ chg_rollback() {
     chg_unfiles
 }
 
-# chg_back <limit> — the limit an install that failed had replaced, in force
+# chg_back <limit> <limit that failed> — the one it had replaced, in force
 # again and checked like any install.
-chg_back() { chg_copy "$1" && chg_start && chg_check "$1"; }
+chg_back() { chg_copy "$1" && chg_start "$1" "$2" && chg_check "$1"; }
 
 # chg_stop — unload the job; not loaded is fine. Like chg_start: launchd can
 # still be busy with it right after the bootout, so it is checked a few times.

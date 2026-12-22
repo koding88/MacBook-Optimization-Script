@@ -865,7 +865,7 @@ chg_install() { # chg_install <limit>
     rc=$?
     (( rc == 0 )) && copied=1
     if (( rc == 0 )); then
-        task_run "$(t K_cl_s_start)" chg_start
+        task_run "$(t K_cl_s_start)" chg_start "$limit" "$old"
         rc=$?
     fi
     if (( rc == 0 )); then
@@ -878,7 +878,7 @@ chg_install() { # chg_install <limit>
     # failure; what became of the earlier limit is added to it.
     if (( rc != 0 && copied == 1 )); then
         # shellcheck disable=SC2046
-        if [[ -n "$old" ]] && task_run "$(printf "$(t K_cl_s_old)" "$old")" chg_back "$old"; then
+        if [[ -n "$old" ]] && task_run "$(printf "$(t K_cl_s_old)" "$old")" chg_back "$old" "$limit"; then
             copied=0
             printf "$(t K_cl_e_back)\n" "$old" >> "$TASK_ERR"
         elif task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args); then
