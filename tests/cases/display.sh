@@ -5,6 +5,7 @@
 # takes 59.94 for a listed 60 when that is the rate in use. Then Change
 # resolution on a fake osascript: the size 2.0.0 kept under a display's id is
 # offered, and stays when a display with a UUID of its own has that id now.
+# Last, a HiDPI file that another app has replaced: macopt forgets it.
 
 . tests/fake.sh
 
@@ -50,6 +51,7 @@ cur=$(cat "$S/cur")
 case "$f ${1:-}" in
     *"displays.js "*) printf "D|2|OFFICE|0|%s|%s\n" "$cur" "$(cat "$S/uuid")"; sed "s/^/M|2|/" "$S/modes" ;;
     *"setmode.js check") shift 2; m="$*"; if grep -qx "${m// /|}" "$S/modes"; then echo found; else echo missing; fi ;;
+    *"setmode.js list") echo "X|2|0|1552|41040|3840|2160" ;;
     *"setmode.js set")
         echo "$3|$4|$5|$6|$7" > "$S/cur"; echo applied > "$8"
         for (( i = 0; i < 200; i++ )); do [[ -s "$9" ]] && break; sleep 0.02; done
@@ -61,11 +63,12 @@ HOME_REC="res.2	1920x1080x3840x2160x60"
 # at <cur> <list...>, open <answers>, kept <name>: a display at <cur>, its
 # screen, and the records after it. No real waits, and the answers are not
 # taken for lines typed too early (rz_run drains those with read -t 1).
+kept() { sort "$MACOPT_STATE_DIR/saved.tsv" > "$S/$1"; }
+export -f kept
 out=$(app 'sleep() { command sleep 0.02; }
     read() { [[ "$*" == "-r -t 1 _" ]] && return 1; builtin read "$@"; }
     at() { echo "$1" > "$S/cur"; shift; printf "%s\n" "$@" > "$S/modes"; }
     open() { rz_display 2 <<< "$1"; }
-    kept() { sort "$STATE_SAVED" > "$S/$1"; }
     CUR_G=8; CUR_ITEM=K_it_res
     echo '"$OWN"' > "$S/uuid"
     all="3840|2160|3840|2160|60 2560|1440|5120|2880|60 1920|1080|3840|2160|60"
@@ -93,3 +96,26 @@ check "id record of a size it does not have: its own size is kept" \
     eq "$(cat "$S/other")" "$K	3840x2160x3840x2160x100"$'\n'"$HOME_REC"
 check "id record of a size it does not have: its own put back, that record stays" eq "$(cat "$S/other.undo")" "$HOME_REC"
 check "no UUID: a record of the size in use is forgotten" eq "$(cat "$S/noid")" ""
+
+# ---------------------------------------------------------------- HiDPI
+# Files macopt has written. a050 is another app's now. b050 cannot be read,
+# c050 is a link and 611 a linked folder: those may still be macopt's. d050 is.
+fake pgrep 'exit 1'
+printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+    '<key>DisplayProductName</key><string>OFFICE</string></dict></plist>' > "$CASE_OUT/other.plist"
+out=$(app 'V="$HD_DIR/DisplayVendorID-610"; mkdir -p "$V"
+    for f in a050 b050; do cp "$CASE_OUT/other.plist" "$V/DisplayProductID-$f"; done
+    chmod 000 "$V/DisplayProductID-b050"; ln -s DisplayProductID-a050 "$V/DisplayProductID-c050"
+    hd_plist 1552 53328 "2560 1440" > "$V/DisplayProductID-d050"; ln -s DisplayVendorID-610 "$HD_DIR/DisplayVendorID-611"
+    printf "hidpi.%s\tdir\n" 610.a050 610.b050 610.c050 610.d050 611.a050 > "$STATE_SAVED"
+    screen_restore_all <<< n; kept hd.five; chmod 644 "$V/DisplayProductID-b050"
+    printf "hidpi.610.a050\tdir\n" > "$STATE_SAVED"
+    echo ALONE; screen_restore_all <<< $'"'y\n'"'; printf "\nRA_RC=%s\n" "$RA_RC"; kept hd.alone
+    printf "hidpi.610.a050\tdir\n" > "$STATE_SAVED"
+    screen_hidpi <<< $'"'1\n\n0'"'; kept hd.screen' < /dev/null)
+check "HiDPI: another app's file is forgotten, macopt's own and one it cannot tell are not" \
+    eq "$(cut -f1 "$S/hd.five" | tr '\n' ' ')" "hidpi.610.b050 hidpi.610.c050 hidpi.610.d050 hidpi.611.a050 "
+check "HiDPI: Put everything back does not fail on it" eq "$(sed -n 's/^RA_RC=//p' <<< "$out") $(cat "$S/hd.alone")" "0 "
+check "HiDPI: ... and names the file" eval 'sed -n "/ALONE/,/^RA_RC/p" <<< "$out" | grep -q "Another app has replaced"'
+check "HiDPI: its own screen forgets it too" eq "$(cat "$S/hd.screen")" ""
+check "HiDPI: the other app's file is as it was" cmp -s "$CASE_OUT/other.plist" "$CASE_OUT/root/Overrides/DisplayVendorID-610/DisplayProductID-a050"

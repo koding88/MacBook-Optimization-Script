@@ -49,10 +49,10 @@ ra_has_res() {
 }
 
 # ra_plan — RA_G, RA_IT, RA_SUDO, RA_CMD: what macopt changed and still keeps
-# the original of, in menu order
+# the original of, in menu order. RA_HD: HiDPI files that are another app's now
 ra_plan() {
-    local ids
-    RA_G=(); RA_IT=(); RA_SUB=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0; RA_SLEEP=0
+    local ids v p
+    RA_G=(); RA_IT=(); RA_SUB=(); RA_SUDO=(); RA_CMD=(); RA_TID_ODD=0; RA_SLEEP=0; RA_HD=()
     # Sleep turned off for the whole system outlives a macopt that was cut
     # short (Keep awake with the lid closed); another tool may have done it.
     if [[ "$(sleep_disabled)" == 1 ]]; then
@@ -91,6 +91,9 @@ ra_plan() {
     mf_rt_expire
     { [[ -e "$MF_DAEMONS/$MF_LABEL.plist" ]] || saved_get mf.f.name > /dev/null \
         || saved_get mf.rt.soft > /dev/null; } && ra_add K_it_maxfiles 1 mf_undo
+    while read -r v p; do
+        hd_taken "$v" "$p" && RA_HD[${#RA_HD[@]}]=$(hd_file "$v" "$p")
+    done < <(ra_hd_keys)
     [[ -n "$(ra_hd_keys)" ]] && ra_add K_it_hidpi 1 ra_hidpi
     return 0
 }
@@ -148,7 +151,7 @@ ra_tid_text() { printf "$(t K_ra_tid_odd)" "$(t K_g_security) $G_CHEV $(t K_it_t
 
 # ra_left — what this screen does not do, and what macopt has no record of
 ra_left() {
-    local g
+    local g f
     if ra_has_res; then
         g=$(ra_group K_it_res)
         printf '\n'
@@ -162,6 +165,10 @@ ra_left() {
         printf '\n'
         finding "$C_YELLOW" "$(ra_tid_text)"
     fi
+    for f in ${RA_HD[@]+"${RA_HD[@]}"}; do
+        printf '\n'
+        finding "$C_YELLOW" "$(printf "$(t K_ra_hd_other)" "$f")"
+    done
     printf '\n'
     note "$(printf "$(t K_ra_untracked)" "$(t K_g_power) $G_CHEV $(t K_it_autoboot)" \
         "$(t K_g_cleanup) $G_CHEV $(t K_it_spot)" "$(t K_g_security) $G_CHEV $(t K_it_touchid)")"
