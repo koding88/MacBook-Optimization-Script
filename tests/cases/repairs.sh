@@ -5,7 +5,9 @@
 # and what changed shown; a SATA drive without TRIM read from system
 # profiler's XML, trimforce run after both questions, and a no to its own
 # questions shown as cancelled; periodic run, and confirmed only by logs
-# written after it.
+# written after it. Then parts of Laggy Electron apps, Crashes and kernel
+# panics, Restart a stuck service and Open file limit, each said where it
+# starts.
 
 . tests/fake.sh
 
@@ -193,3 +195,41 @@ check "Finder: not a y: cancelled" eq "$(grep -c "Cancelled" <<< "$out")" 1
 check "Finder: only the y stops it" eq "$(grep -c "^pkill -U $(id -u) -x Finder\$" "$CALLS")" 1
 check "Finder: y: it is back" eval 'grep -q "PID 113, now 222" <<< "$out"'
 check "Finder: y: rc 0" eq "$(last_rc K_it_restart)" 0
+
+# ---- Open file limit. With 8 GB of RAM macOS's own values are the ones the
+# fake launchctl and sysctl start with. Here a write as root is a plain one,
+# and a note is one long line (wrapping them is what a screen's time goes to).
+mkdir -p "$CASE_OUT/root/LaunchDaemons"
+mf() { app "$QUICK"'sysctl() { [[ "$*" == "-n hw.memsize" ]] && { echo 8589934592; return; }; command sysctl "$@"; }
+    chg_root_dir() { :; }; root_put() { printf "%s\n" "$2" > "$1"; }; note() { printf "%s\n" "$1"; }
+    CUR_G=7; CUR_ITEM=K_it_maxfiles; '"$1"; }
+part() { awk -v n="$1" '/== / { i++ } i == n' <<< "$out"; }   # from the n-th "== " on
+own() { part "$1" | grep -c "macOS's own values"; }
+out=$(mf 'screen_maxfiles
+    echo "== set by hand"; echo "65536 200000" > "$CASE_OUT/maxfiles"; screen_maxfiles; rm "${CASE_OUT:?}/maxfiles"
+    echo "== a file that cannot be read"; f="$MF_DAEMONS/com.example.limits.plist"
+    echo maxfiles > "$f"; chmod 000 "$f"; screen_maxfiles
+    rm -f "${CASE_OUT:?}/root/LaunchDaemons/com.example.limits.plist"
+    echo > "$MF_SYSCTL"; chmod 000 "$MF_SYSCTL" "$MF_DAEMONS"; mf_scan; echo "unread: $MF_UNREAD"
+    chmod 755 "$MF_DAEMONS"; rm -f "${CASE_OUT:?}/root/sysctl.conf"
+    echo "== raised and undone"; mf_apply; mf_undo; screen_maxfiles' <<< $'0\n0\n0\ny\n\n\n0\n')
+check "file limit: untouched: macOS's own values" eq "$(own 0)" 1
+check "file limit: set by hand: not macOS's own" eq "$(own 1)" 0
+check "file limit: a file that cannot be read is named" eval 'part 2 | grep -q "com.example.limits.plist .*could not be read"'
+check "file limit: the folder and sysctl.conf count too" eval 'part 2 | grep -q "unread: LaunchDaemons, sysctl.conf\$"'
+check "file limit: with an unread file: not macOS's own" eq "$(own 2)" 0
+check "file limit: undone: not macOS's own" eq "$(own 3)" 0
+check "file limit: undone: the card and the screen say until a restart" eq "$(part 3 | grep -c "The files are back")" 2
+
+# What macopt kept for undo is there, its startup file is not (a raise that
+# stopped halfway, or deleted by hand): it does not say that it cannot tell.
+# And its own file, when that cannot be read, is not called somebody else's.
+out=$(mf 'saved_set mf.rt.hard 4096; saved_set mf.rt.soft 512; mf_forget rt.boot; echo "== "; screen_maxfiles
+    echo "== "; echo x > "$MF_DAEMONS/$MF_LABEL.plist"; chmod 000 "$MF_DAEMONS/$MF_LABEL.plist"; screen_maxfiles
+    rm -f "${CASE_OUT:?}/root/LaunchDaemons/$MF_LABEL.plist"; mf_forget rt.soft rt.hard' <<< $'0\n0\n')
+check "file limit: kept for undo, no startup file: says it was macopt" \
+    eval 'part 1 | grep -q "its startup daemon is not there" && ! part 1 | grep -q "cannot tell where they come from"'
+check "file limit: macopt's own file unread: named as that, no reason made up" \
+    eval 'part 2 | grep -q "macopt.maxfiles.plist .*could not be read" && ! part 2 | grep -q "is not the file macopt writes"'
+check "file limit: macopt's own file unread: only undo is offered" \
+    eq "$(part 2 | grep -c "^ *1  .*could not be read") $(part 2 | grep -c "^ *\[2\]  Put back")" "1 1"
