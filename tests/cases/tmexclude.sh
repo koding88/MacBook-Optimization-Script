@@ -290,3 +290,16 @@ check "tab in a name: not marked, not recorded, no tmutil" eval \
 check "tab in a name: the others were marked" eval 'mark "$A" && mark "$B" && mark "$C"'
 junk jk_tx_undo <<< $'\n' > /dev/null
 check "all put back at the end" eval '! mark "$A" && ! mark "$B" && ! mark "$C" && [[ ! -e "$L" ]]'
+
+# 18. Another folder, typed the way it comes when dragged into a terminal
+#     (backslashes, a space at the end) or in quotes. A name that really has
+#     a backslash works as typed, and what is refused stays refused.
+W1="$HOME/My Projects (1)/web"; W2="$HOME/back\\slash/web"
+mkdir -p "$W1/node_modules" "$W2/node_modules"; touch "$W1/package.json" "$W2/package.json"
+rows() { grep -cE "^ +1  ~/$1/web\$" <<< "$out"; }
+out=$(printf '%s\n0\n' "$HOME/My\\ Projects\\ \\(1\\) " "'$HOME/My Projects (1)'" "$HOME/back\\slash" \
+    "$HOME/My\\ Projects\\ \\(1\\)/\\.\\./back\\\\slash" | junk 'for i in 1 2 3 4; do jk_bd_other; done')
+check "another folder: dragged (backslashes) and quoted, both searched" eq "$(rows 'My Projects \(1\)')" 2
+check "another folder: a real backslash in the name works, .. behind backslashes is refused" \
+    eval '[[ "$(rows "back.slash")" == 1 ]] && has "$out" "$(txt K_jk_bd_bad)"'
+rm -rf "${CASE_OUT:?}/home/"{"My Projects (1)","back\\slash"}
