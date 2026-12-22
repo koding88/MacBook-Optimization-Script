@@ -118,7 +118,12 @@ sec_rows() {
 
     if [[ "$SEC_AU_AutomaticCheckEnabled" == 0 ]]; then
         mon_row "$(t K_sec_check)" "$(st "$C_YELLOW" "$(t K_st_off)")"
-        adv "$C_YELLOW" "$(t K_fix_check)"
+        # From macOS 15 on, Apple's guide lists no switch of its own for this.
+        if (( PLAT_OS >= 1500 )); then
+            adv "$C_YELLOW" "$(t K_fix_check_15)"
+        else
+            adv "$C_YELLOW" "$(t K_fix_check)"
+        fi
     else
         mon_row "$(t K_sec_check)" "$(st "$on" "$(t K_st_on)")"
     fi
@@ -136,6 +141,8 @@ sec_rows() {
             on)  mon_row "$(t K_sec_alock)" "$(t K_st_on)" ;;
             off) mon_row "$(t K_sec_alock)" "$(t K_st_off)" ;;
         esac
+    elif (( SEC_MANAGED == 1 )); then
+        note "$(t K_sec_au_mdm)"
     fi
     return 0
 }
@@ -147,7 +154,11 @@ sec_draw() {
     note "$(t K_sec_todo)"
     # macOS 27 no longer honours the legacy Software Update settings (Apple
     # 148830): the two rows read from them are for reference only.
-    (( PLAT_OS >= 2700 )) && note "$(t K_sec_au_ref)"
+    if (( PLAT_OS >= 2700 )); then
+        note "$(t K_sec_au_ref)"
+    elif (( SEC_MANAGED == 1 )); then
+        note "$(t K_sec_au_mdm)"
+    fi
     adv_draw
 }
 

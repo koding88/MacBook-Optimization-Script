@@ -1,7 +1,9 @@
 # kind: read
 # Security, the screens that change nothing, on fake commands (tests/fake.sh)
 # and files inside this case's folder.
-# Security status: the startup security level is judged in every language.
+# Security status: the startup security level is judged in every language; a
+# managed Mac is told that the update rows are its own settings only; the
+# advice names a switch this macOS has.
 # Login and background items: a job that runs as root while a user account can
 # change its program is marked and explained; one on a disk that is not
 # connected is not called gone; a file that is no plist is counted; and the
@@ -44,6 +46,30 @@ if [[ -n "$FR" ]]; then
 else
     echo "     skip macOS's own table: not found here, so the level stays grey in other languages"
 fi
+
+# The update rows come from this Mac's own settings. A managed Mac (enrolled,
+# or a profile that sets software update) may follow another policy: said on
+# this screen and in Quick check (the rows without "full"), and only there.
+# Checking for updates is off at first: macOS 15 has no such switch any more.
+fake profiles 'printf "Enrolled via DEP: No\nMDM enrollment: %s\n" "$(cat "$CASE_OUT/mdm")"'
+mkdir -p "$CASE_OUT/mp"
+echo No > "$CASE_OUT/mdm"
+P="$CASE_OUT/part"
+managed=$(app "$SEC; PLAT_OS=1400; SEC_MANAGED_PREFS='$CASE_OUT/mp'
+    sec_read; echo \"\${SEC_MANAGED:-}\"; SEC_AU_AutomaticCheckEnabled=0
+    sec_draw > '$P.14'; PLAT_OS=1500; { sec_draw; sec_rows; } > '$P.15'
+    echo 'Yes (User Approved)' > '$CASE_OUT/mdm'
+    sec_read; echo \"\${SEC_MANAGED:-}\"; sec_draw > '$P.status'; sec_rows > '$P.quick'
+    echo No > '$CASE_OUT/mdm'; : > '$CASE_OUT/mp/com.apple.SoftwareUpdate.plist'
+    sec_read; echo \"\${SEC_MANAGED:-}\"; PLAT_OS=2700; sec_draw > '$P.27'" < /dev/null)
+told() { grep -c "This Mac is managed" "$P.$1"; }
+check "status: managed when enrolled, or when a profile sets the updates" eq "$(tr '\n' ' ' <<< "$managed")" "0 1 1 "
+check "status: a managed Mac is told so, once on each screen" eq "$(told 15) $(told status) $(told quick)" "0 1 1"
+check "status: not on macOS 27, whose own note says it" eq "$(told 27)" 0
+out=$(cat "$P.14")
+check "status: macOS 14 has the switch \"Check for updates\"" says 'Turn on "Check for updates"'
+out=$(cat "$P.15")
+check "status: macOS 15 has not" eval '! says "\"Check for updates\"" && says "\"Download new updates when available\""'
 
 # ---- Login and background items
 LB="$CASE_OUT/lb"
