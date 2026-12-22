@@ -99,13 +99,13 @@ chg_read() {
     CHG_LIMIT=""; CHG_BY=""; CHG_BLOCKED=0; CHG_NOAC=0; CHG_LED=""
 
     # Exists from macOS 26.4 (FACT for 27, aldente_tgpro §2.3); "unhandled
-    # argument" before. The field name comes from battery PR #480, so an
-    # answer we cannot parse is "unknown", never "no limit".
+    # argument" before. The field name and "No battery level limits set" come
+    # from battery PR #480; any other answer is "unknown", never "no limit".
     # Charge Limit exists only on Apple silicon (Apple 102338); Intel uses BCLM.
     if [[ "$PLAT_ARCH" == as ]] && out=$(pmset -g battlimit 2>/dev/null); then
         if [[ "$out" =~ chargeSocLimitSoc[^0-9]*([0-9]+) ]]; then
             (( 10#${BASH_REMATCH[1]} < 100 )) && { CHG_LIMIT="${BASH_REMATCH[1]}"; CHG_BY=native; }
-        elif [[ "$out" != *nhandled* ]]; then
+        elif [[ "$out" != *nhandled* && "$out" != *"No battery level limits"* ]]; then
             CHG_LIMIT="?"
         fi
     fi

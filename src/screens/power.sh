@@ -82,7 +82,8 @@ pw_batt_draw() {
     esac
     chg_above_note
     printf '\n'
-    note "$(t K_pw_obc)"
+    # Optimized Battery Charging came with macOS 11 (Apple 102338).
+    (( PLAT_OS >= 1100 )) && note "$(t K_pw_obc)"
     note "$(t K_bat_note)"
 }
 
