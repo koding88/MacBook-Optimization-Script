@@ -374,7 +374,7 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
   - `LeaseStartTime` đổi thành 10:10:53, tức `scutil --renew` gia hạn lease thật.
 
 **QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Giai đoạn 6 (Dọn dẹp):**
-- **Cách xóa:** cache và log thì xóa hẳn, vì chúng tự tạo lại. File của người dùng (file cài, thư mục build, app và file đi kèm) đưa vào Thùng rác qua Finder để còn "Put Back".
+- **Cách xóa:** cache và log thì xóa hẳn, vì chúng tự tạo lại; phần không tự có lại mà macopt biết thì giữ nguyên (`cc_state`, `cc_keep` trong `src/screens/clean_cache.sh`). File của người dùng (file cài, thư mục build, app và file đi kèm) đưa vào Thùng rác qua Finder để còn "Put Back".
 - **Phạm vi:** cả 8 mục, kể cả Gỡ app.
 - **`/var/log`:** có dọn. Chỉ xóa file `*.log`, `*.gz`, `*.asl`, `*.bz2` cũ hơn 7 ngày, độ sâu tối đa 3, giữ nguyên thư mục, không theo symlink. Lệnh xem trước và lệnh xóa dùng cùng một biểu thức `find`.
 - **Chọn mục:** gõ số, khoảng hoặc `a`. Mặc định không chọn gì.

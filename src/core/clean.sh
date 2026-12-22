@@ -3,10 +3,10 @@
 # picker, the running-app check, and the only two ways macopt removes files.
 #
 # Decisions (30/11): caches and logs are deleted for good (they come back on
-# their own); the user's own files (installers, build folders, apps and their
-# leftovers) go to the Trash through Finder, so Put Back works. Nothing is
-# selected until the user types it. No sudo, except the age-limited find in
-# the system log folders.
+# their own; what does not stays, see cc_keep); the user's own files
+# (installers, build folders, apps and their leftovers) go to the Trash
+# through Finder, so Put Back works. Nothing is selected until the user types
+# it. No sudo, except the age-limited find in the system log folders.
 
 # ---------------------------------------------------------------- sizes
 # cl_kb <path> — size in KB, without following symlinks; empty (1) when
@@ -164,18 +164,22 @@ cl_rm() {
     return "$rc"
 }
 
-# cl_rm_inside <folder> — delete everything inside <folder> (kept, so its
-# owner and permissions stay), each entry through cl_rm.
+# cl_rm_inside <folder> [names] — delete everything inside <folder> (kept, so
+# its owner and permissions stay), each entry through cl_rm. <names>, one or
+# two with a space between ("fuzz", "mcp-* daemon"), stay as well, in upper or
+# lower case. 1 when the folder cannot be listed.
 cl_rm_inside() {
-    local e rc=0
+    local e a="${2:-}" b rc=0
+    b="${a##* }"; a="${a%% *}"
     if [[ -L "$1" ]] || ! cl_safe "$1"; then
         printf '%s: %s\n' "$(t K_clx_refused)" "$1"
         return 1
     fi
     [[ -d "$1" ]] || return 0
+    ls -f "$1" > /dev/null || return 1
     while IFS= read -r -d '' e; do
         cl_rm "$e" || rc=1
-    done < <(find -P "$1" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+    done < <(find -P "$1" -mindepth 1 -maxdepth 1 ! -iname "$a" ! -iname "$b" -print0 2>/dev/null)
     return "$rc"
 }
 
