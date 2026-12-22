@@ -37,7 +37,8 @@ curl -fsSL https://github.com/koding88/MacBook-Optimization-Script/releases/late
 This puts **macopt.app** in `/Applications` (or `~/Applications` when you
 cannot write there; open it like any app, it runs macopt in Terminal) and the
 **`macopt`** command in `/usr/local/bin` (your password is asked once if that
-folder needs it). The download is checked
+folder needs it; without the password, or on a standard account, the app is
+installed all the same and only the command is not). The download is checked
 against its `.sha256` before anything is written.
 
 - **Betas:** add `-s -- --beta` after `bash` to get the newest release,
@@ -93,34 +94,44 @@ Type a group number, then an item number. `0` goes back, `Q` quits.
 `R` Put everything back · `O` Quick optimize · `U` Update.
 
 **Quick optimize** looks at the Mac and lists only the steps it needs, with
-what each would change or free: Spotlight indexing, TCP `delayed_ack` and
-hard drive protection back to the default (each kept for `R`, and left
-alone when you set it through macopt), caches of installed apps that are not
-running, logs older than 7 days, the firewall on if it is off, npm,
-Homebrew, DerivedData and unavailable simulators, installers older than 30
-days to the Trash, and the Interface recommended set. Every step is picked;
-type a number to leave one out, then `y` runs them all through each item's
-own screen, with one admin prompt when a step needs it.
+what each would change or free: Spotlight indexing and TCP `delayed_ack` back
+to the default (left alone when you set them through macopt) and hard drive
+protection back on (each kept for `R`), caches of installed apps that are not
+running, logs older than 7 days, the firewall on if it is off, npm, Homebrew,
+DerivedData (with the results of past test runs) and unavailable simulators,
+downloaded installers and macOS installer apps that came more than 30 days ago
+to the Trash (each one named), and the Interface recommended set. Every step
+is picked; type a number to leave one out. One sentence names what the picked
+steps delete for good, then `y` runs them all through each item's own screen,
+with one admin prompt when a step needs it.
 
 ### How it treats your Mac
 
 - **Runs as you.** Starting it with `sudo` is refused. A step that needs admin
   rights asks once per session (password, or Touch ID if sudo uses it); the
-  password is never stored.
+  password is never stored, and the rights end when macopt quits. Where sudo
+  asks for the password for every single command (`timestamp_timeout=0`),
+  these steps cannot run, and macopt says so.
 - **Shows before it changes.** An action explains what it will change before
-  it runs. Cleanup shows what it found and how big it is before deleting;
-  old installers, builds, large files, old downloads, uninstalled apps and
-  the Xcode extras you pick (old DeviceSupport folders, Archives) go to the
-  Trash, so Put Back works. Simulator runtimes are only listed, with where
-  Xcode removes them. For an app already deleted you pick its bundle ID
-  from those no installed app, running app or background job has; macopt
-  cannot prove nothing else uses the files, so it says so, and never
-  touches containers. Sizes are the space a file takes on the disk, and an
-  old download's age is the day it was created: macOS keeps no reliable
-  "last opened" date. Build folders can instead be left out of Time
-  Machine: only the ones you pick, kept for Undo and `R`, and a mark macopt
-  did not add is never removed. A tool that deletes and remakes the folder
-  (`npm ci`) brings it back into the backup.
+  it runs. Cleanup shows what it found and how big it is before deleting; old
+  installers, builds, large files, old downloads, uninstalled apps and the
+  Xcode extras you pick (old DeviceSupport folders, Archives) go to the
+  Trash, so Put Back works. Files from iCloud Drive leave the Trash for good
+  after 30 days. Simulator runtimes are only listed, with where Xcode removes
+  them. For an app already deleted you pick its bundle ID from those no
+  installed app, running app or background job has; macopt cannot prove
+  nothing else uses the files, so it says so, and never touches containers.
+  IDs with fewer than three parts (`com.example`) are not listed. Sizes are
+  the space a file takes on the disk, and an old download's age is the day it
+  was created: macOS keeps no reliable "last opened" date. Files added or
+  changed in the last 7 days are not listed as old downloads. Build folders
+  can instead be left out of Time Machine: only the ones you pick, kept for
+  Undo and `R`, and a mark macopt did not add is never removed. A tool that
+  deletes and remakes the folder (`npm ci`) brings it back into the backup.
+  App caches leaves a folder alone, and says why, where it knows of more than
+  a cache in it: the folders of JetBrains IDEs and Android Studio (Local
+  History), unsaved work, files not uploaded yet, browser logins. Of the
+  caches of Deno, Go and Playwright, the part that does not come back stays.
   The stores of developer tools (npm, pnpm, Go, Homebrew, uv, bun, Hugging
   Face) are cleaned only by each tool's own command; for Docker that is its
   build cache unused for 7 days and untagged images, never containers,
@@ -136,8 +147,8 @@ own screen, with one admin prompt when a step needs it.
   the same screen puts it back. Where that is not possible the screen says so
   first: a privacy reset, caches and AI models deleted for good, an emptied
   Trash, deleted Time Machine local snapshots, installing Rosetta. *Start up
-  on lid open* saves no original value, and TCP changes last until a
-  restart. `H` lists the newest changes; the older ones stay in the history
+  on lid open* and *TRIM* save no original value, and TCP changes last until
+  a restart. `H` lists the newest changes; the older ones stay in the history
   file.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
@@ -183,9 +194,10 @@ gh attestation verify macopt.tar.gz --repo koding88/MacBook-Optimization-Script
 **Can I put everything back?**
 Most of it. Press `R` (or run `macopt --restore-all`): macopt lists every
 change it keeps track of, asks once, and runs each screen's own Undo, one
-after the other; whatever does not go back is listed at the end. A display
-resolution is put back on its own screen, because you have to see the trial.
-The few things that cannot be undone say so before they run.
+after the other; whatever does not go back is listed at the end. Without
+admin rights, the steps that need none still go back. A display resolution
+is put back on its own screen, because you have to see the trial. The few
+things that cannot be undone say so before they run.
 
 **Why is System Data so big, and can macopt shrink it?**
 Storage settings puts there whatever it cannot place elsewhere, and its
