@@ -171,7 +171,9 @@ main() {
 
     # ---------------------------------------------------------------- the command
     # A small script, not a symlink: bin/macopt finds its files next to itself.
-    local cmd="$bin_dir/macopt"
+    # The app is in place by now: a command that may not be written (a standard
+    # account, a password not given) is said at the end, it is no error.
+    local cmd="$bin_dir/macopt" made=""
     if (( no_cmd )); then
         :
     elif [[ -e "$cmd" || -L "$cmd" ]] && ! grep -qF "$MARK" "$cmd" 2>/dev/null; then
@@ -181,24 +183,31 @@ main() {
         printf '#!/bin/bash\n%s: runs the copy inside macopt.app.\nexec %q "$@"\n' \
             "$MARK" "$APP/Contents/Resources/macopt/bin/macopt" > "$TMP/macopt.cmd" \
             && chmod 755 "$TMP/macopt.cmd" || die "cannot write the command"
-        if [[ -d "$bin_dir" && -w "$bin_dir" ]]; then
+        made=0
+        if [[ -x "$cmd" ]] && cmp -s "$TMP/macopt.cmd" "$cmd"; then
+            made=1   # from an earlier install, for this app: no password for nothing
+        elif [[ -d "$bin_dir" && -w "$bin_dir" ]]; then
             # Beside it, then renamed over it: the folder is enough, even when
             # the old command belongs to root (an earlier install with sudo).
             cp "$TMP/macopt.cmd" "$bin_dir/.macopt.$$" && chmod 755 "$bin_dir/.macopt.$$" \
-                && mv -f "$bin_dir/.macopt.$$" "$cmd" \
-                || { rm -f "$bin_dir/.macopt.$$"; die "cannot write $cmd; open macopt from the app instead"; }
+                && mv -f "$bin_dir/.macopt.$$" "$cmd" && made=1 \
+                || rm -f "$bin_dir/.macopt.$$"
         else
             say "Writing $cmd needs your password (once):"
-            sudo mkdir -p "$bin_dir" && sudo cp "$TMP/macopt.cmd" "$cmd" && sudo chmod 755 "$cmd" \
-                || die "cannot write $cmd; open macopt from the app instead"
+            sudo mkdir -p "$bin_dir" && sudo cp "$TMP/macopt.cmd" "$cmd" && sudo chmod 755 "$cmd" && made=1
         fi
     fi
 
     say ""
     say "Installed $version:"
     say "  $APP"
-    (( no_cmd == 0 )) && grep -qF "$MARK" "$cmd" 2>/dev/null && say "  $cmd"
-    say "Open macopt from Applications, or type: macopt"
+    if [[ "$made" == 1 ]]; then
+        say "  $cmd"
+        say "Open macopt from Applications, or type: macopt"
+    else
+        [[ -z "$made" ]] || say "The macopt command was not made: $cmd could not be written."
+        say "Open the app to start macopt, or run: open $(quote "$APP")"
+    fi
     local un=""
     [[ "$app_dir" != /Applications && "$app_dir" != "$HOME/Applications" ]] && un+=" --app-dir $(quote "$app_dir")"
     [[ "$bin_dir" != /usr/local/bin ]] && un+=" --bin-dir $(quote "$bin_dir")"
