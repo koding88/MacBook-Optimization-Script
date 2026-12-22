@@ -152,6 +152,12 @@ pm_reset() {
             fi
         fi
     fi
+    # restoredefaults does not touch the switch of the whole system (pmset
+    # disablesleep): it is stored apart from the settings per power source.
+    if (( rc == 0 )) && [[ "$(sleep_disabled)" != 0 ]]; then
+        caff_sleep_back
+        rc=$?
+    fi
     act_result "$rc" K_act_reset "$(t K_pm_reset_ok)"
 }
 
@@ -692,16 +698,8 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
     CAFF_PID=""
     if (( CAFF_LID == 1 )); then
         act_open ""
-        task_run "$(t K_caff_s_on)" caff_sleep_on
-        rc=$?
-        # Forgotten only once gone: a watcher still running is not doubled.
-        /bin/ps -p "$CAFF_GUARD" >/dev/null 2>&1 || CAFF_GUARD=0
-        if (( rc == 0 )); then
-            task_run "$(t K_ds_s_verify)" caff_sd_is 0
-            rc=$?
-        fi
-        (( rc == 0 )) && CAFF_LID=0
-        act_result "$rc" K_act_run "$(t K_caff_over)"
+        caff_sleep_back
+        act_result "$?" K_act_run "$(t K_caff_over)"
     else
         history_add "$CUR_ITEM" K_act_run 0 || true
     fi
@@ -710,6 +708,22 @@ caff_run() { # caff_run <seconds, 0 = until stopped> <lid closed too: 0|1>
 }
 
 caff_sd_is() { [[ "$(sleep_disabled)" == "$1" ]]; }
+
+# caff_sleep_back — sleep on again for the whole system, read back, and no
+# longer held by a Keep awake of this macopt
+caff_sleep_back() {
+    local rc
+    task_run "$(t K_caff_s_on)" caff_sleep_on
+    rc=$?
+    # Forgotten only once gone: a watcher still running is not doubled.
+    /bin/ps -p "$CAFF_GUARD" >/dev/null 2>&1 || CAFF_GUARD=0
+    if (( rc == 0 )); then
+        task_run "$(t K_ds_s_verify)" caff_sd_is 0
+        rc=$?
+    fi
+    (( rc == 0 )) && CAFF_LID=0
+    return "$rc"
+}
 
 caff_allow() {
     local rc
@@ -721,6 +735,7 @@ caff_allow() {
         task_run "$(t K_ds_s_verify)" caff_sd_is 0
         rc=$?
     fi
+    (( rc == 0 )) && CAFF_LID=0   # a stop that failed had left it 1
     act_result "$rc" K_act_run "$(t K_caff_over)"
 }
 
