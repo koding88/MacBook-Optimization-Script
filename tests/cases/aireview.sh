@@ -27,6 +27,12 @@ eq('a deleted line has no number', '      -old' in diff, True)
 eq('an added line is numbered', '   11 +new' in diff, True)
 eq('binary not shown', 'assets/x.png' in ok, False)
 eq('too long: left out', cut, ['big.txt'])
+# GitHub leaves the patch out of some files of a very large pull request: they
+# were not reviewed either. A removed or only renamed file has nothing to see.
+bare = [{'filename': 'src/a.sh', 'status': 'added', 'changes': 0},
+        {'filename': 'gone.sh', 'status': 'removed'}, {'filename': 'moved.sh', 'status': 'renamed'},
+        {'filename': 'assets/y.png', 'status': 'added'}]
+eq('no patch from GitHub: named as left out', r.numbered(bare)[2], ['src/a.sh'])
 
 reply = json.dumps({'summary': 'Ask @someone.', 'comments': [
     {'path': 'a.sh', 'line': 12, 'severity': 'high', 'body': 'real'},
@@ -38,6 +44,10 @@ eq('the others in the body', ('a.sh:99' in body, 'nope:1' in body), (True, True)
 eq('unknown severity is low', '**low** · unknown file' in body, True)
 eq('mentions defused', '@someone' in body, False)
 eq('left-out files named', '`big.txt`' in body, True)
+odd = json.dumps({'summary': None, 'comments': [None, {'path': 'a.sh', 'line': True, 'severity': 'low', 'body': 'b'}]})
+body, comments = r.build(odd, {'a.sh': {1}}, 'm', 'abcdef0123')
+eq('line true is not line 1', comments, [])
+eq('no summary: nothing in its place', 'None' in body, False)
 many = json.dumps({'summary': 's', 'comments': [
     {'path': 'a.sh', 'line': 12, 'severity': 'low', 'body': 'n%d' % i} for i in range(30)]})
 body, comments = r.build(many, ok, 'm', 'abcdef0123')
@@ -125,6 +135,8 @@ def steps(url, token, data=None, method=None, timeout=60, accept=None):
 r.call = steps
 eq('prose, then an empty review: no answer', r.ask('k', 'm', 'p'), '')
 eq('prose, then an empty review: why', r.ASK_NOTE, '2 tries: no JSON object (stopped: stop); an empty review (stopped: stop)')
+seq = ['{"summary": "", "comments": [null]}', '{"summary": "ok", "comments": []}']
+eq('only a null comment: no answer, asked again', r.ask('k', 'm', 'p'), '{"summary": "ok", "comments": []}')
 asked = []
 def fine(url, token, data=None, method=None, timeout=60, accept=None):
     if 'tools' in data:
@@ -151,6 +163,19 @@ try:
 except SystemExit as e:
     got = str(e)
 eq('network error: named', got, 'ollama: <urlopen error connection refused>')
+# A reply cut off halfway, or one that is not JSON: named too.
+import http.client
+for e in (http.client.IncompleteRead(b'x'), ValueError('no JSON')):
+    def broken(url, token, data=None, method=None, timeout=60, accept=None):
+        raise e
+    r.call = broken
+    try:
+        r.chat('k', {}, 5); got = 'no error'
+    except SystemExit as x:
+        got = str(x)
+    except Exception as x:
+        got = 'a traceback: %r' % x
+    eq('%s: named' % type(e).__name__, got.startswith('ollama: '), True)
 # A model that will not turn thinking off: the second try ends the asking.
 def nothink(url, token, data=None, method=None, timeout=60, accept=None):
     if 'tools' in data or 'think' not in data:
@@ -179,12 +204,53 @@ try:
 except SystemExit as e:
     eq('an Ollama error is named', str(e), "ollama: model 'x' not found")
 
+# The job is stopped after 20 minutes. The script stops earlier by itself: a
+# request gets no more time than is left, and when none is left, or a request
+# ran into its own limit, the pull request is told that there is no review.
+clock = [0]
+r.time.monotonic = lambda: clock[0]
+r.DEADLINE = clock[0] + 1080
+waits = []
+def slow(url, token, data=None, method=None, timeout=60, accept=None):
+    waits.append(timeout)
+    clock[0] += timeout
+    raise late
+posted = []
+def github(url, token, data=None, method=None, timeout=60, accept=None):
+    if 'ollama' in url:
+        return slow(url, token, data, method, timeout) if 'chat' in url else {'models': [{'name': 'm'}]}
+    if method == 'POST':
+        posted.append(data)
+        return {}
+    return [] if '/files' in url else {'head': {'sha': 'abcdef0123'}, 'title': 't', 'body': ''}
+r.call = github
+os_env = dict(__import__('os').environ, GITHUB_TOKEN='t', OLLAMA_API_KEY='k', AI_REVIEW_MODEL='m')
+__import__('os').environ.update(os_env)
+# urllib gives a time-out as it is, or inside a URLError (while connecting).
+import socket
+for start, late in ((700, socket.timeout('timed out')), (0, socket.timeout('timed out')),
+                    (0, urllib.error.URLError(TimeoutError('timed out')))):
+    clock[0] = start; waits.clear(); posted.clear()
+    with contextlib.redirect_stdout(io.StringIO()):
+        try:
+            rc = r.main(['o/r', '1'])
+        except SystemExit as e:
+            rc = 'stopped: %s' % e
+    at = 'out of time, asked at %d s: ' % start
+    eq(at + 'the run fails', rc, 1)
+    eq(at + 'no request waits longer than what is left', (len(waits) > 0, sum(waits) <= 1080 - start), (True, True))
+    eq(at + 'the pull request is told', [('no review' in d['body'], 'in time' in d['body']) for d in posted], [(True, True)])
+
 # web_fetch only reads http(s) pages.
 import importlib
 r2 = importlib.util.module_from_spec(s); s.loader.exec_module(r2)
 r2.call = lambda *a, **k: fails.append('web_fetch called for a file URL')
 eq('web_fetch: not a file URL', r2.web('key', 'web_fetch', {'url': 'file:///etc/passwd'}), 'only http(s) addresses')
 eq('unknown tool', r2.web('key', 'rm', {}), 'no such tool')
+def cutoff(*a, **k):
+    raise http.client.IncompleteRead(b'x')
+r2.call = cutoff
+eq('a page cut off halfway: said to the model', r2.web('key', 'web_fetch', {'url': 'https://a'})[:7], 'failed:')
 
 # Which service answers: Tavily when its key is set, else Ollama.
 import os

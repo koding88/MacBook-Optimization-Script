@@ -1,16 +1,17 @@
-# ai-review — every pull request gets a second opinion from a model on Ollama
-# Cloud (tools/ai-review.py), posted as one review with comments on the
-# lines they are about. It is advice: not a required check, never blocks a
-# merge. Needs the OLLAMA_API_KEY secret (and TAVILY_API_KEY for its web
-# lookups; without it they go through Ollama's web search); the model is the AI_REVIEW_MODEL
-# variable (python3 tools/ai-review.py --models lists the ones the key can
-# use). Pull requests from forks get no secrets, so they are skipped.
+# ai-review — a pull request from a branch of this repository gets a second
+# opinion from a model on Ollama Cloud (tools/ai-review.py), posted as one
+# review with comments on the lines they are about. It is advice: not a
+# required check, never blocks a merge. Needs the OLLAMA_API_KEY secret (and
+# TAVILY_API_KEY for its web lookups; without it they go through Ollama's web
+# search); the model is the AI_REVIEW_MODEL variable (python3
+# tools/ai-review.py --models lists the ones the key can use). Pull requests
+# from forks get no secrets, so they are skipped.
 # Again by hand: gh workflow run ai-review.yml -f pr=<number>
 name: ai-review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
     branches: [develop, main]
   workflow_dispatch:
     inputs:
@@ -31,7 +32,7 @@ jobs:
   review:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 20   # the script stops asking after 18 (DEADLINE)
     steps:
       # The script that holds the keys comes from the target branch, never
       # from the pull request: a change to it takes effect once merged.
