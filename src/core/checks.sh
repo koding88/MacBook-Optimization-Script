@@ -703,7 +703,7 @@ cr_kind() {
 # cr_read [days] — reports from the last N days (default 30) in the system and
 # user DiagnosticReports folders, read without sudo. CR_LINES[] "kind count
 # process", most frequent first; kinds: panic crash hang memory cpu wakeups
-# disk. CR_PANIC[] "epoch|first panic line" per kernel panic, newest first.
+# disk. CR_PANIC[] "epoch|reason" per kernel panic, newest first.
 # CR_SYS_OK 0 when the system folder cannot be read (it is admin-only).
 cr_read() {
     local days="${1:-30}" f line
@@ -723,9 +723,13 @@ cr_read() {
         \( -name '*.panic' -o -name 'panic-*' -o -name '*.ips' \) 2>/dev/null \
         | while IFS= read -r f; do
             [[ "$(cr_kind "$f")" == panic\ * ]] || continue
+            # What follows "panic(cpu 0 caller 0x…): ", often in quotes. In a
+            # JSON report the line ends at a literal \n, with \" and \/ in it.
+            # No more than 255 characters: a report without a \n is one line.
             printf '%s|%s\n' "$(stat -f %m "$f" 2>/dev/null)" \
-                "$(grep -o 'panic(cpu[^"\\]*' "$f" 2>/dev/null | head -1)"
-        done | sort -t'|' -k1,1nr)
+                "$(LC_ALL=C grep -ao 'panic(cpu.\{0,255\}' "$f" 2>/dev/null | head -1 \
+                    | LC_ALL=C sed -e 's/\\n.*//' -e 's|\\\(["/]\)|\1|g' -e 's/^panic([^)]*): *//')"
+        done | LC_ALL=C sort -t'|' -k1,1nr)
     return 0
 }
 

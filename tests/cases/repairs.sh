@@ -147,3 +147,32 @@ check "Electron: the app is listed on 26.1 and 26.2" eq "$(grep -c "Example .*El
 names_262() { tr '\n' ' ' | tr -s ' ' | grep -c 'macOS 26\.2'; }
 check "Electron: the fix reported for 26.2 is told from 26.2 on" \
     eq "$(names_262 <<< "${out%%== 26.2*}") $(names_262 <<< "${out#*== 26.2}")" "0 1"
+
+# ---- Crashes and kernel panics: a panic's line is its reason, quoted or not,
+# from the text report (Intel) and from the JSON one, where quotes and slashes
+# are escaped and \n ends the line. One has a control character and a byte that
+# is not UTF-8. This Mac's own reports are left out.
+CR="$CASE_OUT/home/Library/Logs/DiagnosticReports"; mkdir -p "$CR"
+printf '*** Panic Report ***\n%s\nBacktrace (CPU 0), Frame : Return Address\n' \
+    'panic(cpu 0 caller 0xffffff8012345678): "zalloc: zone map exhausted"@/xnu/osfmk/kern/zalloc.c:3627' \
+    > "$CR/Kernel_2026-01-02-030405_Mac.panic"
+printf '*** Panic Report ***\npanic(cpu 3 caller 0xffffff8012345678): Kernel trap\001\377 at 0xffffff80, type 14=page fault\n' \
+    > "$CR/Kernel_2026-01-03-030405_Mac.panic"
+cat > "$CR/panic-full-2026-01-04-030405.0002.ips" <<'EOR'
+{"bug_type":"210","timestamp":"2026-01-04 03:04:05.00 +0000","os_version":"macOS 26.4 (25E123)"}
+{"build":"macOS 26.4 (25E123)","panicString":"panic(cpu 2 caller 0xfffffe0012345678): \"ExampleDriver: no answer from \/dev\/example\" @Driver.cpp:12\nDebugger message: panic\nMemory ID: 0x1\n","product":"Mac0,0"}
+EOR
+out=$(app 'S=/Library/Logs/DiagnosticReports; find() { command find "${@/#$S//dev/null}"; }
+    cr_read; cr_draw' < /dev/null)
+check "panics: each line shows the reason" \
+    eq "$(LC_ALL=C sed -n 's/^    [0-9/]* [0-9:]*  //p' <<< "$out" | LC_ALL=C sort)" \
+    '"ExampleDriver: no answer from /dev/example" @Driver.cpp:12
+"zalloc: zone map exhausted"@/xnu/osfmk/kern/zalloc.c:3627
+'$'Kernel trap\377 at 0xffffff80, type 14=page fault'
+
+# One JSON line of 50 KB with no \n after the reason: no more of it is taken
+# than a screen can show (drawing it all took seconds).
+{ printf '{"bug_type":"210"}\n{"panicString":"panic(cpu 0 caller 0x1): ExampleKext'; awk 'BEGIN { for (i = 0; i < 25000; i++) printf " x" }'; printf '"}\n'; } \
+    > "$CR/panic-full-2026-01-05-030405.0002.ips"
+out=$(app 'cr_read; for l in "${CR_PANIC[@]}"; do [[ "$l" == *ExampleKext* ]] && echo "${#l}"; done' < /dev/null)
+check "panics: a reason with no end is cut" eval '[[ "$out" =~ ^[0-9]+$ ]] && (( out < 400 )) || { echo "$out"; false; }'
