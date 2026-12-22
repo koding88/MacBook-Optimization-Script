@@ -590,7 +590,8 @@ finding() { # finding <colour> <text> — a dot, then text wrapped under itself
 # Safari and others, which WebKit runs outside their app.
 slow_explain() { # slow_explain <command> <path of its program> — prints an i18n key
     case "$1" in
-        kernel_task)                                  printf K_slow_p_kernel ;;
+        # Cooling the Mac is one of its jobs: the reason only when macOS reports heat.
+        kernel_task) (( THERM_OK == 0 )) && printf K_slow_p_kernel || printf K_slow_p_core ;;
         WindowServer)                                 printf K_slow_p_ws ;;
         mds|mds_stores|mdworker*|corespotlightd)      printf K_slow_p_spot ;;
         photoanalysisd|mediaanalysisd)                printf K_slow_p_photos ;;
