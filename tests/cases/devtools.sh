@@ -252,12 +252,12 @@ case "$*" in
     "cleanup --prune=30") ;;
     *) exit 2 ;;
 esac'
-# pick <row id>... — opens the list, picks those rows and says y
+# pick <row id>... — opens the list, picks those rows (if offered), says y
 pick() {
     dev "dc_read; dc_draw; CL_PICK=()
         for i in \"\${!DC_SEL[@]}\"; do
             [[ ' $* ' == *\" \${DC_IDS[DC_SEL[i]]} \"* ]] && CL_PICK[\${#CL_PICK[@]}]=\$i
-        done; dc_clean" <<< $'y\n\n'
+        done; (( \${#CL_PICK[@]} == 0 )) || dc_clean" <<< $'y\n\n'
 }
 # noauto <brew arguments> — brew was called so, with autoremove off
 noauto() { eq "$(grep -A1 -x "brew $1" "$CALLS" | grep "^brew-env")" "brew-env HOMEBREW_NO_AUTOREMOVE=1"; }
@@ -268,6 +268,28 @@ out=$(pick brew)
 check "brew cleanup: run without autoremove" noauto "cleanup --prune=30"
 check "brew cleanup: the command shown says so" \
     eval 'grep -qF "\$ HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30" <<< "$out"'
+
+# 5c. pnpm 9, 10 and 11 make a temp file in the folder they work in, so from
+# "/" they fail (226); pnpm 10 may also download the version a package.json
+# in the home folder names, unless switching versions is off.
+PND="$HOME/Library/pnpm/store/v10"
+export PND
+fake pnpm '
+d="$PWD"; [[ "$1" == --dir ]] && { d="$2"; shift 2; }
+[[ -w "$d" ]] || { echo "EROFS: read-only file system" >&2; exit 226; }
+[[ "${npm_config_manage_package_manager_versions:-}" == false ]] || { echo pnpm-would-download >> "$CALLS"; exit 1; }
+case "$*" in
+    "store path")  printf "%s\n" "$PND" ;;
+    "store prune") rm -f "${CASE_OUT:?}/home/Library/pnpm/store/v10/old" ;;
+    *) exit 2 ;;
+esac'
+seed; blob "$PND/old" 700
+out=$(pick pnpm)
+check "pnpm: its store found and offered" \
+    eval 'row "pnpm store" "$out" | grep -F "716.8 KB · ~/Library/pnpm/store/v10" || { row "pnpm store" "$out"; false; }'
+check "pnpm store prune: ran, what went measured" \
+    eval '[[ ! -e "$PND/old" ]] && grep -qF "Freed 716.8 KB" <<< "$out"'
+check "pnpm: never downloads another version" eval '! called pnpm-would-download'
 
 # 6. Quick optimize does not ask any of them.
 seed
