@@ -200,6 +200,15 @@ out=$(app 'CC_N=(some-tool org.swift.swiftpm dev.example.tool com.example.app.Sh
     . "$CASE_OUT/rows"; CL_PICK=("${CC_SEL[@]}"); cc_delete' <<< $'n\n' | tee "$CASE_OUT/confirm.txt")
 check "3 of 6 not checked, and said" eval 'grep -qF "$(printf "$T_UNCHECKED" 3 | cut -c1-60)" <<< "$out"'
 
+# 6. What cannot be read is counted once, and the total says "at least".
+empty
+blob com.example.big/x; blob com.example.small/x 8; blob com.example.closed/x 8; chmod 000 "$C/com.example.closed"
+out=$(cc 'cc_scan; cc_draw' < /dev/null | tee "$CASE_OUT/unread.txt")
+chmod 700 "$C/com.example.closed"
+check "unreadable: counted once, total at least" eval '
+    grep -qE "Total +≥ 1\.1 MB$" <<< "$out" && grep -qF "1 smaller entries, 8.2 KB" <<< "$out" \
+        && grep -qF "1 entries could not be read" <<< "$out"'
+
 # 8. A folder that can no longer be read after y: the step fails, and its size
 # is not called freed.
 empty
