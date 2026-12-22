@@ -1733,6 +1733,7 @@ K_ra_ok="Mọi mục trong danh sách đã về như cũ."
 K_ra_fail="%s trên %s mục chưa trả lại được. Mở từng mục để xem lý do:"
 K_ra_noadmin="Chưa trả lại, vì cần quyền quản trị:"
 K_ra_tid_odd="%s không làm ở đây: file của mục này có quy tắc Touch ID không do macopt ghi. Hãy kiểm tra ở màn hình của mục đó."
+K_ra_hd_other="App khác đã thay file cài đặt HiDPI của macopt, nên macopt không đụng tới: %s"
 K_ra_later="Các mục này đã chạy nhưng chưa xong hẳn (thẻ kết quả ở trên ghi lý do, ví dụ cần khởi động lại):"
 K_ra_sleep="Chế độ ngủ đang bị tắt cho toàn hệ thống (pmset disablesleep), có thể do Giữ máy thức để lại hoặc do công cụ khác: bước này bật lại."
 
