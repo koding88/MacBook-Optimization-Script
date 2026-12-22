@@ -225,7 +225,8 @@ um_draw() {
     printf '\n'
     if [[ "$PLAT_ARCH" == as ]]; then note "$(t K_um_diag_as)"; else note "$(t K_um_diag_intel)"; fi
     [[ "$PLAT_ARCH" == as ]] && (( PLAT_OS >= 2600 )) && note "$(t K_um_parts)"
-    note "$(t K_um_cover)"
+    # System Settings lists it from macOS 14.1 on, first as "Coverage".
+    if (( PLAT_OS >= 1401 )); then note "$(t K_um_cover)"; else note "$(t K_um_cover_web)"; fi
     note "$(t K_um_manual)"
     printf '\n'
     note "$(t K_um_disclaimer)"
