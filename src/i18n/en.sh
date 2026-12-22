@@ -298,6 +298,7 @@ K_th_measure="Measuring for one second"
 
 K_slow_found="What stands out now"
 K_slow_p_kernel="Not the cause: macOS takes CPU time away from apps to cool the Mac down (Apple support 102172). Look for what is making it hot."
+K_slow_p_core="The core of macOS: it handles files, network and memory for every app. It also rises to cool a hot Mac (Apple support 102172)."
 K_slow_p_ws="Draws everything on screen. It rises with many windows, large displays, or apps that redraw constantly; on macOS 26.0 and 26.1 older Electron apps are a known cause."
 K_slow_p_spot="Spotlight is indexing. This often runs for hours after a macOS update or after copying many files, then stops."
 K_slow_p_photos="Photos is analysing the library, usually after an update. It stops on its own."

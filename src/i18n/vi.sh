@@ -298,6 +298,7 @@ K_th_measure="Đang đo trong một giây"
 
 K_slow_found="Điều đáng chú ý lúc này"
 K_slow_p_kernel="Không phải nguyên nhân: macOS giành bớt CPU của các app để máy hạ nhiệt (Apple support 102172). Hãy tìm thứ đang làm máy nóng."
+K_slow_p_core="Phần lõi của macOS: lo file, mạng và bộ nhớ cho mọi app. Cũng tăng để hạ nhiệt khi máy nóng (Apple support 102172)."
 K_slow_p_ws="Vẽ mọi thứ trên màn hình. Tăng khi mở nhiều cửa sổ, màn hình lớn, hoặc app vẽ lại liên tục; trên macOS 26.0 và 26.1, app Electron cũ là nguyên nhân đã biết."
 K_slow_p_spot="Spotlight đang lập chỉ mục. Việc này thường kéo dài vài giờ sau khi cập nhật macOS hoặc chép nhiều file, rồi tự dừng."
 K_slow_p_photos="Ảnh đang phân tích thư viện, thường sau khi cập nhật. Tự dừng."
