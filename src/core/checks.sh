@@ -578,7 +578,7 @@ ni_read() {
 # summary because its level is the only rating Apple gives (Apple 101942
 # publishes no thresholds).
 nq_parse() {
-    local text
+    local text d=0123456789
     text=$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" | tr '\r' '\n')
     # Progress lines come first; the summary holds the final numbers.
     [[ "$text" == *"==== SUMMARY ===="* ]] && text="${text##*==== SUMMARY ====}"
@@ -588,11 +588,17 @@ nq_parse() {
     NQ_DOWN=$(awk -F': *' '/^(Downlink|Download) capacity:/ { nq_mbps($2) } function nq_mbps(s,  v) {
         v = s + 0; if (s ~ /Gbps/) v *= 1000; else if (s ~ /Kbps/) v /= 1000; printf (v < 10 ? "%.1f" : "%.0f"), v; exit }' <<< "$text")
     NQ_LEVEL=""; NQ_RPM=""; NQ_IDLE=""
-    # 13: "Responsiveness: Low (189 RPM)"; 15.6: "… High 53.144 milliseconds | 1129 RPM"
-    [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)[^0-9]*([0-9.]+\ milliseconds\ \|\ *)?([0-9]+)\ RPM ]] \
-        && { NQ_LEVEL="${BASH_REMATCH[1]}"; NQ_RPM="${BASH_REMATCH[3]}"; }
-    # Cut, not printf: printf follows the locale's decimal comma.
-    [[ "$text" =~ Idle\ Latency:\ ([0-9]+) ]] && NQ_IDLE="${BASH_REMATCH[1]}"
+    # 13: "Responsiveness: Low (189 RPM)"; 15.6: "… High 53.144 milliseconds | 1129 RPM".
+    # A time over 1000 ms is printed in seconds: "Low (15.000 seconds | 4 RPM)".
+    [[ "$text" =~ Responsiveness:\ ([A-Za-z]+)[^$d]*([$d.]+\ (milli)?seconds\ \|\ *)?([$d]+)\ RPM ]] \
+        && { NQ_LEVEL="${BASH_REMATCH[1]}"; NQ_RPM="${BASH_REMATCH[4]}"; }
+    # Cut, not printf: printf follows the locale's decimal comma. Seconds have
+    # three decimals: without the point they are milliseconds.
+    if [[ "$text" =~ Idle\ Latency:\ ([$d]+)\.([$d]{3})\ seconds ]]; then
+        NQ_IDLE=$(( 10#${BASH_REMATCH[1]}${BASH_REMATCH[2]} ))
+    elif [[ "$text" =~ Idle\ Latency:\ ([$d]+)[$d.]*\ milliseconds ]]; then
+        NQ_IDLE="${BASH_REMATCH[1]}"
+    fi
     return 0
 }
 
