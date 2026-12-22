@@ -3,6 +3,7 @@
 # history.tsv at once (two windows, or uninstall.sh --restore-all while the
 # app is open). Each reads the whole file and writes it back, so without the
 # lock one would drop the other's lines: an original value lost for undo.
+# And what stays of a long history.
 
 . src/core/state.sh
 mkdir -p "$MACOPT_STATE_DIR" || exit 1
@@ -27,3 +28,18 @@ s=$SECONDS
 for i in $(seq 1 10); do run saved_set ds.s$i v & done; wait
 check "a stale lock is taken over" eq "$(grep -c '^ds\.s' "$STATE_SAVED")" 10
 check "a stale lock is taken over at once" eval '(( SECONDS - s <= 8 ))'
+
+# A long history keeps its newest 500 rows and, of the older ones, each
+# item's last Apply or Undo that worked: Quick optimize leaves such an item
+# alone as the user's own choice.
+{
+    printf '1700000001\tK_it_spot\tK_act_apply\t0\n1700000002\tK_it_spot\tK_act_undo\t0\n'
+    printf '1700000003\tK_it_spot\tK_act_apply\t1\n1700000004\tK_it_tcp\tK_act_qo\t0\n'
+    awk 'BEGIN { for (i = 100; i < 600; i++) printf "1700000%d\tK_it_dock\tK_act_apply\t0\n", i }'
+} > "$STATE_HISTORY"
+history_add K_it_cache K_cc_act 0
+history_add K_it_cache K_cc_act 0
+check "long history: an item's own last Apply or Undo stays, once" \
+    eq "$(grep -Ev 'K_it_(dock|cache)' "$STATE_HISTORY")" $'1700000002\tK_it_spot\tK_act_undo\t0'
+check "long history: the newest 500 rows besides" \
+    eq "$(sed 1d "$STATE_HISTORY" | cut -f1,2 | sed -n '1p;498p;$=' | tr '\t\n' '  ')" "1700000102 K_it_dock 1700000599 K_it_dock 500 "
