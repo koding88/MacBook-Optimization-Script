@@ -93,11 +93,41 @@ smart_helper() {
     return 1
 }
 
+# disks_read — UM_DISKS[] "<name>|<solid state>|<SMART status>|<bytes>|<model>"
+# per internal disk, the first SSD in front: a Fusion Drive is an SSD and a
+# hard disk, in either order. Fields diskutil did not give are empty. A card
+# in a built-in reader is left out. UM_DISK_GAP 1 when there was no list, so
+# only disk0 was asked.
+disks_read() {
+    local d row ssd=0 list
+    UM_DISKS=(); UM_DISK_GAP=0
+    list=$(diskutil list internal physical 2>/dev/null | sed -n 's/^\/dev\/\(disk[0-9]*\) .*/\1/p')
+    [[ -n "$list" ]] || { list=disk0; UM_DISK_GAP=1; }
+    for d in $list; do
+        row=$(diskutil info "$d" 2>/dev/null | awk -F': *' '
+            /Device \/ Media Name:/ { model = $2 }
+            /SMART Status:/         { smart = $2 }
+            /Solid State:/          { solid = $2 }
+            /Removable Media:/      { media = $2 }
+            /Disk Size:.*\([0-9]+ Bytes\)/ { bytes = $0; sub(/ Bytes\).*/, "", bytes); sub(/.*\(/, "", bytes) }
+            END { if (media != "Removable") print solid "|" smart "|" bytes "|" model }')
+        [[ -n "$row" ]] || continue
+        if (( ssd == 0 )) && [[ "$row" != "No|"* ]]; then
+            ssd=1; UM_DISKS=("$d|$row" ${UM_DISKS[@]+"${UM_DISKS[@]}"})
+        else
+            UM_DISKS[${#UM_DISKS[@]}]="$d|$row"
+        fi
+    done
+    return 0
+}
+
 # smart_read — SM_VIA built | prebuilt | jxa | diskutil | ""; SM_<key> from
 # the helper's "key=value" lines (digits only, anything else is dropped);
-# SM_OK 1 when lifetime counters were read. SSD_MODEL, SSD_BYTES, SSD_STATUS.
+# SM_OK 1 when lifetime counters were read. They and SSD_MODEL, SSD_BYTES,
+# SSD_STATUS and SSD_SOLID ("No": a hard disk, which has no such counters)
+# are those of the first disk in UM_DISKS.
 smart_read() {
-    local out="" k v info
+    local out="" k v disk
     SM_VIA=""; SM_OK=0
     for k in critical_warning temperature_k spare spare_threshold percent_used \
              data_units_read data_units_written power_cycles power_on_hours \
@@ -105,13 +135,17 @@ smart_read() {
         printf -v "SM_$k" '%s' ""
     done
 
-    if smart_helper; then
-        out=$("$SM_HELPER" disk0 2>/dev/null) || out=""
-    fi
-    if [[ -z "$out" ]]; then
-        out=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/nvme_smart.js" disk0 2>/dev/null)
-        [[ "$out" == ERR* ]] && out=""
-        [[ -n "$out" ]] && SM_VIA=jxa
+    disks_read
+    IFS='|' read -r disk SSD_SOLID SSD_STATUS SSD_BYTES SSD_MODEL <<< "${UM_DISKS[0]:-|No|||}"
+    if [[ "$SSD_SOLID" != No ]]; then
+        if smart_helper; then
+            out=$("$SM_HELPER" "$disk" 2>/dev/null) || out=""
+        fi
+        if [[ -z "$out" ]]; then
+            out=$(osascript -l JavaScript "$MACOPT_ROOT/src/jxa/nvme_smart.js" "$disk" 2>/dev/null)
+            [[ "$out" == ERR* ]] && out=""
+            [[ -n "$out" ]] && SM_VIA=jxa
+        fi
     fi
     while IFS='=' read -r k v; do
         case "$k" in
@@ -121,11 +155,6 @@ smart_read() {
         esac
     done <<< "$out"
     [[ -n "$SM_data_units_written" ]] && SM_OK=1
-
-    info=$(diskutil info disk0 2>/dev/null)
-    SSD_MODEL=$(awk -F': *' '/Device \/ Media Name:/ { print $2; exit }' <<< "$info")
-    SSD_BYTES=$(sed -n 's/.*Disk Size:.*(\([0-9]*\) Bytes).*/\1/p' <<< "$info" | head -1)
-    SSD_STATUS=$(awk -F': *' '/SMART Status:/ { print $2; exit }' <<< "$info")
     (( SM_OK == 1 )) || SM_VIA=diskutil
     return 0
 }
