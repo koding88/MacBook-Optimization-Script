@@ -20,6 +20,13 @@ check "Intel never takes the Apple silicon keys" eq "$(route intel 1500 'CHTE ui
 check "Intel 26.4 with BCLM: the service" eq "$(route intel 2604 'BCLM ui8 100')" service
 check "Intel 26.4 without BCLM: none" eq "$(route intel 2604 '')" nokeys
 
+# What macOS 27 answers for its own limit (battery PR #480).
+own=$(app 'PLAT_ARCH=as; PLAT_OS=2700; pmset() { echo "$answer"; }
+    for answer in "No battery level limits set" "manualChargeLimit, chargeSocLimitSoc = 80" "Limits moved"; do
+        chg_read; printf "[%s] " "$CHG_LIMIT$CHG_BY"
+    done' < /dev/null)
+check "macOS 27: no limit set, 80, another answer" eq "$own" "[] [80native] [?] "
+
 # The menu: an item's number is its place in group 2 (src/menu.sh).
 pos() { grep -E '^ *"2\|' src/menu.sh | grep -n "|$1|" | cut -d: -f1; }
 CL=$(pos K_it_chglim); PM=$(pos K_it_pmode)
@@ -148,6 +155,13 @@ check "raised, battery above it: still paused" eq "$(now)" "85, job 0, $paused "
 echo 78 > "$CASE_OUT/pct"; echo "$paused" > "$CASE_OUT/smc"
 change as 80 70
 check "a lower limit fails: charging goes on to the earlier one" eq "$(now)" "80, job 0, $charging "
+
+# Optimized Battery Charging came with macOS 11: the Battery screen of 10.15
+# sends nobody looking for it.
+out=$(app 'PLAT_ARCH=intel; PLAT_OS=1015; CUR_G=1; BATT_SP_DONE=1; BATT_HEALTH=""; BATT_COND=""
+    pw_batt_collect; pw_batt_draw; echo "=== 11"; PLAT_OS=1100; pw_batt_draw' < /dev/null)
+check "Battery, 10.15: no Optimized Battery Charging" eval '! grep -q "Optimized" <<< "${out%%=== 11*}"'
+check "Battery, 11: its note" eval 'grep -q "Optimized" <<< "${out#*=== 11}"'
 
 # Energy mode: Low, read back, then undo.
 printf 'Battery Power:\n lowpowermode         0\n sleep                1\nAC Power:\n lowpowermode         0\n sleep                1\n' \
