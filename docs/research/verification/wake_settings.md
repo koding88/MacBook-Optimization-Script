@@ -33,7 +33,7 @@ Máy local duy nhất: MacBook Pro Apple silicon M2 Pro, có pin, macOS 13.2. Ch
 
 ## 2. Quyết định
 
-- **Từng khóa, từng nguồn, không bao giờ `-a`**: `sudo -n pmset -b|-c <khóa> <0|1>` qua `task_run`, sau `auth_sudo`. Lý do: Apple đặt `womp` khác nhau cho pin và adapter (FACT ở trên); `-a` sẽ xóa sự khác biệt đó. Energy mode vẫn ghi `-a` cho riêng `powermode`/`lowpowermode`, hai màn không đụng khóa của nhau.
+- **Từng khóa, từng nguồn, không bao giờ `-a`**: `sudo -n pmset -b|-c <khóa> <0|1>` qua `task_run`, sau `auth_sudo`. Lý do: Apple đặt `womp` khác nhau cho pin và adapter (FACT ở trên); `-a` sẽ xóa sự khác biệt đó. Energy mode ghi cả pin và adapter trong một lệnh (`-b … -c …`) cho riêng `powermode`/`lowpowermode`, hai màn không đụng khóa của nhau.
 - **Chỉ năm khóa**: `womp`, `powernap`, `tcpkeepalive`, `ttyskeepawake`, `proximitywake`. Không `networkoversleep` (man: đổi là không được hỗ trợ). Không đưa vào Quick optimize: không có bằng chứng là có ích cho mọi máy.
 - **Không có token cho mục menu**: mục luôn mở được; từng khóa xám ("không có") khi không mục nguồn nào liệt kê nó, từng nguồn xám khi mục nguồn đó không có khóa (máy để bàn: "Khi dùng pin" xám), và giá trị không phải 0/1 thì xám kèm giá trị ("giá trị lạ: 2"), không cho đổi. Khi `pmset -g custom` không in gì, màn hình nói thẳng là không đổi được gì.
 - **Xem trước**: mỗi lựa chọn ghi sẵn "Khi dùng pin: Tắt → Bật"; màn thực hiện in lại dòng đó trước khi chạy. Trước khi **tắt** `womp`, `tcpkeepalive`, `ttyskeepawake` có cảnh báo và câu hỏi y/n; trả lời khác y thì không chạy gì, không hỏi mật khẩu, không ghi History.

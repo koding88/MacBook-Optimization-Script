@@ -354,7 +354,7 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
 - **Cách ghi SMC:** dùng JXA (`src/jxa/charge.js`), không dùng helper C. File chỉ được ghi `CHTE/CH0B/CH0C/BCLM/BFCL`, ghi xong đọc lại để kiểm.
   - FACT (LOCAL 13.2): chạy bằng user thường thì kernel từ chối ghi.
   - ~~UNKNOWN: JXA có chạy ổn trong launchd daemon hay không.~~ **FACT (LOCAL, M2 Pro 13.2, 30/11, chạy thật với sudo):** cài với giới hạn 80% thì job chạy mỗi phút, 5 lần chạy đều mã thoát 0, `CHTE` = 01000000, macOS báo "Battery Is Not Charging", bộ sạc vẫn cấp điện và pin không xả. Gỡ thì cả 4 bước ✓ và khoảng một phút sau máy sạc lại. Intel và các bản macOS khác vẫn UNKNOWN.
-- **Chế độ năng lượng:** luôn ghi bằng `pmset -a`. Chế độ A chỉ bật Low Power, không đổi hẹn giờ. Máy chỉ có High Power khi cắm sạc thì ghi `-c`.
+- **Chế độ năng lượng:** luôn ghi cho cả pin và adapter. Chế độ A chỉ bật Low Power, không đổi hẹn giờ. Máy chỉ có High Power khi cắm sạc thì ghi `-c`. **Sửa (22/12):** ghi `pmset -b … -c …` trong một lệnh thay cho `-a`, vì khi máy nối UPS thì `-a` đổi cả cài đặt của UPS, thứ macopt không hiện và không lưu để hoàn tác. Chế độ ngủ và bảo vệ ổ cứng (`sms`) cũng ghi như vậy.
 - **Ghi chú triển khai:** tự bật khi mở nắp không lưu giá trị cũ, vì lựa chọn "mặc định Apple" đã là cách hoàn tác. Trên Intel, mục này chỉ mở cho `MacBookPro13,x` trở lên và `MacBook10,1`. MacBook Air 2018–2020: UNKNOWN, chưa có nguồn xác nhận.
 
 **QUYẾT ĐỊNH CỦA TÁC GIẢ (30/11) — Giai đoạn 5:**
