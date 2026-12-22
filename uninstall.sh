@@ -203,15 +203,32 @@ if (( purge )); then
     done
     # Time Machine's mark stays on each build folder macopt left out, and
     # the list of them goes: name them, with the command that undoes each.
+    # Only while it is the folder recorded (same inode): a mark on one made
+    # again at that path is not macopt's.
     # docs/research/verification/tm_build_exclusion.md
     if [[ -s "$STATE_DIR/tm-excluded.txt" ]]; then
-        say ""
-        say "--purge also deletes the list of build folders macopt left out of Time"
-        say "Machine. They stay left out; to back one up again, run its line:"
-        while IFS=$'\t' read -r _ x || [[ -n "$x" ]]; do
+        marked=() moved=()
+        while IFS=$'\t' read -r id x || [[ -n "$x" ]]; do
             [[ "$x" == /?* && "$x" != *[[:cntrl:]]* ]] || continue
-            say "  tmutil removeexclusion $(quote "$x")"
+            if [[ -d "$x" && ! -L "$x" && "$(stat -f %i "$x" 2>/dev/null)" == "${id#*:}" ]]; then
+                marked[${#marked[@]}]="$x"
+            else
+                moved[${#moved[@]}]="$x"
+            fi
         done < "$STATE_DIR/tm-excluded.txt"
+        if (( ${#marked[@]} > 0 )); then
+            say ""
+            say "--purge also deletes the list of build folders macopt left out of Time"
+            say "Machine. They stay left out; to back one up again, run its line:"
+            for x in "${marked[@]}"; do say "  tmutil removeexclusion $(quote "$x")"; done
+        fi
+        if (( ${#moved[@]} > 0 )); then
+            say ""
+            say "These build folders macopt left out of Time Machine are not there now, or"
+            say "were made again. One that was moved stays left out; to back it up again,"
+            say "run tmutil removeexclusion with its new path:"
+            for x in "${moved[@]}"; do say "  • $x"; done
+        fi
     fi
 fi
 if command -v brew > /dev/null 2>&1 && brew list --formula macopt > /dev/null 2>&1; then
