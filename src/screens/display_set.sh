@@ -431,6 +431,10 @@ hd_vdir() { printf '%s/DisplayVendorID-%x' "$HD_DIR" "$1"; }
 hd_file() { printf '%s/DisplayVendorID-%x/DisplayProductID-%x' "$HD_DIR" "$1" "$2"; }
 hd_key() { printf 'hidpi.%x.%x' "$1" "$2"; }
 
+hd_marked() { # hd_marked <file> — it carries macopt's name
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :DisplayProductName' "$1" 2>/dev/null)" == "$HD_NAME" ]]
+}
+
 # hd_ours <vendor> <product> — the file is macopt's: recorded when it was
 # written, a plain file, and it carries macopt's name
 hd_ours() {
@@ -439,7 +443,19 @@ hd_ours() {
     rec=$(saved_get "$(hd_key "$1" "$2")") || return 1
     [[ "$rec" == dir || "$rec" == file ]] || return 1
     [[ -f "$f" && ! -L "$f" ]] || return 1
-    [[ "$(/usr/libexec/PlistBuddy -c 'Print :DisplayProductName' "$f" 2>/dev/null)" == "$HD_NAME" ]]
+    hd_marked "$f"
+}
+
+# hd_taken <vendor> <product> — another app has put its own file in the place
+# of the one macopt recorded. macopt has nothing to undo there any more, so
+# the record goes. Not for a link or a file that cannot be read: that one may
+# still be macopt's.
+hd_taken() {
+    local f k
+    f=$(hd_file "$1" "$2"); k=$(hd_key "$1" "$2")
+    saved_get "$k" > /dev/null || return 1
+    [[ -f "$f" && ! -L "$f" && ! -L "$(hd_vdir "$1")" ]] || return 1
+    plutil -lint -s "$f" > /dev/null 2>&1 && ! hd_marked "$f" && saved_del "$k"
 }
 
 hd_state() { # hd_state <index> — builtin | ours | other | sys | none
@@ -538,7 +554,9 @@ screen_hidpi() {
             n=$(( 10#$REPLY - 1 ))
             case "$(hd_state "$n")" in
                 ours)  hd_remove "$n" ;;
-                other) act_open ""; act_cancel "$(printf "$(t K_hd_other)" "$(hd_file "${HD_V[n]}" "${HD_P[n]}")")" ;;
+                other)
+                    hd_taken "${HD_V[n]}" "${HD_P[n]}"
+                    act_open ""; act_cancel "$(printf "$(t K_hd_other)" "$(hd_file "${HD_V[n]}" "${HD_P[n]}")")" ;;
                 sys)   act_open ""; act_cancel "$(printf "$(t K_hd_sys)" "$HD_SYS_DIR")" ;;
                 none)  hd_add "$n" ;;
             esac
