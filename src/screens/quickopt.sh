@@ -78,16 +78,9 @@ qo_scan_tweak() {
             qo_add tcp 1 "$(printf "$(t K_qo_t_tcp)" "$QO_ACK")"
         fi
     fi
-    if item_req sms; then
-        pm_read
-        if [[ "$(pm_val "${PM_SECS%% *}" sms)" == 0 ]]; then
-            if qo_chosen K_it_sms sms.value; then
-                QO_CHOSEN[${#QO_CHOSEN[@]}]=K_it_sms
-            else
-                qo_add sms 1 "$(t K_qo_t_sms)"
-            fi
-        fi
-    fi
+    # Never a choice made in macopt, which can only turn it on. Off for one
+    # power source only: left out, because undo keeps a single value.
+    item_req sms && pm_are sms 0 && qo_add sms 1 "$(t K_qo_t_sms)"
     return 0
 }
 
@@ -400,41 +393,44 @@ qo_fw() {
 # The settings kept for undo are read again right before the change, so a
 # value changed since the scan is the one put back. A value that cannot be
 # read then is never changed: Put everything back could not return it.
-qo_skip() { # qo_skip <item key> <reason key> — a step left alone before it ran
-    QO_LEFT[${#QO_LEFT[@]}]="$(qo_where "$1") $G_SEP $(t "$2")"
+qo_skip() { # qo_skip <item key> [reason key] — a step left alone before it ran
+    QO_LEFT[${#QO_LEFT[@]}]="$(qo_where "$1")${2:+ $G_SEP $(t "$2")}"
 }
 
 qo_run() { # qo_run <step>
-    local i j keep=() boot v
+    local i j boot v
     case "$1" in
         spl)
+            # spl_set writes both volumes, so both must be known.
             spl_read
-            [[ "$SPL_ROOT" == on || "$SPL_ROOT" == off ]] && keep=(spl.root "$SPL_ROOT")
-            [[ "$SPL_DST" == on || "$SPL_DST" == off ]] && keep=(${keep[@]+"${keep[@]}"} spl.data "$SPL_DST")
-            if (( ${#keep[@]} == 0 )); then
+            if [[ "$SPL_ROOT$SPL_DST" == *unknown* ]]; then
                 qo_skip K_it_spot K_qo_unread
             else
-                qo_do K_it_spot qo_keep "spl_set on" "${keep[@]}"
+                qo_do K_it_spot qo_keep "spl_set on" spl.root "$SPL_ROOT" ${SPL_DST:+spl.data "$SPL_DST"}
             fi ;;
         tcp)
             tcp_read
             v=${TCP_VAL[0]:-}
-            # The boot it belongs to: a restart puts macOS's value back.
+            # The boot it belongs to: a restart puts macOS's value back. A
+            # value kept without it would be dropped, not put back.
             boot=$(tcp_bootid)
+            [[ -n "$boot" ]] || v=""
             case "$v" in
-                0|1|2) qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$v" ${boot:+tcp.boot "$boot"} ;;
+                0|1|2) qo_do K_it_tcp qo_keep "tcp_ack_set 3" tcp.delayed_ack "$v" tcp.boot "$boot" ;;
                 3)     qo_skip K_it_tcp K_ds_already ;;
                 *)     qo_skip K_it_tcp K_qo_unread ;;
             esac ;;
         sms)
-            pm_read
-            v=$(pm_val "${PM_SECS%% *}" sms)
             # sms_on sets 1; what is kept for undo is the 0 it replaces.
-            case "$v" in
-                0) qo_do K_it_sms qo_keep sms_on sms.value 0 ;;
-                1) qo_skip K_it_sms K_ds_already ;;
-                *) qo_skip K_it_sms K_qo_unread ;;
-            esac ;;
+            if pm_are sms 0; then
+                qo_do K_it_sms qo_keep sms_on sms.value 0
+            elif pm_are sms 1; then
+                qo_skip K_it_sms K_ds_already
+            elif [[ -n "$(pm_val "${PM_SECS%% *}" sms)" ]]; then
+                qo_skip K_it_sms # off for one power source only by now
+            else
+                qo_skip K_it_sms K_qo_unread
+            fi ;;
         cache)
             CL_PICK=()
             for (( i = 0; i < ${#CC_SEL[@]}; i++ )); do CL_PICK[i]=$i; done
