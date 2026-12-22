@@ -1,14 +1,14 @@
 # kind: read
 # Overview › Used Mac check on fakes: every internal disk is asked for its
-# SMART status (a Fusion Drive is an SSD and a hard disk, in either order), SIP
-# that is partly off.
+# SMART status (a Fusion Drive is an SSD and a hard disk, in either order), a
+# MacBook without a battery, the year of the model, SIP that is partly off.
 
 . tests/fake.sh
 
 has() { grep -qF -- "$2" <<< "$1"; }
 # The start of each text looked for (a line wraps at 78 columns).
-eval "$(app 'for k in K_adv_none K_um_f0 K_um_f7 K_um_f7_disk K_um_f9_sip K_um_f9_sip_part \
-    K_disk_ok K_disk_failing K_qc_batt K_sec_sip_custom; do
+eval "$(app 'for k in K_adv_none K_um_f0 K_um_f2 K_um_f7 K_um_f7_disk K_um_f8_none K_um_f9_sip K_um_f9_sip_part \
+    K_um_noyear K_um_nobatt K_disk_ok K_disk_failing K_qc_batt K_sec_sip_custom; do
     printf "%s=%q\n" "$k" "$(t "$k" | cut -c1-40)"; done' < /dev/null)"
 
 # disk <set> <name> <model> <bytes> <SMART status> <solid state> [removable media]
@@ -63,7 +63,15 @@ disk fusion2 disk1 "APPLE SSD SM0128G" $ssd Failing Yes; : > "$CASE_OUT/fusion2/
 disk hdd disk0 "APPLE HDD ST1000LM024" $hdd Failing No
 healthy unread; : > "$CASE_OUT/unread/disk1"
 healthy nolist; : > "$CASE_OUT/nolist/nolist"; echo 'SEC_SIP=custom' > "$CASE_OUT/nolist/env"
-out=$(used one fusion fusion2 hdd unread nolist | tee "$CASE_OUT/screens.txt")
+# MacBooks: Apple silicon says so only in its name, a late Intel model only
+# in its identifier. The last two have a battery that started in 11/2017.
+healthy byname; echo Mac14,2 > "$CASE_OUT/byname/model"
+echo '      "product-name" = <"MacBook Air (M2, 2022)">' > "$CASE_OUT/byname/product"
+healthy byid; echo MacBookPro16,1 > "$CASE_OUT/byid/model"
+b='PLAT_BATT=1; BATT_COND=Normal; BA_START=1510000000'
+healthy old2017; echo "$b" > "$CASE_OUT/old2017/env"
+healthy noyear; echo "$b" > "$CASE_OUT/noyear/env"; echo MacBookPro99,1 > "$CASE_OUT/noyear/model"
+out=$(used one fusion fusion2 hdd unread nolist byname byid old2017 noyear | tee "$CASE_OUT/screens.txt")
 
 s=$(of one)
 check "iMac with one healthy SSD and a card: its counters, nothing else, all-clear" \
@@ -89,3 +97,19 @@ done
 s=$(of nolist)
 check "SIP partly off: not \"off\", ask the seller" \
     eval 'has "$s" "SIP               ● $K_sec_sip_custom" && has "$s" "$K_um_f9_sip_part" && ! has "$s" "$K_um_f9_sip"'
+
+# ---- a MacBook without a battery
+for s in byname byid; do
+    check "MacBook without a battery ($s): said, no all-clear" \
+        eval 'has "$(of $s)" "● $K_um_nobatt" && has "$(of $s)" "$K_um_f8_none" && ! has "$(of $s)" "$K_adv_none"'
+done
+
+# ---- the model's year, against which the battery's age is checked
+ids="MacBookPro15,3 MacBookPro16,1 MacBookPro16,2 MacBookPro16,3 MacBookPro16,4 MacBookAir9,1 iMac20,1 iMac20,2"
+check "late Intel models have a year" \
+    eq "$(SET=byid app 'for id in '"$ids"'; do echo "$id" > "$CASE_OUT/hw.model"; um_model_read; printf "%s " "$UM_YEAR"; done' < /dev/null)" \
+    "2019 2019 2020 2020 2019 2020 2020 2020 "
+check "MacBookPro16,1 with a battery from 2017: they do not agree" eval 'has "$(of old2017)" "$K_um_f2"'
+s=$(of noyear)
+check "a model without a known year: the battery's age was not checked, said" \
+    eval 'has "$s" "$K_um_noyear" && ! has "$s" "$K_adv_none"'

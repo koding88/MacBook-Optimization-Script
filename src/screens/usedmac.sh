@@ -60,8 +60,8 @@ um_draw() {
     # ---- the Mac
     section "$(t K_um_mac)" "${C_HUE[CUR_G]}"
     printf '\n'
-    mon_row "$(t K_um_model)" "${UM_NAME:-$(sysctl -n hw.model 2>/dev/null)}"
-    mon_row "$(t K_um_id)" "$(sysctl -n hw.model 2>/dev/null) $G_SEP $(sys_chip)"
+    mon_row "$(t K_um_model)" "${UM_NAME:-$UM_ID}"
+    mon_row "$(t K_um_id)" "$UM_ID $G_SEP $(sys_chip)"
     mon_row "macOS" "$(sw_vers -productVersion 2>/dev/null)"
 
     # ---- locks and management
@@ -160,6 +160,12 @@ um_draw() {
             ser_m=$(( BA_SER_Y * 12 + (BA_SER_W * 12 + 51) / 52 ))
             mon_row "$(t K_um_bser)" "$(printf "$(t K_um_week)" "$BA_SER_W" "$BA_SER_Y")"
         fi
+    elif [[ "$UM_NAME $UM_ID" == *MacBook* ]]; then
+        # Not a desktop. Apple silicon has the word in its name only, the last
+        # Intel models in their identifier only.
+        section "$(t K_qc_batt)" "${C_HUE[CUR_G]}"
+        printf '\n'
+        mon_row "$(t K_bat_cond)" "$(st "$C_YELLOW" "$(t K_um_nobatt)")"; adv "$C_YELLOW" "$(t K_um_f8_none)"
     fi
 
     # ---- timeline
@@ -173,8 +179,10 @@ um_draw() {
     fi
 
     # ---- flags (each only when its inputs exist)
-    if [[ -n "$model_lo" && -n "${start_m:-$ser_m}" ]]; then
-        v="${start_m:-$ser_m}"
+    v="${start_m:-$ser_m}"
+    if [[ -n "$v" && -z "$model_lo" ]]; then
+        adv "$C_BLUE" "$(t K_um_noyear)"
+    elif [[ -n "$v" ]]; then
         (( v > model_hi + UM_NEW_BATT_MONTHS )) && adv "$C_BLUE" "$(t K_um_f1)"
         (( v < model_lo - UM_OLD_BATT_MONTHS )) && adv "$C_YELLOW" "$(t K_um_f2)"
     fi
