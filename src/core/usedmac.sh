@@ -11,22 +11,30 @@ HELPER_PREBUILT="$MACOPT_ROOT/helpers/bin/nvme_smart"
 # UM_NAME "MacBook Pro (16-inch, 2023)", UM_YEAR 2023, UM_MONTH from a month
 # name or Early/Mid/Late (3/6/10), empty when the name has only the year.
 # Apple silicon has the name in the device tree; Intel names come from
-# ServerInformation's table. Empty when unknown.
+# ServerInformation's table. Empty when unknown. UM_ID the identifier.
 um_model_read() {
-    local name="" f id
+    local name="" f
+    UM_ID=$(sysctl -n hw.model 2>/dev/null)
     name=$(ioreg -p IODeviceTree -rd1 -n product 2>/dev/null \
         | sed -n 's/.*"product-name" = <"\(.*\)">.*/\1/p' | head -1)
     if [[ -z "$name" ]]; then
-        id=$(sysctl -n hw.model 2>/dev/null)
         for f in /System/Library/PrivateFrameworks/ServerInformation.framework/Versions/A/Resources/{en,English}.lproj/SIMachineAttributes.plist; do
-            [[ -r "$f" && -n "$id" ]] || continue
-            name=$(plutil -extract "$id._LOCALIZABLE_.marketingModel" xml1 -o - "$f" 2>/dev/null \
+            [[ -r "$f" && -n "$UM_ID" ]] || continue
+            name=$(plutil -extract "$UM_ID._LOCALIZABLE_.marketingModel" xml1 -o - "$f" 2>/dev/null \
                 | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p' | head -1)
             [[ -n "$name" ]] && break
         done
     fi
     UM_NAME="$name"; UM_YEAR=""; UM_MONTH=""
     [[ "$name" =~ (19|20)([0-9]{2}) ]] && UM_YEAR="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+    # The last Intel models, which that table leaves out (macOS 13.2); the
+    # years are Apple's (108052, 102869, 108054).
+    if [[ -z "$UM_YEAR" ]]; then
+        case "$UM_ID" in
+            MacBookPro15,3|MacBookPro16,1|MacBookPro16,4)                  UM_YEAR=2019 ;;
+            MacBookPro16,2|MacBookPro16,3|MacBookAir9,1|iMac20,1|iMac20,2) UM_YEAR=2020 ;;
+        esac
+    fi
     case "$name" in
         *Early*) UM_MONTH=3 ;;   *Mid*) UM_MONTH=6 ;;   *Late*) UM_MONTH=10 ;;
         *Jan*) UM_MONTH=1 ;;  *Feb*) UM_MONTH=2 ;;  *Mar*) UM_MONTH=3 ;;  *Apr*) UM_MONTH=4 ;;
