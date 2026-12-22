@@ -56,6 +56,10 @@ if pid == 0:
     # Started from a background job, SIGINT would be ignored here and in
     # macopt: Ctrl-C (the intr step) must reach it as at a terminal.
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    # Python ignores SIGPIPE, and so would macopt: bash then prints "write
+    # error: Broken pipe" when a reader leaves first, which it does not when
+    # macopt is started at a terminal.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     # DRIVE_BIN: another macopt (an installed app); DRIVE_ARGS: more options
     # for it (e.g. --restore-all).
     exe = os.environ.get('DRIVE_BIN', './bin/macopt')
