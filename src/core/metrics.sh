@@ -21,7 +21,7 @@ cpu_static() {
     CPU_NAME=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
     [[ -n "$CPU_NAME" ]] || CPU_NAME="$(sys_chip)"
     CPU_NCPU=$(sysctl -n hw.logicalcpu 2>/dev/null || echo 1)
-    CPU_TOPO=""
+    CPU_TOPO=""; CPU_PHYS=""
     n=$(sysctl -n hw.nperflevels 2>/dev/null)
     if [[ "$n" =~ ^[0-9]+$ ]] && (( n >= 2 )); then
         for (( i = 0; i < n; i++ )); do
@@ -30,8 +30,8 @@ cpu_static() {
             CPU_TOPO+="${CPU_TOPO:+ + }$cores $name"
         done
     else
-        printf -v CPU_TOPO "$(t K_cpu_threads)" \
-            "$(sysctl -n hw.physicalcpu 2>/dev/null)" "$CPU_NCPU"
+        # Only the number: the text is made as it is drawn, in the language then.
+        CPU_PHYS=$(sysctl -n hw.physicalcpu 2>/dev/null)
     fi
 }
 
@@ -49,6 +49,9 @@ top_read() {
         return 0
     fi
     out=$(top -l 2 -n 6 -s 1 -o "$col" -stats "pid,$col,command" 2>/dev/null)
+    # top keeps 16 bytes of a name, which may end inside a letter. Such a row
+    # is no text to bash, and no pattern matches it: read here as bytes.
+    local LC_ALL=C
     CPU_USER=""; CPU_SYS=""; CPU_BUSY=""; CPU_LOAD=""
     TOP_PCT=(); TOP_CMD=(); TOP_PATH=()
     while IFS= read -r line; do
@@ -65,7 +68,7 @@ top_read() {
             PID*) in_procs=1 ;;
             *)
                 (( in_procs == 1 )) || continue
-                [[ "$line" =~ ^\ *([0-9]+)\ +([0-9.]+)\ +(.+[^ ]) ]] || continue
+                [[ "$line" =~ ^\ *([0-9]+)\ +([0-9.]+)\ +(.*[^ ]) ]] || continue
                 # top lists itself; it is the sampler, not the load.
                 [[ "${BASH_REMATCH[3]}" == top ]] && continue
                 (( i < 5 )) || continue
@@ -76,7 +79,7 @@ top_read() {
         esac
     done <<< "$out"
 
-    # top cuts names at 16 characters; ps knows the full executable path.
+    # ps knows the whole name: the full path of the program.
     (( ${#top_pid[@]} > 0 )) || return 0
     for pid in "${top_pid[@]}"; do pids+="${pids:+,}$pid"; done
     while read -r pid name; do
@@ -85,6 +88,12 @@ top_read() {
             [[ "${top_pid[i]}" == "$pid" ]] && { TOP_CMD[i]="${name##*/}"; TOP_PATH[i]="$name"; }
         done
     done < <(ps -o pid=,comm= -p "$pids" 2>/dev/null)
+    # A name must not write control characters to the terminal: those of one
+    # byte, then those of two (U+0080 to U+009F).
+    for (( i = 0; i < ${#TOP_CMD[@]}; i++ )); do
+        name="${TOP_CMD[i]//[[:cntrl:]]/?}"
+        TOP_CMD[i]="${name//$'\302'[$'\200'-$'\237']/?}"
+    done
 }
 
 cpu_read() { cpu_static; top_read cpu; }
@@ -117,13 +126,13 @@ top_apps() {
         [[ "$v" == ok ]] && { TOP_OK=1; continue; }
         [[ "$v" == unread ]] && { TOP_OK=2; continue; }
         TOP_PCT+=("$v"); TOP_WAKE+=("$w"); TOP_N+=("$n"); TOP_CMD+=("$name")
-    done < <(printf '%s\n' "$paths" '--top--' "$out" | awk -v col="$col" -v want="${args[1]}" '
+    done < <(printf '%s\n' "$paths" '--top--' "$out" | LC_ALL=C awk -v col="$col" -v want="${args[1]}" '
         function app(c,   s) {
             s = c
             if (match(c, /\.app\//)) s = substr(c, 1, RSTART - 1)
             sub(/.*\//, "", s)
             if (s == "") s = c
-            gsub(/[[:cntrl:]]/, "?", s)
+            gsub(/[[:cntrl:]]|\302[\200-\237]/, "?", s)
             return s
         }
         $0 == "--top--" { t = 1; next }
@@ -306,6 +315,9 @@ net_read() {
     NET_PORT=$(networksetup -listallhardwareports 2>/dev/null \
         | awk -v d="$NET_IF" '/^Hardware Port:/ { p = substr($0, 16) } $0 == "Device: " d { print p; exit }')
     NET_SSID=$(ipconfig getsummary "$NET_IF" 2>/dev/null | awk -F' : ' '/^ *SSID :/ { print $2; exit }')
+    # A name must not write control characters to the terminal. Not in awk:
+    # up to macOS 11 it tests single bytes, and takes some of Đ or 文 for them.
+    NET_SSID="${NET_SSID//[[:cntrl:]]/?}"
     [[ "$NET_SSID" == *redacted* ]] && NET_SSID=""
     net_bytes
 }
@@ -335,7 +347,7 @@ net_top_read() {
         [[ "$i" == ok ]] && { NTOP_OK=1; continue; }
         [[ "$i" == unread ]] && { NTOP_OK=2; continue; }
         NTOP_IN+=("$i"); NTOP_OUT+=("$o"); NTOP_CMD+=("$name")
-    done < <(nettop -P -L 2 -d -s 1 -n -x -J bytes_in,bytes_out 2>/dev/null | awk '
+    done < <(nettop -P -L 2 -d -s 1 -n -x -J bytes_in,bytes_out 2>/dev/null | LC_ALL=C awk '
         $0 == ",bytes_in,bytes_out," { h++; next }
         h != 2 { next }
         {
@@ -344,7 +356,7 @@ net_top_read() {
             name = substr($0, 1, length($0) - length(f[n-1]) - length(f[n-2]) - 3)
             rows++
             sub(/\.[0-9]+$/, "", name)
-            gsub(/[[:cntrl:]]/, "?", name)
+            gsub(/[[:cntrl:]]|\302[\200-\237]/, "?", name)
             if (name == "" || f[n-2] + f[n-1] == 0) next
             r++; in_[r] = f[n-2]; out[r] = f[n-1]; nm[r] = name
         }
