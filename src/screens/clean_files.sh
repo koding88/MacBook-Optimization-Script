@@ -199,23 +199,28 @@ cf_trash_run() {
 }
 
 # ---------------------------------------------------------------- the Trash
-# jk_trash_kb — JK_TKB: KB in ~/.Trash; 1 (and empty) when macOS does not let
-# this terminal read it (Full Disk Access)
+# jk_trash_kb — JK_TKB: KB in ~/.Trash and in iCloud Drive's own Trash, which
+# Finder shows as one; 1 (and empty) when macOS does not let this terminal
+# read one of them (Full Disk Access). ~/.Trash comes first, so without that
+# access nothing of iCloud Drive is touched. JK_TANY: 1 when anything but
+# Finder's .DS_Store is there; a file only in iCloud takes no space here.
 jk_trash_kb() {
-    local d="$HOME/.Trash"
-    JK_TKB=""
-    if [[ ! -e "$d" && ! -L "$d" ]]; then
-        JK_TKB=0
-        return 0
-    fi
-    ls -A "$d" > /dev/null 2>&1 || return 1
-    JK_TKB=$(cl_kb "$d")
-    [[ -n "$JK_TKB" ]]
+    local d list kb sum=0 cloud="$HOME/Library/Mobile Documents"
+    JK_TKB=""; JK_TANY=0
+    for d in "$HOME/.Trash" "$cloud/.Trash" "$cloud/com~apple~CloudDocs/.Trash"; do
+        [[ -e "$d" || -L "$d" ]] || continue
+        list=$(ls -A "$d" 2>/dev/null) || return 1
+        [[ -n "$list" && "$list" != .DS_Store ]] && JK_TANY=1
+        kb=$(cl_kb "$d")
+        [[ -n "$kb" ]] || return 1
+        sum=$(( sum + kb ))
+    done
+    JK_TKB=$sum
 }
 
 jk_trash_row() {
     if jk_trash_kb; then
-        if (( JK_TKB == 0 )); then
+        if (( JK_TANY == 0 )); then
             mon_row "$(t K_jk_tr_size)" "$(t K_jk_tr_empty)"
         else
             mon_row "$(t K_jk_tr_size)" "$(cl_size "$JK_TKB")"
