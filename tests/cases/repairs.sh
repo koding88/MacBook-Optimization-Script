@@ -233,3 +233,19 @@ check "file limit: macopt's own file unread: named as that, no reason made up" \
     eval 'part 2 | grep -q "macopt.maxfiles.plist .*could not be read" && ! part 2 | grep -q "is not the file macopt writes"'
 check "file limit: macopt's own file unread: only undo is offered" \
     eq "$(part 2 | grep -c "^ *1  .*could not be read") $(part 2 | grep -c "^ *\[2\]  Put back")" "1 1"
+
+# A step that fails before anything changed leaves nothing to undo. What an
+# earlier run kept stays, and so does the record of a file that is gone, even
+# when its removal ended with an error.
+rm -f "${CASE_OUT:?}/maxfiles"
+out=$(mf 'root_put() { return 1; }; f="$MF_DAEMONS/com.example.limits.plist"
+    try() { mf_default; mf_now; mf_scan; mf_target; mf_apply > /dev/null; echo "== "; grep "^mf" "$STATE_SAVED"; }
+    mf_forget rt.soft rt.hard rt.boot; try
+    mf_plist_simple com.example.limits launchctl 1024 2048 > "$f"
+    saved_set mf.rt.hard 4096; saved_set mf.rt.soft 512; saved_set mf.rt.boot "$(mf_boot)"
+    (mf_rm() { return 1; }; try)
+    mf_rm() { rm -f "${CASE_OUT:?}/root/LaunchDaemons/$1"; return 1; }; try' <<< $'y\n\ny\n\ny\n\n')
+check "file limit: nothing changed: nothing to undo" eq "$(part 1 | grep "^mf")" ""
+check "file limit: nothing changed: only what an earlier run kept stays" eq "$(part 2 | grep "^mf")" \
+    $'mf.rt.hard\t4096\nmf.rt.soft\t512\nmf.rt.boot\t00000000-1111-2222-3333-444444444444'
+check "file limit: a file that is gone: its record stays" eq "$(part 3 | grep -c "^mf")" 7
