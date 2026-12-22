@@ -405,7 +405,8 @@ sms_write() { # sms_write <0|1> — battery and adapter, read back
 sms_undo() {
     local v rc=0
     act_open ""
-    v=$(saved_get sms.value) || v=""
+    saved_get sms.value > /dev/null
+    v="$SAVED_VAL"
     if [[ "$v" != 0 && "$v" != 1 ]]; then
         saved_del sms.value
         printf '%s\n' "$(t K_saved_bad)" > "$TASK_ERR"

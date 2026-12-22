@@ -3,7 +3,8 @@
 # history.tsv at once (two windows, or uninstall.sh --restore-all while the
 # app is open). Each reads the whole file and writes it back, so without the
 # lock one would drop the other's lines: an original value lost for undo.
-# And what stays of a long history.
+# A Ctrl-C in the middle of a write, there and in the list of folders kept out
+# of Time Machine. And what stays of a long history.
 
 # run.sh moves HOME for every read case: one that forgets tests/fake.sh
 # must not write or delete in the real home folder.
@@ -32,6 +33,29 @@ s=$SECONDS
 for i in $(seq 1 10); do run saved_set ds.s$i v & done; wait
 check "a stale lock is taken over" eq "$(grep -c '^ds\.s' "$STATE_SAVED")" 10
 check "a stale lock is taken over at once" eval '(( SECONDS - s <= 8 ))'
+
+# Ctrl-C while macopt itself writes: the terminal sends it to every command of
+# the write at once. Here each of them sends it to them all, in a process
+# group of their own.
+mkdir "$CASE_OUT/int"
+for c in ln readlink grep awk mktemp cat chmod mv rm; do
+    printf '#!/bin/bash\nkill -INT 0\nexec %s "$@"\n' "$(command -v "$c")" > "$CASE_OUT/int/$c"
+done
+chmod 755 "$CASE_OUT"/int/*
+printf 'a.one\t1\na.two\t2\n' > "$STATE_SAVED"
+rm -f "$STATE_HISTORY"
+out=$(PATH="$CASE_OUT/int:$PATH" python3 -c 'import os, signal, sys
+os.setpgrp(); signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv("/bin/bash", ["bash", "-c", sys.argv[1]])' \
+    '. src/core/state.sh; . src/screens/clean_files.sh; n=0; trap "n=\$(( n + 1 ))" INT
+    saved_set a.new 3; echo "$?"; saved_del a.two; echo "$?"; history_add K_it_dock K_act_undo 0; echo "$?"
+    jk_tx_rec "$HOME/dev/app/node_modules" 1:2; echo "$?"
+    echo "heard $(( n > 0 ))"' 2> /dev/null)
+check "Ctrl-C during the writes: each done, and heard" eq "$(tr '\n' ' ' <<< "$out")" "0 0 0 0 heard 1 "
+check "Ctrl-C during the writes: the right values left, the History line there, no lock" \
+    eq "$(tr '\t\n' '= ' < "$STATE_SAVED")$(cut -f2,3 "$STATE_HISTORY" 2>/dev/null) $(ls -A "$MACOPT_STATE_DIR" | grep -c '^\.')" \
+    $'a.one=1 a.new=3 K_it_dock\tK_act_undo 0'
+check "Ctrl-C during the writes: the folder kept out of Time Machine is on its list" \
+    eq "$(cat "$MACOPT_STATE_DIR/tm-excluded.txt")" "1:2	$HOME/dev/app/node_modules"
 
 # A long history keeps its newest 500 rows and, of the older ones, each
 # item's last Apply or Undo that worked: Quick optimize leaves such an item

@@ -74,8 +74,9 @@ ra_plan() {
             RA_TID_ODD=1
         elif (( TID_ON == 1 )); then
             ra_add K_it_touchid 1 tid_disable
-        else
-            # Already off (by hand, or an enable that failed): nothing to put back.
+        elif (( TASK_STOP == 0 )); then
+            # Already off (by hand, or an enable that failed): nothing to put
+            # back. After a Ctrl-C the read may have been cut short (saved_get).
             saved_del tid.created || true
         fi
     fi
@@ -105,20 +106,22 @@ ra_chg() {
 
 # ra_hidpi — remove every HiDPI file macopt wrote, connected display or not
 ra_hidpi() {
-    local v p rc=0 r
+    local v p f rc=0 r
     act_open ""
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     while read -r v p; do
         [[ -n "$v" ]] || continue
+        # Before the question below: a Ctrl-C ends this $( ) too (saved_get).
+        f=$(hd_file "$v" "$p")
         task_stopped && { (( rc == 0 )) && rc=130; break; }
         # Gone already (removed by hand): only the record is left.
-        if [[ ! -e "$(hd_file "$v" "$p")" && ! -L "$(hd_file "$v" "$p")" ]]; then
+        if [[ ! -e "$f" && ! -L "$f" ]]; then
             saved_del "$(hd_key "$v" "$p")" || rc=1
             continue
         fi
         task_run "$(t K_hd_s_rm) $G_SEP $(hd_file "$v" "$p" | sed "s|^$HD_DIR/||")" hd_rm "$v" "$p"
         r=$?
-        [[ -e "$(hd_file "$v" "$p")" ]] || saved_del "$(hd_key "$v" "$p")"
+        [[ -e "$f" ]] || saved_del "$(hd_key "$v" "$p")"
         (( r == 0 || rc != 0 )) || rc=$r
     done < <(ra_hd_keys)
     act_result "$rc" K_act_undo "$(t K_hd_rm_ok)"
