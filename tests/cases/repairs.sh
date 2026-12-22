@@ -176,3 +176,20 @@ check "panics: each line shows the reason" \
     > "$CR/panic-full-2026-01-05-030405.0002.ips"
 out=$(app 'cr_read; for l in "${CR_PANIC[@]}"; do [[ "$l" == *ExampleKext* ]] && echo "${#l}"; done' < /dev/null)
 check "panics: a reason with no end is cut" eval '[[ "$out" =~ ^[0-9]+$ ]] && (( out < 400 )) || { echo "$out"; false; }'
+
+# ---- Restart a stuck service › Finder: it asks first, because a copy, a move
+# or an Empty Trash running in Finder ends with it. "Finder" is a number in a
+# file: pgrep prints it, pkill puts another one there, as launchd would. It is
+# relaunched while each question waits (112, 113): the last one is stopped.
+QUICK='sleep() { command sleep 0.02; }; '   # no real waits in the code run
+echo 111 > "$CASE_OUT/finder"
+: > "$CALLS"
+out=$(app "$QUICK"'pgrep() { cat "$CASE_OUT/finder"; }
+    pkill() { echo "pkill $*" >> "$CALLS"; echo 222 > "$CASE_OUT/finder"; }
+    rs_alive() { [[ "$(cat "$CASE_OUT/finder")" == "$1" ]]; }
+    finding() { echo "$(( $(pgrep) + 1 ))" > "$CASE_OUT/finder"; }
+    CUR_G=7; CUR_ITEM=K_it_restart; screen_restart' <<< $'2\n\n\n2\ny\n\n0\n')
+check "Finder: not a y: cancelled" eq "$(grep -c "Cancelled" <<< "$out")" 1
+check "Finder: only the y stops it" eq "$(grep -c "^pkill -U $(id -u) -x Finder\$" "$CALLS")" 1
+check "Finder: y: it is back" eval 'grep -q "PID 113, now 222" <<< "$out"'
+check "Finder: y: rc 0" eq "$(last_rc K_it_restart)" 0
