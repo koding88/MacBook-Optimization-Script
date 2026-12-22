@@ -9,8 +9,8 @@
 # The version lives only in the tag and in the built files: no commit is made.
 # From a terminal: gh workflow run release.yml --ref develop -f channel=beta \
 #   -f version=2.0.0-beta.1 -f dry_run=false
-# Stable releases are cut from main right after the last beta's changes reach
-# it, so the next beta counts from that beta (tools/next-version.sh).
+# The next beta counts what the last stable release does not have yet, with or
+# without a beta before that release (tools/next-version.sh).
 name: release
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('release: {0} {1}{2}', inputs.channel, inputs.version || '(next)', inputs.dry_run && ', dry run' || '') || ' ' }}"
 
