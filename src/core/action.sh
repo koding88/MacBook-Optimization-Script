@@ -207,13 +207,39 @@ task_quit_if_stopped() {
     exit 130
 }
 
+# act_error — for the card of a step that failed: the last three lines it
+# printed, made safe to display and wrapped, in 6 rows at most. macopt's own
+# reason is the last line, so that one gets its rows first; what does not fit
+# ends in "…". 1 when nothing was printed.
+act_error() {
+    local lines=() line i k left=6 rows out=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" == *[!\ ]* ]] && lines[${#lines[@]}]="$line"
+    done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_ERR" | LC_ALL=C tr '\t' ' ' | tail -n 3)
+    for (( i = ${#lines[@]} - 1; i >= 0 && left > 0; i-- )); do
+        # A progress bar can be one line of 30 KB: no more than can show.
+        wrap_text "$(( W - 8 ))" "${lines[i]:0:(W - 8) * (left + 1)}"
+        rows=""
+        for (( k = 0; k < ${#WRAPPED[@]} && k < left; k++ )); do
+            line="${WRAPPED[k]}"
+            (( k == left - 1 && ${#WRAPPED[@]} > left )) \
+                && line=$(trunc_text "$(( W - 8 ))" "$line ${WRAPPED[k + 1]}")
+            rows+="$(box_row "${C_MUTED}$line${C_RESET}")"$'\n'
+        done
+        left=$(( left - k ))
+        out="$rows$out"
+    done
+    printf '%s' "$out"
+    [[ -n "$out" ]]
+}
+
 # act_result <exit code> <action key> <text when it worked> [pause text]
 # Prints the result card, records the run, waits for Enter. In the history,
 # a run made by Quick optimize or Put everything back is marked as theirs,
 # not as the screen's own Apply or Undo: it tells where a change came from,
 # and Quick optimize reads the user's own choices from Apply and Undo.
 act_result() {
-    local rc="$1" action="$2" ok_text="$3" line n=0
+    local rc="$1" action="$2" ok_text="$3" line
     if (( ACT_AUTO == 1 )); then
         action=K_act_qo
     elif (( ACT_BATCH == 1 )); then
@@ -229,13 +255,7 @@ act_result() {
         done
     else
         box_top "${C_RED}${G_FAIL}${C_RESET} ${C_BOLD}$(t K_failed)${C_RESET}"
-        # The last lines the failing command printed, made safe to display.
-        while IFS= read -r line; do
-            [[ -n "$line" ]] || continue
-            box_row "${C_MUTED}$(trunc_text "$(( W - 8 ))" "$line")${C_RESET}"
-            n=$(( n + 1 ))
-        done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_ERR" | LC_ALL=C tr '\t' ' ' | tail -n 3)
-        (( n == 0 )) && box_row "$(printf "$(t K_exit_code)" "$rc")"
+        act_error || box_row "$(printf "$(t K_exit_code)" "$rc")"
     fi
     box_bottom
 
