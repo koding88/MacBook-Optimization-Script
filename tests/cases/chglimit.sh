@@ -76,7 +76,8 @@ function run(argv) {
 EOF
 fake osascript '
 case " $* " in
-    *" read "*) cat "$CASE_OUT/smc" ;;
+    *" read "*) rm "${CASE_OUT:?}/blind" 2>/dev/null && exit 1   # the next read fails
+       cat "$CASE_OUT/smc" ;;
     *) js="$3"; shift 3; cat "$js" "$CASE_OUT/files.js" > "$CASE_OUT/run.js"
        exec /usr/bin/osascript -l JavaScript "$CASE_OUT/run.js" "$CASE_OUT/smc" "$(cat "$CASE_OUT/pct")" "$@" ;;
 esac'
@@ -137,6 +138,21 @@ check "the earlier one fails too: nothing to undo" eq "$(kept)" ""
 change intel "" 70
 check "no earlier limit, the first fails: nothing left" eq "$(now)" "none, job none, BCLM ui8 100 "
 check "no earlier limit: none is mentioned" eval 'grep -q "Did not work" <<< "$out" && ! grep -q "earlier limit" <<< "$out"'
+
+# macopt's service is there and nothing is kept (another account set the limit,
+# or macopt's folder was removed): that limit is macopt's own, not the value
+# from before it, so undo charges to 100. And a value that cannot be read is
+# not replaced.
+S="$MACOPT_STATE_DIR/saved.tsv"; : > "$S"
+printf 'BCLM ui8 60\nBFCL ui8 55\n' > "$CASE_OUT/smc"
+change intel 60 90
+check "macopt's own limit is not kept as the one from before it" eq "$(now)$(kept)" "90, job 0, BCLM ui8 90 BFCL ui8 85 "
+app 'PLAT_ARCH=intel; CUR_G=1; CUR_ITEM=K_it_chglim; ra_chg' <<< '' > /dev/null
+check "... and undo charges to 100" eq "$(now)" "none, job none, BCLM ui8 100 BFCL ui8 95 "
+: > "$S"; touch "$CASE_OUT/blind"
+change intel "" 90
+check "BCLM cannot be read before the change: no limit set" eq "$(now) $(last_rc K_it_chglim)" "none, job none, BCLM ui8 100 BFCL ui8 95  1"
+check "BCLM cannot be read before the change: says so" eval 'grep -qF "Could not read the current setting, so nothing was changed." <<< "$out"'
 
 # Apple silicon, charging paused (CHTE 01000000) by the limit of 80: a higher
 # limit starts from charging, or the 5% gap would hold the battery at 80.
