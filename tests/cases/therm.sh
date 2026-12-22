@@ -123,17 +123,24 @@ check "Intel 70 %: limited, yellow" eval 'temp "PLAT_ARCH=intel" | grep -qE "Hea
 printf '%s\n' "$AS_THERM" > "$CASE_OUT/therm"
 # qc — the real Quick check (its advice included), its other sources stubbed
 qc() { app "$COL; DISK_FREE=''; DISK_TOTAL=0; MEM_PRESSURE=1; PLAT_BATT=0; DISK_SMART=''; sys_uptime() { echo 1 0 0; }; ui_uptime() { echo 1d; }; sec_rows() { :; }; tm_last_row() { :; }; therm_read; qc_draw" < /dev/null; }
-slow() { app "therm_read; TOP_PCT=(); TOP_CMD=(); MEM_PRESSURE=1; DISK_FREE=''; DISK_TOTAL=0; sys_uptime() { echo 0 0 0; }; mon_slow_draw" < /dev/null; }
+# slow — the real Mac slow or hot on one line, only kernel_task busy: cooling
+# the Mac is one of its jobs, so heat is its reason only when macOS says so
+slow() { app "therm_read; TOP_PCT=(60.0); TOP_CMD=(kernel_task); MEM_PRESSURE=1; DISK_FREE=''; DISK_TOTAL=0; sys_uptime() { echo 0 0 0; }; mon_slow_draw" < /dev/null | tr '\n' ' ' | tr -s ' '; }
 level 0
 out=$(qc)
 check "Quick check Nominal: macOS's word, muted, no heat advice" eval 'grep -qE "Heat pressure +<m>. macOS reports Nominal$" <<< "$out" && ! grep -qF "slowed down by heat" <<< "$out"'
-check "slow or hot Nominal: no heat finding" eval '! slow | grep -qF "slowed down by heat"'
+out=$(slow)
+check "slow or hot Nominal: no heat finding" eval '! grep -qF "slowed down by heat" <<< "$out"'
+check "slow or hot Nominal: kernel_task is not put down to heat" eval 'grep -qF "kernel_task 60.0% i The core of macOS" <<< "$out" && ! grep -qF "Not the cause" <<< "$out"'
 level 1
-check "slow or hot Moderate: no heat finding" eval '! slow | grep -qF "slowed down by heat"'
+out=$(slow)
+check "slow or hot Moderate: no heat finding, nor for kernel_task" eval 'grep -qF "The core of macOS" <<< "$out" && ! grep -qF "slowed down by heat" <<< "$out"'
 level 2
 out=$(qc)
 check "Quick check Heavy: yellow row and advice" eval 'grep -qE "Heat pressure +<y>. macOS reports Heavy" <<< "$out" && grep -qF "slowed down by heat" <<< "$out"'
-check "slow or hot Heavy: heat finding" eval 'slow | grep -qF "slowed down by heat"'
+out=$(slow)
+check "slow or hot Heavy: heat finding" eval 'grep -qF "slowed down by heat" <<< "$out"'
+check "slow or hot Heavy: kernel_task cools the Mac" eval 'grep -qF "kernel_task 60.0% i Not the cause: macOS takes CPU time away" <<< "$out"'
 
 # ---- sensors, from the fake SMC reader (tests/fake.sh)
 # The last good value stands in for a bad reading (6.7) for 30 seconds by the
