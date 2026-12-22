@@ -362,12 +362,15 @@ pm_restore() {
         done
     done
     pm_read
-    # Nothing read back is no proof: the records stay.
+    # What is not read back is not proven: the records stay. pmset leaves the
+    # battery out while the Mac reports none, and nothing was written for it.
     [[ -n "$PM_SECS" ]] || return 1
-    for s in $PM_SECS; do
+    for s in b c; do
         for k in "$@"; do
             v=$(saved_get "pm.$s.$k") || continue
-            [[ "$(pm_val "$s" "$k")" == "$v" ]] || return 1
+            [[ "$(pm_val "$s" "$k")" == "$v" ]] && continue
+            [[ " $PM_SECS " == *" $s "* ]] || printf '%s: %s\n' "$(t "K_pm_sec_$s")" "$(t K_ws_absent)"
+            return 1
         done
     done
     for s in b c; do
