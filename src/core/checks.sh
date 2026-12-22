@@ -605,6 +605,7 @@ wf_parse() {
     WF_POWER=""; WF_SSID=""; WF_SEC=""; WF_PHY=""; WF_BAND=""; WF_CH=""; WF_WIDTH=""
     WF_RSSI=""; WF_NOISE=""; WF_RATE=""; WF_NSS=""
     while IFS='|' read -r k v; do
+        v="${v//[[:cntrl:]]/?}"   # as in net_read
         case "$k" in
             Power)      WF_POWER="${v%% *}" ;;
             SSID)       WF_SSID="$v" ;;
