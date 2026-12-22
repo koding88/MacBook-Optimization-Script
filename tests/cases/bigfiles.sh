@@ -10,6 +10,7 @@
 # named, never "none". A hard link is marked; a home path with glob
 # characters still skips ~/Library. The 90 days and the default 500 MB are
 # checked at their edges. Quick optimize takes only downloaded installers.
+# The Trash counts what iCloud Drive's own Trash holds.
 
 . tests/fake.sh
 TR="$HOME/.Trash"
@@ -21,11 +22,13 @@ junk() { app "CUR_G=4; CUR_ITEM=K_it_junk; $1"; }
 txt() { app "t $1" < /dev/null; }
 has() { grep -qF -- "$2" <<< "$1"; }
 
-# Finder: moves the absolute paths it is given into ~/.Trash, or refuses
-# like macOS does without Automation access when finder.rc exists.
+# Finder: moves the absolute paths it is given into ~/.Trash, empties it and
+# iCloud Drive's, or refuses like macOS does without Automation access when
+# finder.rc exists.
 fake osascript '
 [[ -f "$CASE_OUT/finder.rc" ]] && { echo "execution error: Not authorized to send Apple events to Finder. (-1743)"; exit 1; }
 mkdir -p "$HOME/.Trash"
+[[ "$*" == *"empty trash"* ]] && rm -rf "${CASE_OUT:?}/home/.Trash"/* "${CASE_OUT:?}/home/Library/Mobile Documents"/{,*/}.Trash/*
 for a in "$@"; do
     [[ "$a" == "$CASE_OUT"/* ]] && mv "$a" "$HOME/.Trash/"
 done
@@ -279,3 +282,25 @@ check "quick optimize: each of them is named" \
     eq "$(grep -c -e '~/Downloads/app [1-5]\.dmg · ' -e 'Install macOS Example\.app · ' <<< "$out")" 6
 check "old installers: still lists all of them" has "$out" "screen 12"
 check "quick optimize: not marked as downloaded any more, refused" eval 'has "$out" "rc=1" && has "$out" "app 3.dmg is no longer"'
+
+# 12. The Trash: Finder shows iCloud Drive's own Trash as part of it, so what
+#     is there counts, also when ~/.Trash is not there yet. A file only in
+#     iCloud takes no space here (an empty file stands for it).
+IC="$HOME/Library/Mobile Documents"
+rm -rf "${CASE_OUT:?}/home/.Trash"
+blob "$IC/.Trash/film.mov" 2; blob "$IC/com~apple~CloudDocs/.Trash/notes.key" 1
+out=$(junk '
+    IC="$HOME/Library/Mobile Documents"
+    row() { echo "$1: $(jk_trash_row | sed -n "s/^ *In the Trash *//p")"; }
+    row icloud
+    chmod 000 "$IC/.Trash"; row unreadable; chmod 755 "$IC/.Trash"
+    mv "$IC/.Trash/film.mov" "$IC/com~apple~CloudDocs/.Trash/notes.key" "$HOME/"
+    : > "$IC/.Trash/.DS_Store"; row none
+    : > "$IC/.Trash/cloud only.mov"; row "no space"
+    mv "$HOME/film.mov" "$HOME/notes.key" "$IC/.Trash/"
+    jk_trash_empty' <<< $'y\n\n')
+check "the Trash: files trashed from iCloud Drive count" has "$out" "icloud: 3.1 MB"
+check "the Trash: iCloud Drive's cannot be read, so unknown" grep -q 'unreadable: .*unknown' <<< "$out"
+check "the Trash: only a .DS_Store in them, empty" has "$out" "none: empty"
+check "the Trash: a file that takes no space is not called empty" has "$out" "no space: 0 B"
+check "the Trash: iCloud Drive's part counts as freed" has "$out" "About 3.1 MB freed"
