@@ -2,8 +2,9 @@
 # An undo record is kept when a read fails once, on fake commands: the
 # delayed_ack record when only the boot time can be read (the UUID read
 # failed), and the .DS_Store record when the write went through but the
-# check could not read the value back. Also: trunc_text never gives a row
-# wider than asked, an emoji with its variation selector included.
+# check could not read the value back, also after an Undo that cannot read
+# it either. Also: trunc_text never gives a row wider than asked, an emoji
+# with its variation selector included.
 . tests/fake.sh
 
 # trunc_text: U+FE0F widens the ❤ before it; both go rather than overflow.
@@ -47,6 +48,17 @@ out=$(app 'CUR_G=4; CUR_ITEM=K_it_ds; ds_apply' <<< $'y\n\n')
 check ".DS_Store: the write went through" called '^defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true'
 check ".DS_Store: the check could not read it (failed)" eq "$(last_rc K_it_ds)" 1
 check ".DS_Store: the undo record kept" eq "$(app 'saved_get ds.network' < /dev/null)" absent
+# Reads still fail: the value is unknown, not "never set".
+ds() { app "CUR_G=4; CUR_ITEM=K_it_ds; $1"; }
+rec() { cat "$MACOPT_STATE_DIR/saved.tsv" 2>/dev/null; }
+: > "$CALLS"
+out=$(ds screen_dsstore <<< $'1\n\n2\n\n0\n')
+check ".DS_Store, unreadable: the screen says unknown" eval 'grep -qE "Right now +Unknown" <<< "$out" && ! grep -q "Written everywhere" <<< "$out"'
+check ".DS_Store, unreadable: Apply says why and writes nothing" eval 'grep -q "Could not read the current setting" <<< "$out" && ! called "^defaults write"'
+check ".DS_Store, unreadable: Undo is no success" eq "$(last_rc K_it_ds)" 1
+check ".DS_Store, unreadable: the undo record kept" eq "$(rec)" $'ds.network\tabsent'
+rm -f "${CASE_OUT:?}/ds.noread"
+check ".DS_Store, readable again: Undo works, the record goes" eq "$(ds 'ds_undo > /dev/null; ds_current' <<< $'\n') $(last_rc K_it_ds) $(rec)" "absent 0 "
 # A refused write still leaves nothing to undo.
 rm -f "${CASE_OUT:?}/ds.noread" "${CASE_OUT:?}/state/saved.tsv"
 fake defaults '

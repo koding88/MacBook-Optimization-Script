@@ -6,7 +6,8 @@
 # without a number), nothing is picked until typed, the record is written
 # before the mark and the mark is read back, Undo removes only the marks
 # macopt recorded for that very folder (same inode, whatever the device
-# number), two windows recording at once keep both lines, a name with a
+# number), names the ones it drops and keeps the ones it cannot check, two
+# windows recording at once keep both lines, a name with a
 # control character is never marked, and Put everything back and
 # uninstall.sh see the record. Refused: a "no", a record that cannot be
 # saved, a tmutil that fails (for all picks or one) or says 0 without
@@ -133,7 +134,8 @@ check "made again: listed as another tool's mark, not macopt's" eval \
 : > "$CALLS"
 out=$(junk jk_tx_undo <<< $'\n')
 check "made again: its new mark kept, no removeexclusion" eval 'mark "$A" && ! called "^tmutil removeexclusion"'
-check "made again: line dropped, said so" eval '[[ ! -e "$L" ]] && has "$out" "tmutil removeexclusion with its path"'
+check "made again: line dropped, said so" eval '[[ ! -e "$L" ]] && has "$out" "tmutil removeexclusion with its new path"'
+check "made again: the dropped path is named" has "$out" "~/dev/app one/node_modules"
 rm -f "${CASE_OUT:?}/home/dev/app one/node_modules/.fake-tm-excluded"
 
 # 8. Lines macopt did not write are never acted on: outside the home folder,
@@ -154,6 +156,15 @@ out=$(junk jk_build <<< $'3\n1\ny\n\n0\n')
 chmod 700 "$MACOPT_STATE_DIR"
 check "save failed: tmutil never asked, nothing marked" eval '! called "^tmutil addexclusion" && ! mark "$A"'
 check "save failed: said so" eval 'has "$out" "$(txt K_jk_tx_e_save)" && has "$out" "$(txt K_failed)"'
+
+# 9b. A folder where the record should be: the record would be moved into it,
+#     where Undo never looks. Refused before the mark.
+mkdir "$L"
+: > "$CALLS"
+out=$(junk "jk_tx_add_one '$A'; echo \"rc=\$?\"" < /dev/null)
+check "the record is a folder: said so, nothing marked, nothing put in it" eval \
+    '! called "^tmutil addexclusion" && ! mark "$A" && [[ "$out" == "$(txt K_jk_tx_e_save)"*"rc=1" && -z "$(ls -A "$L")" ]]'
+rm -rf "${CASE_OUT:?}/state/tm-excluded.txt" "${CASE_OUT:?}/home/dev/app one/node_modules/.fake-tm-excluded"
 
 # 10. tmutil fails, or says 0 and marks nothing: failure, no record left.
 : > "$CASE_OUT/tmutil.addexclusion.lie"
@@ -201,6 +212,18 @@ out=$(junk jk_tx_undo <<< $'\n')
 check "removal says 0, mark left: failed, record kept" eval \
     '[[ "$(last_rc K_jk_tx_ra)" == 1 ]] && mark "$A" && grep -qF "$A" "$L" && has "$out" "$(txt K_jk_tx_e_left)"'
 rm -f "${CASE_OUT:?}/tmutil.removeexclusion.lie"
+# A folder above it that cannot be entered (two up): its state is unknown,
+# which is not "moved or deleted".
+chmod 000 "$DEV"
+out=$(junk jk_tx_undo <<< $'\n')
+chmod 755 "$DEV"
+check "folder that cannot be checked: failed and named, record kept" eval \
+    '[[ "$(last_rc K_jk_tx_ra)" == 1 ]] && grep -qF "$A" "$L" && has "$out" "~/dev/app one/node_modules" && ! has "$out" "made again"'
+# There, but its inode cannot be read: it may be another folder by now.
+: > "$CALLS"
+junk 'jk_tx_id() { return 1; }; jk_tx_undo' <<< $'\n' > /dev/null
+check "folder that may be another one: its mark and the record stay" eval \
+    'mark "$A" && grep -qF "$A" "$L" && ! called "^tmutil removeexclusion"'
 junk jk_tx_undo <<< $'\n' > /dev/null
 check "then Undo works" eval '! mark "$A" && [[ ! -e "$L" ]]'
 

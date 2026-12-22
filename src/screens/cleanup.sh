@@ -7,10 +7,10 @@ DS_DOMAIN=com.apple.desktopservices
 DS_KEY=DSDontWriteNetworkStores
 DS_SAVED=ds.network
 
-ds_current() { # prints 1 (blocked), 0 (allowed) or absent (never set)
+ds_current() { # prints 1 (blocked), 0 (allowed), absent (never set) or ? (the read failed)
     local v
-    if ! v=$(defaults read "$DS_DOMAIN" "$DS_KEY" 2>/dev/null); then
-        printf 'absent'
+    if ! v=$(defaults read "$DS_DOMAIN" "$DS_KEY" 2>&1); then
+        if [[ "$v" == *"does not exist"* ]]; then printf 'absent'; else printf '?'; fi
         return 0
     fi
     case "$v" in
@@ -26,11 +26,11 @@ screen_dsstore() {
     while :; do
         act_open "$(t K_ds_body)"
         cur=$(ds_current)
-        if [[ "$cur" == 1 ]]; then
-            kv "$(t K_ds_now)" "$(t K_ds_on)"
-        else
-            kv "$(t K_ds_now)" "$(t K_ds_off)"
-        fi
+        case "$cur" in
+            1)   kv "$(t K_ds_now)" "$(t K_ds_on)" ;;
+            "?") kv "$(t K_ds_now)" "$(t K_st_unknown)" ;;
+            *)   kv "$(t K_ds_now)" "$(t K_ds_off)" ;;
+        esac
         saved=$(saved_get "$DS_SAVED") || saved=""
 
         printf '\n'
@@ -62,6 +62,10 @@ ds_apply() {
         act_cancel "$(t K_ds_already)"
         return 0
     fi
+    if [[ "$cur" == "?" ]]; then
+        act_cancel "$(t K_ds_e_read)"
+        return 0
+    fi
 
     # Keep only the first value, so undo always returns to the original.
     if ! saved_get "$DS_SAVED" > /dev/null; then
@@ -79,8 +83,7 @@ ds_apply() {
         rc=$?
     fi
     # Refused and still as it was: nothing to undo. A write that went
-    # through keeps its record even when the check could not read it back
-    # (an unreadable value reads as "absent").
+    # through keeps its record even when the check could not read it back.
     (( wrc != 0 && new == 1 )) && ds_is "$cur" && saved_del "$DS_SAVED"
     act_result "$rc" K_act_apply "$(t K_ds_relogin)$(tw_managed "$DS_DOMAIN" "$DS_KEY" && printf " $(t K_tw_managed)" "$(t K_it_ds)")"
 }
