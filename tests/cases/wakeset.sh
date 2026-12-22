@@ -8,8 +8,9 @@
 # value macopt does not know is neither offered nor written back; Energy
 # mode › Reset forgets the records and turns sleep back on; uninstall.sh
 # names them; refused admin rights and a pmset that cannot be read change
-# nothing and drop nothing; Sleep mode, Energy mode and Hard drive protection
-# leave the settings of a UPS alone.
+# nothing and drop nothing; Undo keeps the record of a battery pmset does not
+# list; Sleep mode, Energy mode and Hard drive protection leave the settings of
+# a UPS alone.
 
 . tests/fake.sh
 P="$CASE_OUT/pmset"
@@ -249,9 +250,17 @@ fake pmset '
 [[ "${1:-}" == -b ]] && : > "$CASE_OUT/pmset.blind"
 [[ "${1:-} ${2:-}" == "-g custom" && -f "$CASE_OUT/pmset.blind" ]] && exit 0
 exec "$FAKE/pmset-ws" "$@"'
-check "blind read after Undo: not called done" eq "$(ws 'pm_read; pm_restore womp; echo $?' < /dev/null | tail -n 1)" 1
+check "blind read after Undo: not called done, nor \"not listed\"" eq "$(ws 'pm_read; pm_restore womp; echo $?' < /dev/null)" 1
 check "blind read after Undo: the record kept" eq "$(cat "$S")" $'pm.b.womp\t1'
 mv "$FAKE/pmset-ws" "$FAKE/pmset"; rm -f "${CASE_OUT:?}/pmset.blind"
+# c) pmset lists no battery now (one that is out or not recognized): what is
+# kept for it is neither written nor lost.
+mac | sed '/^AC Power/,$!d' > "$P.custom"; printf 'pm.b.womp\t1\npm.c.womp\t0\n' > "$S"
+out=$(ws 'pm_undo_run womp' <<< $'\n')
+check "Undo without the battery: not called done, says why" \
+    eval '[[ "$(last_rc K_it_wakeset)" == 1 ]] && has "$out" "On battery: not listed"'
+check "Undo without the battery: its record kept" has "$(cat "$S")" $'pm.b.womp\t1'
+check "Undo without the battery: the adapter put back" has "$(sec AC | grep womp)" 0
 
 # 15. A UPS attached to a laptop. macopt neither shows nor keeps its settings,
 # so it does not change them (pmset -a would).
