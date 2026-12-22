@@ -48,14 +48,6 @@ cf_age() { # cf_age <days> — "30 days old"
 # link on the way leads somewhere else
 cf_parent_ok() { cl_parent_ok "$1"; }
 
-# cf_auto_note — the result card keeps one line per message; the Automation
-# refusal needs all of its words to be useful
-cf_auto_note() {
-    grep -Fq "$(t K_clx_e_auto)" "$TASK_ERR" 2>/dev/null || return 0
-    printf '\n'
-    note "$(t K_clx_e_auto)"
-}
-
 cf_section() { section "$1" "${C_HUE[CUR_G]}"; }
 
 cf_wait() {
@@ -199,7 +191,6 @@ cf_trash_run() {
         printf '\n'
         note "$(printf "$(t K_jk_partial)" "$n" "${#paths[@]}" "$CF_SUM")"
     fi
-    cf_auto_note
     if [[ -n "${CF_APP:-}" ]] && [[ -e "$CF_APP" || -L "$CF_APP" ]]; then
         printf '\n'
         note "$(t K_un_drag)"
@@ -297,7 +288,6 @@ jk_trash_empty() {
         # Not readable: Finder's answer is all there is.
         text="$(t K_jk_tr_ok_fda)"
     fi
-    cf_auto_note
     act_result "$rc" K_act_run "$text"
 }
 
