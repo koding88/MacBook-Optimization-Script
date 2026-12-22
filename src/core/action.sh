@@ -33,9 +33,13 @@ auth_sudo() {
         note "$(t K_auth_why)"
         printf '\n'
         sudo -v -p "  $(t K_auth_prompt) " || return 1
-        SUDO_ASKED=1
     fi
-    if [[ -z "$SUDO_KEEPALIVE" ]]; then
+    # Kept fresh by macopt from here on, so it is forgotten at exit
+    # (auth_end), also one the user had before.
+    SUDO_ASKED=1
+    # The refresh ends when it comes too late (the Mac slept longer than the
+    # timestamp lasts): start it again.
+    if [[ -z "$SUDO_KEEPALIVE" ]] || ! kill -0 "$SUDO_KEEPALIVE" 2>/dev/null; then
         (
             # Stopping this subshell must also stop its sleep.
             nap=""
@@ -55,7 +59,7 @@ auth_sudo() {
 }
 
 # auth_end — on exit: stop a task still running (Ctrl-C), stop the keep-alive,
-# and forget the admin rights macopt asked for, so they do not outlive it.
+# and forget the admin rights macopt used, so they do not outlive it.
 auth_end() {
     local kids
     if [[ -n "$TASK_PID" ]]; then
