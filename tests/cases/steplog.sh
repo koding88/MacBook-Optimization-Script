@@ -6,14 +6,15 @@
 # (tests/lib.sh) looks there for bash's "<file>: line N: " lines. drive()
 # itself runs, on a fake python3 whose drive.py runs one step through the
 # real task_run instead of a walk. Then what a failed step's card shows of
-# its output (act_result).
+# its output (act_result). Last, a reader that leaves a pipe early: no error.
 
 . tests/fake.sh
 PY=$(command -v python3) || skip "no python3"
 # STEP_OUT: what the step prints. The .task file the fake was given goes
-# to $CASE_OUT/errlog; width.py is the real one.
+# to $CASE_OUT/errlog; width.py is the real one, and drive.py too when
+# DRIVE_BIN is set (5).
 fake python3 '
-if [[ "${1:-}" != tests/drive.py ]]; then exec '"$PY"' "$@"; fi
+if [[ "${1:-}" != tests/drive.py || -n "${DRIVE_BIN:-}" ]]; then exec '"$PY"' "$@"; fi
 printf "%s" "${MACOPT_TEST_ERRLOG:-}" > "$CASE_OUT/errlog"
 /bin/bash -c ". tests/fake.sh && app_load && s() { printf \"%s\\n\" \"\$STEP_OUT\"; } && task_run \"a step\" s" \
     > "$2" 2>&1 < /dev/null'
@@ -73,3 +74,13 @@ out=$(card 78 'printf "one %.0s" {1..900}; echo; printf "two %.0s" {1..60}; echo
 check "card: long output takes 6 rows, cut with …" eq "$(wc -l <<< "$out" | tr -d ' ') $(grep -c '…$' <<< "$out")" "6 1"
 check "card: its last line is there" eq "$(tail -n 1 <<< "$out")" "Error: no space left"
 check "card: no output shows the exit code" eq "$(card 78 'printf "\n  \n"')" "exit code 7"
+
+# 5. A reader that leaves before its writer is done (pm_val: printf | awk
+# that exits, as on many screens): bash must not say "write error: Broken
+# pipe". With bin/macopt's own traps, started by the real drive.py; more text
+# than a pipe holds, so that awk always leaves first.
+fake macopt '. tests/fake.sh && app_load && eval "$(grep "^trap " bin/macopt)"
+    PM_CUSTOM=$(printf "Battery Power:\n powernap 0\n"; printf " x%d 0\n" {1..20000})
+    printf "powernap "; pm_val b powernap'
+DRIVE_BIN="$FAKE/macopt" check "a reader that leaves first: no line from bash, drive passes" \
+    drive <<< "expect powernap 0"
