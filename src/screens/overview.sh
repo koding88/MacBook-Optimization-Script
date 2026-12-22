@@ -354,11 +354,11 @@ screen_report() {
 
     # Writing to the Desktop can be refused (privacy settings); macopt's own
     # folder always works.
-    file="$HOME/Desktop/$name"
+    file=$(pf_free "$HOME/Desktop/$name")
     task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" report_write "$file"
     rc=$?
     if (( rc != 0 )); then
-        file="$STATE_DIR/$name"
+        file=$(pf_free "$STATE_DIR/$name")
         task_run "$(printf "$(t K_rp_write)" "$(tilde "$file")")" report_write "$file"
         rc=$?
     fi
