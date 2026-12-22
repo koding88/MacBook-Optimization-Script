@@ -119,7 +119,8 @@ fake chown 'exit 0'
 
 # pmset — `-g custom` from $CASE_OUT/pmset.custom ("Battery Power:" and "AC
 # Power:" sections), `-g cap` from pmset.cap, `-g batt` from pmset.batt,
-# `-g` from pmset.live; -a, -b and -c change pmset.custom.
+# `-g` from pmset.live; -a, -b and -c change pmset.custom, disablesleep
+# pmset.live.
 fake pmset '
 f="$CASE_OUT/pmset"
 case "${1:-}" in
@@ -132,6 +133,9 @@ case "${1:-}" in
         esac ;;
     -a|-b|-c)
         s="$1"; shift
+        if [[ "$1" == disablesleep ]]; then
+            printf "System-wide power settings:\n SleepDisabled\t\t%s\n" "$2" > "$f.live"; exit
+        fi
         while (( $# >= 2 )); do
             awk -v s="$s" -v k="$1" -v v="$2" "
                 /^Battery Power:/ { in_s = (s != \"-c\"); print; next }
