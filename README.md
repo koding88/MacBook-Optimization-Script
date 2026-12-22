@@ -53,8 +53,8 @@ app, updates it after you type `y`, with no password; then open macopt
 again. macopt also checks once a day when it starts, in the background, and
 the menu says when a new version is out; set `MACOPT_NO_UPDATE_CHECK=1` to
 turn that off. You can also run the line above again for the newest stable
-release, or add `-s -- --beta` for the newest beta. The install line in a
-release's notes installs that release again. With Homebrew:
+release, or add `-s -- --beta` for the newest one, betas included. The
+install line in a release's notes installs that release again. With Homebrew:
 `brew upgrade macopt`; from a git clone: `git pull --ff-only`.
 
 **Remove:** run the uninstaller inside the app (the installer prints the exact
@@ -69,7 +69,9 @@ macopt keeps track of and has not put back, offers to put them back with
 macopt (anything left stays after macopt is gone), names the ones it cannot
 track, then asks. `--purge` also deletes macopt's
 history and saved values; it is asked on its own, because Undo needs them.
-With Homebrew: `brew uninstall macopt`.
+With Homebrew: first press `R` in macopt (or run `macopt --restore-all`) to
+put its changes back, then `brew uninstall macopt`; what is not put back
+stays, a charge limit too.
 
 ## What it does
 
@@ -135,7 +137,8 @@ own screen, with one admin prompt when a step needs it.
   first: a privacy reset, caches and AI models deleted for good, an emptied
   Trash, deleted Time Machine local snapshots, installing Rosetta. *Start up
   on lid open* saves no original value, and TCP changes last until a
-  restart. Every run is listed under `H`.
+  restart. `H` lists the newest changes; the older ones stay in the history
+  file.
 - **Read-only where it should be.** The MDM check only reads; macopt never
   renews or removes a management profile and never edits `/etc/hosts`.
 
@@ -196,6 +199,11 @@ it. It deletes nothing there.
 **Where does it keep its files?**
 History and saved values in `~/Library/Application Support/macopt`, the
 language in `~/.config/macopt/config`. Plain text, readable only by you.
+Four items also write to a system folder, with your password, and put it back
+when you undo them: *Charge limit* and *Open file limit* in
+`/Library/LaunchDaemons` (the first also in `/Library/PrivilegedHelperTools`),
+*Touch ID for sudo* in `/etc/pam.d`, *HiDPI on external displays* in
+`/Library/Displays`.
 
 **Does it collect data?**
 No. macopt sends nothing about you anywhere. The network quality test talks
@@ -203,7 +211,7 @@ to Apple's test servers, as macOS's own `networkQuality` does. The diagnostic
 report is a text file you can read before sharing, with personal data left
 out.
 
-## Two parts worth knowing
+## Parts worth knowing
 
 **SSD lifetime counters.** The *Used Mac check* reads data written, power
 cycles and wear through a small read-only program,
@@ -227,6 +235,11 @@ the job and turns normal charging back on. On Apple silicon with macOS 26.4
 and later macopt opens System Settings › Battery instead; Intel Macs keep
 using the service. Where the firmware locks the charging keys, the screen
 says so.
+
+**Open file limit service.** *Open file limit* installs a second root job,
+`/Library/LaunchDaemons/com.github.koding88.macopt.maxfiles.plist`. It runs
+once at each start, only sets the limit with `launchctl limit maxfiles`, and
+goes away with Undo.
 
 ## Contributing
 

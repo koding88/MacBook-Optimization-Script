@@ -68,7 +68,7 @@ MacBook-Optimization-Script/
 ├── uninstall.sh                removes them; lists changes not put back yet and offers Put everything back
 ├── .github/workflows/
 │   ├── ci.yml                  checks and tests on GitHub's macOS runners (pull requests, runs by hand)
-│   ├── ai-review.yml           a second opinion on every pull request from Ollama Cloud (advice only)
+│   ├── ai-review.yml           a second opinion from Ollama Cloud on pull requests from this repository's own branches (advice only)
 │   ├── demo.yml                records the README's GIF (tools/demo.tape) on a macOS runner: by hand, or a pull request that changes it
 │   └── release.yml             Release button: version, build, attest, publish, Homebrew formula
 ├── tests/
@@ -129,7 +129,7 @@ MacBook-Optimization-Script/
 - `requirement tokens` decide whether the item can run on this Mac. They are
   checked in order and documented at `item_req` in `src/core/platform.sh`:
   `as`, `intel`, `batt`, `min:1500`, `upto:14`, `cmd:<name>`, `autoboot`,
-  `sms`, `todo`. An item that fails stays in the list, greyed out, with the
+  `lpm`, `sms`, `todo`. An item that fails stays in the list, greyed out, with the
   reason instead of its description; typing its number only shows the reason.
 - `desc key` is the short description shown next to an available item.
 - `function` is called when the item is chosen. `CUR_G` and `CUR_ITEM` are

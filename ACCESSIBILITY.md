@@ -15,7 +15,8 @@ tested, and how to tell us when something gets in your way.
 - **No colour on request.** Set [`NO_COLOR`](https://no-color.org) (for
   example `NO_COLOR=1 macopt`) and macopt prints plain text. Without colour,
   the spinner is not drawn and live screens (Monitoring) draw once instead of
-  refreshing; press Enter to see new numbers.
+  refreshing; press Enter to go back, then open the item again for new
+  numbers.
 - **Plain symbols on request.** Set `MACOPT_ASCII=1` (for example
   `MACOPT_ASCII=1 macopt`) and box lines, bullets, bars and the spinner are
   drawn with ASCII characters such as `+`, `-`, `|`, `*` and `#`; About
@@ -30,8 +31,11 @@ tested, and how to tell us when something gets in your way.
 - **Large text.** Screens fit terminals from 50 to 78 columns wide, so you
   can make the font large. CI opens every screen at 50 and at 78 columns.
 - **Three languages.** English, Tiếng Việt and 中文: press `L`, or start
-  with `macopt --lang en|vi|zh`.
-- **Time to decide.** Nothing changes until you confirm. The one timed step
+  with `macopt --lang en` (or `vi`, `zh`).
+- **Time to decide.** Nothing changes until you type a choice and press
+  Enter. Deleting files and risky changes also ask for `y` first; switches,
+  Undo and small actions such as *Flush DNS cache* or the diagnostic report
+  start as soon as you choose them. The one timed step
   is *Change resolution*: if you do not keep the new resolution within
   15 seconds it goes back, because the screen might be unreadable.
 
