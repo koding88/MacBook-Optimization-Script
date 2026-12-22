@@ -114,17 +114,30 @@ wf_draw() {
         mon_row "Wi-Fi" "$(t K_st_off)"
         return 0
     fi
-    if [[ -z "$WF_SSID" ]]; then
+    # Without a network wdutil prints the name None and a signal of 0 dBm.
+    if [[ -z "$WF_SSID" || "$WF_SSID $WF_RSSI" == "None 0" ]]; then
         mon_row "Wi-Fi" "$(t K_wf_nocon)"
         return 0
     fi
-    mon_row "$(t K_net_ssid)" "$WF_SSID"
+    # From macOS 15 the name reads "<redacted>".
+    if [[ "$WF_SSID" == *redacted* ]]; then
+        mon_row "$(t K_net_ssid)" "${C_MUTED}$(t K_net_ssid_hidden)${C_RESET}"
+    else
+        mon_row "$(t K_net_ssid)" "$(cc_disp "$WF_SSID")"
+    fi
 
     case "$WF_SEC" in
         *WPA3*|*WPA2*) mon_row "$(t K_wf_sec)" "$(st "$C_GREEN" "$WF_SEC")" ;;
         "")            ;;
-        *)             mon_row "$(t K_wf_sec)" "$(st "$C_RED" "$WF_SEC")"
+        *WPA*|*WEP*)   mon_row "$(t K_wf_sec)" "$(st "$C_RED" "$WF_SEC")"
                        adv "$C_RED" "$(t K_fix_wf_sec)" ;;
+        # Enhanced Open encrypts without a password and can read None too.
+        None)          mon_row "$(t K_wf_sec)" "$(st "$C_RED" "$WF_SEC")"
+                       adv "$C_RED" "$(t K_fix_wf_open)" ;;
+        *)             v="$WF_SEC"
+                       [[ "$v" == "?" ]] && v="$(t K_st_unknown)"
+                       mon_row "$(t K_wf_sec)" "${C_MUTED}$v${C_RESET}"
+                       adv "$C_BLUE" "$(t K_fix_wf_unk)" ;;
     esac
     [[ -n "$WF_PHY" ]] && mon_row "$(t K_wf_std)" "$(wf_phy_name "$WF_PHY")"
     if [[ -n "$WF_BAND" ]]; then
@@ -151,7 +164,8 @@ wf_draw() {
             mon_row "SNR" "$(st "$C_YELLOW" "$snr dB $G_SEP $(t K_wf_fair)")"
         else
             mon_row "SNR" "$(st "$C_RED" "$snr dB $G_SEP $(t K_wf_weak)")"
-            adv "$C_YELLOW" "$(t K_fix_wf_noise)"
+            # A weak signal in a quiet band has a low SNR as well.
+            (( WF_RSSI >= -70 || WF_NOISE > -80 )) && adv "$C_YELLOW" "$(t K_fix_wf_noise)"
         fi
     fi
     [[ -n "$WF_RATE" ]] && mon_row "$(t K_wf_rate)" "$WF_RATE Mbps${WF_NSS:+ $G_SEP $(printf "$(t K_wf_nss)" "$WF_NSS")}"
