@@ -3,8 +3,9 @@
 //
 //   osascript -l JavaScript displays.js
 //   D|id|name|builtin(1/0)|width|height|pixelWidth|pixelHeight|hz|uuid
-//   M|id|width|height|pixelWidth|pixelHeight|hz     one per desktop mode, the
-//                                                   highest rate of each size
+//   M|id|width|height|pixelWidth|pixelHeight|hz     one per size of desktop mode,
+//                                                   at the rate in use when it
+//                                                   has it, else its highest
 // Modes include the HiDPI ones macOS hides by default: they only appear with
 // kCGDisplayShowDuplicateLowResolutionModes, whose value is read at run time
 // (it is the string "kCGDisplayResolution" on 13.2, not the constant's name).
@@ -62,7 +63,7 @@ function hz(m) {
 
 function run() {
     var opts = $.NSDictionary.dictionaryWithObjectForKey($.NSNumber.numberWithBool(true), $(hiddenModesKey()));
-    var out = [], screens = $.NSScreen.screens, i, j, s, id, cur, modes, m, best, key, k, name;
+    var out = [], screens = $.NSScreen.screens, i, j, s, id, cur, now, modes, m, r, best, key, k, name;
     for (i = 0; i < screens.count; i++) {
         s = screens.objectAtIndex(i);
         id = ObjC.unwrap(s.deviceDescription.objectForKey('NSScreenNumber'));
@@ -73,13 +74,15 @@ function run() {
                   $.CGDisplayModeGetPixelWidth(cur), $.CGDisplayModeGetPixelHeight(cur), hz(cur), uuid(id)].join('|'));
 
         modes = $.CGDisplayCopyAllDisplayModes(id, opts);
+        now = hz(cur);
         best = {};
         for (j = 0; j < modes.count; j++) {
             m = modes.objectAtIndex(j);
             if (!$.CGDisplayModeIsUsableForDesktopGUI(m)) continue;
             key = [$.CGDisplayModeGetWidth(m), $.CGDisplayModeGetHeight(m),
                    $.CGDisplayModeGetPixelWidth(m), $.CGDisplayModeGetPixelHeight(m)].join('|');
-            if (!(key in best) || hz(m) > best[key]) best[key] = hz(m);
+            r = hz(m);
+            if (!(key in best) || r === now || (best[key] !== now && r > best[key])) best[key] = r;
         }
         for (k in best) out.push('M|' + id + '|' + k + '|' + best[k]);
     }
