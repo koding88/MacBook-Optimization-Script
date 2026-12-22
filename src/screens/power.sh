@@ -171,71 +171,151 @@ screen_awake() { view_static aw_collect aw_draw; }
 SLG_PRED='subsystem == "com.apple.powerd" AND (category == "sleepWake" OR category == "battery") AND (eventMessage BEGINSWITH "Entering " OR eventMessage CONTAINS "Wake from " OR eventMessage CONTAINS " Capacity:")'
 SLG_MAX=12   # sleeps listed, newest first
 
-# slg_sec <YYYY-MM-DD HH:MM:SS> — SLG_S, seconds since 1970 as if every day
-# had 24 hours (civil date arithmetic, no fork): only for gaps of minutes.
-slg_sec() {
-    local y=$(( 10#${1:0:4} )) m=$(( 10#${1:5:2} )) d=$(( 10#${1:8:2} )) doy
-    (( m <= 2 )) && y=$(( y - 1 ))
-    doy=$(( (153 * ((m + 9) % 12) + 2) / 5 + d - 1 ))
-    SLG_S=$(( (y * 365 + y / 4 - y / 100 + y / 400 + doy - 719468) * 86400 \
-        + 10#${1:11:2} * 3600 + 10#${1:14:2} * 60 + 10#${1:17:2} ))
-}
-
-# slg_add <time> <type> [a] [b]
-slg_add() {
-    local n=${#SLG_T[@]}
-    slg_sec "$1"
-    SLG_TS[n]="$1"; SLG_SEC[n]=$SLG_S; SLG_T[n]="$2"; SLG_A[n]="${3:-}"; SLG_B[n]="${4:-}"
-}
-
-# slg_parse <file> — the events of either log, oldest first: SLG_TS[] (local
-# time as printed), SLG_T[] S asleep | E dark wake from awake | D dark wake
-# | F full wake | C charge, SLG_A[] the reason or the percent, SLG_B[] Batt
-# or AC for a charge. Lines in any other form are left out.
+# slg_parse <file> — the sleeps in either log, from one pass of awk: a log can
+# hold tens of thousands of lines, and bash 3.2 walks an array from its start
+# to reach an element. Lines in any other form are left out.
+# SLG_FROM, SLG_BFROM  the first sleep or wake line, the first charge (local
+#                      times as printed)
+# SLG_N                complete sleeps; of the newest SLG_MAX, oldest first:
+# SLG_P0[], SLG_P1[]   when it began and ended
+# SLG_PC[]             its charge, for slg_batt
+# SLG_PW[], SLG_PK[]   its short wakes, and the most common reason for them
+#
+# A sleep runs from "Entering … state" to a full wake. A full wake the Mac
+# goes back to sleep from within a minute (a notification lit the screen) is
+# a short wake, not the end. Not listed, only told:
+# SLG_CUT    1: the log starts during a sleep (its first line a dark wake,
+#            such a short full wake, or "Entering" for maintenance or back to
+#            sleep), so that sleep has no start
+# SLG_SHORT  sleeps under 5 minutes
+# SLG_LOST   sleeps that ended as the Mac started again (a restart, a crash, a
+#            power loss): their wake is never written, powerd knows only the
+#            sleeps it saw begin. pmset's log has a Start row for each start.
+#            In the unified log, where a search for the boot marker takes about
+#            ten times as long, a start shows as another process number of
+#            powerd (it can be the same again), the last one as kern.boottime
+# SLG_OPEN   1: the last sleep has no wake line
+#
+# powerd posts the charge when it changes, and once when the power source
+# changes. A sleep's first reading is the last one before it; its last is the
+# first in the 10 minutes after waking when that one is on battery, or came
+# with the wake and is the first on the adapter (the charger went in as the
+# lid opened), else the last one posted during the sleep (in a dark wake, or
+# as the charger went in: that one still gives the level before any charging).
 slg_parse() {
-    local line ts msg r c="" re_ul re_pm re_ch re_in re_fw re_dw re_cap d='[0123456789]'
-    SLG_TS=(); SLG_SEC=(); SLG_T=(); SLG_A=(); SLG_B=()
-    # unified log, --style compact: "2026-01-02 03:04:05.678 Df powerd[55:1a] [com.apple.powerd:sleepWake] <message>"
-    re_ul="^($d{4}-$d{2}-$d{2} $d{2}:$d{2}:$d{2})\\.$d+ +[A-Za-z]+ +powerd\\[[^]]*\\] \\[[^]]*\\] (.*)\$"
-    # pmset -g log: "2026-01-02 03:04:05 +0100 DarkWake  <tab><message> Using BATT (Charge:94%) 5 secs"
-    re_pm="^($d{4}-$d{2}-$d{2} $d{2}:$d{2}:$d{2}) [+-]$d{4} +(Sleep|Wake|DarkWake)[[:space:]]+(.*)\$"
-    re_ch="Using ([A-Za-z]+) \\(Charge: ?($d{1,3})%\\)"
-    re_in="^Entering (Sleep|DarkWake) state due to '([^']*)'"
-    re_fw='^(DarkWake to FullWake|Wake) from [^:]*: due to (.*)$'
-    re_dw='^DarkWake from [^:]*: due to (.*)$'
-    re_cap="Capacity:($d{1,3}) Source:([A-Za-z]+)"
-    while IFS= read -r line; do
-        if [[ "$line" =~ $re_ul ]]; then
-            ts="${BASH_REMATCH[1]}"; msg="${BASH_REMATCH[2]}"
-        elif [[ "$line" =~ $re_pm ]]; then
-            ts="${BASH_REMATCH[1]}"; msg="${BASH_REMATCH[3]}"
-        else
-            continue
-        fi
-        c=""
-        [[ "$msg" =~ $re_ch ]] && c="${BASH_REMATCH[2]} ${BASH_REMATCH[1]}"
-        if [[ "$msg" =~ $re_in ]]; then
-            # The charge as it went to sleep comes first.
-            [[ -n "$c" ]] && { slg_src "${c#* }"; slg_add "$ts" C "${c%% *}" "$SLG_SRC"; }
-            r=S; [[ "${BASH_REMATCH[1]}" == DarkWake ]] && r=E
-            slg_add "$ts" "$r" "${BASH_REMATCH[2]}"
-            continue
-        elif [[ "$msg" =~ $re_fw ]]; then
-            r="${BASH_REMATCH[2]}"; slg_add "$ts" F "${r%% Using *}"
-        elif [[ "$msg" =~ $re_dw ]]; then
-            r="${BASH_REMATCH[1]}"; slg_add "$ts" D "${r%% Using *}"
-        elif [[ "$msg" =~ $re_cap ]]; then
-            c="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
-        else
-            continue
-        fi
-        [[ -n "$c" ]] && { slg_src "${c#* }"; slg_add "$ts" C "${c%% *}" "$SLG_SRC"; }
-    done < <(grep -a -E 'Entering |Wake from |Capacity:|Charge:' "$1" 2>/dev/null)
+    local boot kind a b c d e f g i n=0 top=0 ks=() cs=()
+    SLG_FROM=""; SLG_BFROM=""; SLG_N=0; SLG_SHORT=0; SLG_LOST=0; SLG_CUT=0; SLG_OPEN=0
+    SLG_P0=(); SLG_P1=(); SLG_PC=(); SLG_PW=(); SLG_PK=()
+    boot=$(tcp_boot)
+    [[ -n "$boot" ]] && boot=$(date -r "$boot" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    while IFS='|' read -r kind a b c d e f g; do
+        case "$kind" in
+            all)
+                SLG_FROM="$a"; SLG_BFROM="$b"; SLG_N=$c
+                SLG_SHORT=$d; SLG_LOST=$e; SLG_CUT=$f; SLG_OPEN=$g ;;
+            sleep)
+                n=${#SLG_P0[@]}; top=0; ks=(); cs=()
+                SLG_P0[n]="$a"; SLG_P1[n]="$b"; SLG_PC[n]="$c"; SLG_PW[n]=$d; SLG_PK[n]="" ;;
+            why)
+                # A reason of the sleep above and its count, added up by what
+                # the reasons mean; equal counts: the first key by name.
+                slg_key "$b"
+                for (( i = 0; i < ${#ks[@]}; i++ )); do [[ "${ks[i]}" == "$SLG_K" ]] && break; done
+                ks[i]="$SLG_K"; cs[i]=$(( ${cs[i]:-0} + a ))
+                if (( cs[i] > top )) || { (( cs[i] == top )) && [[ "$SLG_K" < "${SLG_PK[n]}" ]]; }; then
+                    top=${cs[i]}; SLG_PK[n]="$SLG_K"
+                fi ;;
+        esac
+    done < <(LC_ALL=C grep -a -E 'Entering |Wake from |Capacity:|powerd process is started' "$1" 2>/dev/null |
+        LC_ALL=C awk -v boot="$boot" -v max="$SLG_MAX" '
+        # Seconds as if every day had 24 hours: only for gaps of minutes.
+        function secs(s,   y, m, d) {
+            y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+            if (m <= 2) y--
+            d += int((153 * ((m + 9) % 12) + 2) / 5) + y * 365 + int(y / 4) - int(y / 100) + int(y / 400)
+            return d * 86400 + substr(s, 12, 2) * 3600 + substr(s, 15, 2) * 60 + substr(s, 18, 2)
+        }
+        # An event: S asleep, D dark wake, F full wake, C charge (batt: 1 on
+        # battery), B the Mac started. what: the reason, or the percent.
+        function add(type, what, batt) {
+            n++; T[n] = type; TS[n] = ts; SEC[n] = secs(ts); A[n] = what; BATT[n] = batt
+        }
+        function charge(   s) {
+            if (match(msg, /Using [A-Za-z]+ \(Charge: ?[0-9]+%\)/)) {
+                s = substr(msg, RSTART + 6, RLENGTH - 6)
+                add("C", substr(s, index(s, ":") + 1) + 0, tolower(s) ~ /^batt /)
+            } else if (match(msg, /Capacity:[0-9]+ Source:[A-Za-z]+/)) {
+                s = substr(msg, RSTART + 9, RLENGTH - 9)
+                add("C", s + 0, tolower(s) ~ /:batt$/)
+            }
+        }
+        function back(i,   j) {
+            for (j = i + 1; j <= n && SEC[j] - SEC[i] <= 60; j++) if (T[j] == "S") return 1
+            return 0
+        }
+        !/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]/ { next }
+        {
+            ts = substr($0, 1, 19); msg = substr($0, 20)
+            # unified log, --style compact: "2026-01-02 03:04:05.678 Df powerd[55:1a] [com.apple.powerd:sleepWake] <message>"
+            if (match(msg, /^\.[0-9]+ +[A-Za-z]+ +powerd\[[^\]]*\] \[[^\]]*\] /)) {
+                msg = substr(msg, RLENGTH + 1)
+                p = $4; sub(/:.*/, "", p)
+                if (n && (p != pid || (!booted && ts > boot))) add("B")
+                pid = p
+                if (ts > boot) booted = 1
+            }
+            # pmset -g log: "2026-01-02 03:04:05 +0100 DarkWake  <tab><message> Using BATT (Charge:94%) 5 secs"
+            else if (match(msg, /^ [+-][0-9][0-9][0-9][0-9] +(Sleep|Wake|DarkWake|Start)[ \t]+/)) msg = substr(msg, RLENGTH + 1)
+            else next
+            r = msg; sub(/^[^:]*: due to /, "", r); sub(/ Using .*/, "", r)
+            if (msg ~ /^powerd process is started/) add("B")
+            else if (match(msg, /^Entering (Sleep|DarkWake) state due to \047[^\047]*\047/)) {
+                r = substr(msg, 1, RLENGTH)
+                charge()   # as it went to sleep: before the sleep
+                add("S", r)
+            }
+            else if (msg ~ /^(DarkWake to FullWake|Wake) from [^:]*: due to /) { add("F", r); charge() }
+            else if (msg ~ /^DarkWake from [^:]*: due to /) { add("D", r); charge() }
+            else if (msg ~ /Capacity:/) charge()
+        }
+        END {
+            # st: the open sleep; last: the last charge since the Mac started;
+            # pre: 1 in the sleep the log starts in.
+            for (i = 1; i <= n; i++) {
+                if (T[i] == "C") { if (bfrom == "") bfrom = TS[i]; last = i; continue }
+                if (T[i] == "B") { if (st) lost++; st = last = pre = 0; seen = 1; continue }
+                if (from == "") from = TS[i]
+                if (!seen) {
+                    seen = 1
+                    if (T[i] == "D" || (T[i] == "F" && back(i)) || (T[i] == "S" && A[i] ~ /Maintenance|Back to Sleep/)) pre = cut = 1
+                }
+                if (T[i] == "S" && !st && !pre) { st = i; a = last }
+                else if (T[i] == "F" && !back(i)) {
+                    if (st && SEC[i] - SEC[st] < 300) short++
+                    else if (st) { k++; P0[k] = st; P1[k] = i; PA[k] = a }
+                    st = pre = 0
+                }
+            }
+            printf "all|%s|%s|%d|%d|%d|%d|%d\n", from, bfrom, k, short, lost, cut, (st > 0)
+            for (j = (k > max ? k - max + 1 : 1); j <= k; j++) {
+                st = P0[j]; en = P1[j]; a = PA[j]; b = w = ac = 0
+                delete why
+                for (i = st + 1; i < en; i++) {
+                    if (T[i] == "C") b = i
+                    else if (T[i] != "S") { w++; why[A[i]]++ }
+                }
+                for (i = en + 1; i <= n && SEC[i] - SEC[en] <= 600; i++)
+                    if (T[i] == "C") { if (BATT[i] || (SEC[i] == SEC[en] && (!b || BATT[b]))) b = i; break }
+                for (i = a; i && i < b; i++) if (T[i] == "C" && !BATT[i]) ac = 1
+                if (a && (ac || !BATT[a])) c = "ac"
+                else if (a && b) c = A[a] " " A[b] (BATT[b] ? "" : " ac")
+                else c = ""
+                printf "sleep|%s|%s|%s|%d\n", TS[st], TS[en], c, w
+                for (r in why) { c = r; gsub(/\|/, " ", c); printf "why|%d|%s\n", why[r], c }
+            }
+        }')
     return 0
 }
-
-# slg_src <Batt|BATT|AC…> — SLG_SRC Batt or AC (a variable: one per charge line)
-slg_src() { case "$1" in [Bb][Aa][Tt][Tt]) SLG_SRC=Batt ;; *) SLG_SRC=AC ;; esac; }
 
 # slg_key <reason> — SLG_K, the wake_explain key or K_wk_other. Reasons
 # repeat (hundreds of dark wakes a night, a handful of texts): each text is
@@ -251,99 +331,19 @@ slg_key() {
     SLG_KR[i]="$1"; SLG_KK[i]="$SLG_K"
 }
 
-# slg_wake <event> — count it as a short wake of the open sleep
-slg_wake() { slg_key "${SLG_A[$1]}"; SLG_WK=$(( SLG_WK + 1 )); SLG_KEYS+=" $SLG_K"; }
-
-# slg_back <event> — 0 when a full wake is followed within a minute by
-# "Entering … state": a notification lit the screen, then it slept again.
-slg_back() {
-    local i="$1" j
-    for (( j = i + 1; j < ${#SLG_T[@]} && SLG_SEC[j] - SLG_SEC[i] <= 60; j++ )); do
-        [[ "${SLG_T[j]}" == [SE] ]] && return 0
-    done
-    return 1
-}
-
-# slg_sessions — SLG_P0[]/SLG_P1[] the event that began and ended each
-# sleep, SLG_PW[] its short wakes, SLG_PK[] the most common reason for them.
-# A full wake the Mac goes back to sleep from within a minute is a short
-# wake, not the end. A log that starts during a sleep (its first line a
-# dark wake, or "Entering" for maintenance or back to sleep) has no start
-# for that sleep: skipped to its wake, SLG_CUT=1. Sleeps under 5 minutes
-# are counted in SLG_SHORT, a last one with no wake line in SLG_OPEN.
-slg_sessions() {
-    local i j n=${#SLG_T[@]} st=-1 pre=0 seen=0 k
-    SLG_P0=(); SLG_P1=(); SLG_PW=(); SLG_PK=(); SLG_SHORT=0; SLG_OPEN=0; SLG_CUT=0
-    for (( i = 0; i < n; i++ )); do
-        [[ "${SLG_T[i]}" == C ]] && continue
-        # The first sleep or wake line: is the Mac asleep already?
-        if (( seen == 0 )); then
-            seen=1
-            case "${SLG_T[i]}:${SLG_A[i]}" in
-                D:*|[SE]:*Maintenance*|[SE]:*"Back to Sleep"*) pre=1; SLG_CUT=1 ;;
-            esac
-        fi
-        case "${SLG_T[i]}" in
-            S|E)
-                (( st < 0 && pre == 0 )) && { st=$i; SLG_WK=0; SLG_KEYS=""; } ;;
-            D)
-                (( st >= 0 )) && slg_wake "$i" ;;
-            F)
-                if (( st < 0 )); then
-                    # The wake that ends a sleep the log has no start for.
-                    (( pre == 1 )) && ! slg_back "$i" && pre=0
-                    continue
-                fi
-                if slg_back "$i"; then
-                    slg_wake "$i"
-                    continue
-                fi
-                if (( SLG_SEC[i] - SLG_SEC[st] < 300 )); then
-                    SLG_SHORT=$(( SLG_SHORT + 1 ))
-                else
-                    k=""
-                    # shellcheck disable=SC2086
-                    [[ -n "$SLG_KEYS" ]] && k=$(printf '%s\n' $SLG_KEYS | sort | uniq -c | sort -k1,1nr -k2 | awk 'NR == 1 { print $2 }')
-                    j=${#SLG_P0[@]}
-                    SLG_P0[j]=$st; SLG_P1[j]=$i; SLG_PW[j]=$SLG_WK; SLG_PK[j]="$k"
-                fi
-                st=-1 ;;
-        esac
-    done
-    (( st >= 0 )) && SLG_OPEN=1
-    return 0
-}
-
-# slg_batt <start event> <end event> — "100% → 97%" on battery, "on the
-# adapter" when it was plugged in during the sleep, "?" without readings.
-# powerd posts the charge when it changes, and once when the power source
-# changes. The start is the last reading before sleep; the end the first in
-# the 10 minutes after waking when that one is on battery, else the last one
-# posted during the sleep (in a dark wake, or as the charger went in: that
-# one still gives the level before any charging).
+# slg_batt <charge> — "90 85" (percent before and after): "90% → 85%" on
+# battery; "90 85 ac": the charger went in at the end; "ac": "on the adapter"
+# when it was plugged in before or during the sleep; "": "?", no readings.
 slg_batt() {
-    local st="$1" en="$2" i a=-1 b=-1
-    for (( i = st; i >= 0; i-- )); do
-        [[ "${SLG_T[i]}" == C ]] && { a=$i; break; }
-    done
-    (( a >= 0 )) && [[ "${SLG_B[a]}" != Batt ]] && { t K_slg_ac; return 0; }
-    for (( i = en + 1; i < ${#SLG_T[@]} && SLG_SEC[i] - SLG_SEC[en] <= 600; i++ )); do
-        [[ "${SLG_T[i]}" == C ]] && { [[ "${SLG_B[i]}" == Batt ]] && b=$i; break; }
-    done
-    if (( b < 0 )); then
-        for (( i = en; i > st; i-- )); do
-            [[ "${SLG_T[i]}" == C ]] && { b=$i; break; }
-        done
-    fi
-    (( a >= 0 && b >= 0 )) || { printf '?'; return 0; }
-    for (( i = a; i < b; i++ )); do
-        [[ "${SLG_T[i]}" == C && "${SLG_B[i]}" != Batt ]] && { t K_slg_ac; return 0; }
-    done
-    if [[ "${SLG_B[b]}" == Batt ]]; then
-        printf "$(t K_slg_pct)" "${SLG_A[a]}" "${SLG_A[b]}"
-    else
-        printf "$(t K_slg_pct_ac)" "${SLG_A[a]}" "${SLG_A[b]}"
-    fi
+    local a b ac
+    read -r a b ac <<< "$1"
+    case "$a" in
+        "") printf '?' ;;
+        ac) t K_slg_ac ;;
+        *)
+            if [[ -n "$ac" ]]; then printf "$(t K_slg_pct_ac)" "$a" "$b"
+            else printf "$(t K_slg_pct)" "$a" "$b"; fi ;;
+    esac
 }
 
 slg_when() { printf '%s/%s %s' "${1:8:2}" "${1:5:2}" "${1:11:5}"; }
@@ -360,46 +360,41 @@ slg_dur() {
 
 # slg_draw <source name> <1 when it is the unified log>
 slg_draw() {
-    local src="$1" i j n first="" bfirst="" v line
-    for (( i = 0; i < ${#SLG_T[@]}; i++ )); do
-        [[ "${SLG_T[i]}" == C ]] && { [[ -n "$bfirst" ]] || bfirst="${SLG_TS[i]}"; continue; }
-        [[ -n "$first" ]] || first="${SLG_TS[i]}"
-    done
+    local src="$1" i v line
     printf '\n'
     mon_row "$(t K_slg_src)" "$src"
-    if [[ -z "$first" ]]; then
+    if [[ -z "$SLG_FROM" ]]; then
         printf '\n'
         note "$(t K_slg_none)"
         return 0
     fi
-    mon_row "$(t K_slg_from)" "$(slg_when "$first")"
+    mon_row "$(t K_slg_from)" "$(slg_when "$SLG_FROM")"
     if (( PLAT_BATT == 1 )); then
         v="$(t K_slg_nodata)"
-        [[ -n "$bfirst" ]] && v=$(slg_when "$bfirst")
+        [[ -n "$SLG_BFROM" ]] && v=$(slg_when "$SLG_BFROM")
         mon_row "$(t K_slg_bfrom)" "$v"
     fi
 
     section "$(t K_slg_list)" "${C_HUE[CUR_G]}"
     printf '\n'
-    n=${#SLG_P0[@]}
-    (( n == 0 )) && note "$(t K_slg_nosleep)"
-    for (( j = n - 1; j >= 0 && j >= n - SLG_MAX; j-- )); do
-        i=${SLG_P0[j]}
-        line=$(printf "$(t K_slg_span)" "$(slg_when "${SLG_TS[i]}")" "$(slg_when "${SLG_TS[SLG_P1[j]]}")")
-        printf '  %s%s%s  %s\n' "$C_BOLD" "$line" "$C_RESET" "$(slg_dur "${SLG_TS[i]}" "${SLG_TS[SLG_P1[j]]}")"
+    (( SLG_N == 0 )) && note "$(t K_slg_nosleep)"
+    for (( i = ${#SLG_P0[@]} - 1; i >= 0; i-- )); do
+        line=$(printf "$(t K_slg_span)" "$(slg_when "${SLG_P0[i]}")" "$(slg_when "${SLG_P1[i]}")")
+        printf '  %s%s%s  %s\n' "$C_BOLD" "$line" "$C_RESET" "$(slg_dur "${SLG_P0[i]}" "${SLG_P1[i]}")"
         v=""
-        (( PLAT_BATT == 1 )) && v="$(slg_batt "$i" "${SLG_P1[j]}") $G_SEP "
-        v+=$(printf "$(t K_slg_wk)" "${SLG_PW[j]}")
-        [[ -n "${SLG_PK[j]}" ]] && v+=" $G_SEP $(printf "$(t K_slg_most)" "$(t "${SLG_PK[j]}")")"
+        (( PLAT_BATT == 1 )) && v="$(slg_batt "${SLG_PC[i]}") $G_SEP "
+        v+=$(printf "$(t K_slg_wk)" "${SLG_PW[i]}")
+        [[ -n "${SLG_PK[i]}" ]] && v+=" $G_SEP $(printf "$(t K_slg_most)" "$(t "${SLG_PK[i]}")")"
         wrap_text "$(( W - 4 ))" "$v"
         for line in "${WRAPPED[@]}"; do
             printf '    %s%s%s\n' "$C_MUTED" "$line" "$C_RESET"
         done
     done
     printf '\n'
-    (( n > SLG_MAX )) && note "$(printf "$(t K_slg_more)" $(( n - SLG_MAX )))"
+    (( SLG_N > SLG_MAX )) && note "$(printf "$(t K_slg_more)" $(( SLG_N - SLG_MAX )))"
     (( SLG_SHORT > 0 )) && note "$(printf "$(t K_slg_short)" "$SLG_SHORT")"
     (( SLG_CUT == 1 )) && note "$(t K_slg_cut)"
+    (( SLG_LOST > 0 )) && note "$(printf "$(t K_slg_lost)" "$SLG_LOST")"
     (( SLG_OPEN == 1 )) && note "$(t K_slg_open)"
     note "$(t K_slg_note)"
     # Only the unified log is known to keep these lines a few days (thread
@@ -414,8 +409,7 @@ slg_run() {
     act_open ""
     task_run "$(t K_slg_s_pm)" pmset -g log
     slg_parse "$TASK_LOG"
-    slg_sessions
-    if (( ${#SLG_P0[@]} == 0 )); then
+    if (( SLG_N == 0 )); then
         src="$(t K_slg_src_log)"; ul=1
         # Only this step's error belongs on the card.
         : > "$TASK_ERR"
@@ -426,7 +420,6 @@ slg_run() {
             return 0
         fi
         slg_parse "$TASK_LOG"
-        slg_sessions
     fi
     slg_draw "$src" "$ul"
     pause "$(t K_press_enter)"
