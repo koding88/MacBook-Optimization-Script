@@ -239,7 +239,7 @@ check "file limit: macopt's own file unread: only undo is offered" \
 # when its removal ended with an error.
 rm -f "${CASE_OUT:?}/maxfiles"
 out=$(mf 'root_put() { return 1; }; f="$MF_DAEMONS/com.example.limits.plist"
-    try() { mf_default; mf_now; mf_scan; mf_target; mf_apply > /dev/null; echo "== "; grep "^mf" "$STATE_SAVED"; }
+    try() { mf_default; mf_now; mf_scan; mf_target; mf_apply; echo "== "; grep "^mf" "$STATE_SAVED"; }
     mf_forget rt.soft rt.hard rt.boot; try
     mf_plist_simple com.example.limits launchctl 1024 2048 > "$f"
     saved_set mf.rt.hard 4096; saved_set mf.rt.soft 512; saved_set mf.rt.boot "$(mf_boot)"
@@ -249,3 +249,14 @@ check "file limit: nothing changed: nothing to undo" eq "$(part 1 | grep "^mf")"
 check "file limit: nothing changed: only what an earlier run kept stays" eq "$(part 2 | grep "^mf")" \
     $'mf.rt.hard\t4096\nmf.rt.soft\t512\nmf.rt.boot\t00000000-1111-2222-3333-444444444444'
 check "file limit: a file that is gone: its record stays" eq "$(part 3 | grep -c "^mf")" 7
+check "file limit: another failure: not put down to SIP" eq "$(grep -c "System Integrity Protection" <<< "$out")" 0
+
+# macOS refuses to set the limit (launchctl's own words, too long for the
+# card): said in full, and what the daemon does at the next start.
+out=$(mf 'sudo() { [[ "$*" == *" limit maxfiles "* ]] || { command sudo "$@"; return; }
+        echo "Could not set resource limits: 150: Operation not permitted while System Integrity Protection is engaged"
+        return 150; }
+    mf_default; mf_now; mf_scan; mf_target; mf_apply' <<< $'y\n\n')
+check "file limit: refused by macOS: why, and what the daemon does" \
+    eval 'grep -q "because System Integrity Protection (SIP) is on.*tries again at every start" <<< "$out"'
+check "file limit: refused by macOS: recorded as failed" eq "$(last_rc K_it_maxfiles)" 150

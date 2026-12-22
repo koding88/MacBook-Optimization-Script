@@ -786,6 +786,8 @@ mf_apply() {
         task_run "$(t K_ds_s_verify)" mf_check "$s" "$h"
         rc=$?
     fi
+    # The card has no room for launchctl's words: macOS refused, and why.
+    (( rc != 0 )) && grep -q "System Integrity Protection" "$TASK_LOG" 2>/dev/null && note "$(t K_mf_e_sip)"
     # A failed step does not take back the ones before it: say so. With
     # nothing changed, the undo still ends at a restart, and the records this
     # run added go.
