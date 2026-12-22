@@ -2,8 +2,9 @@
 # Power › Charge limit and Energy mode, on fake commands (tests/fake.sh):
 # which way a limit is set on each chip, macOS and firmware (chg_route);
 # both items greyed out with the right reason on a Mac without a battery
-# or Low Power Mode; the screen per route; Energy mode set to Low, read
-# back and undone through a fake pmset.
+# or Low Power Mode; the screen per route; a limit that is changed, with the
+# service's own script on a fake SMC; Energy mode set to Low, read back and
+# undone through a fake pmset.
 
 . tests/fake.sh
 
@@ -41,6 +42,93 @@ check "Intel with BCLM: the Intel note" eval 'grep -q "holds the limit (BCLM)" <
 out=$(app 'PLAT_ARCH=as; PLAT_OS=2604; CUR_G=1; CUR_ITEM=K_it_chglim; screen_chglimit' <<< $'0\n')
 check "26.4: points to System Settings" eval 'grep -q "its own Charge Limit" <<< "$out"'
 check "the screens wrote nothing" eval '! called "^(sudo|launchctl|nvram|defaults) "'
+
+# A limit that is changed. launchd is a flag here (the last exit code of the
+# job), and loading the job runs the installed script's own tick once, as
+# RunAtLoad does; only the SMC and the battery level come from files. A
+# limit listed in chg.bad fails that run.
+cat > "$CASE_OUT/files.js" <<'EOF'
+var SMC, PCT;
+function smc() { return ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(SMC, 4, null)); }
+function readKey(conn, k) {
+    var m = smc().match(new RegExp('^' + k + ' (\\S+) (\\d+)$', 'm')), n;
+    if (!m) return null;
+    n = Number(m[2]);
+    return m[1] === 'ui32' ? [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255] : [n];
+}
+function writeKey(conn, k, b) {
+    var n = b.reduce(function (a, x) { return a * 256 + x; }, 0);
+    $(smc().replace(new RegExp('^(' + k + ' \\S+) \\d+$', 'm'), '$1 ' + n))
+        .writeToFileAtomicallyEncodingError(SMC, true, 4, null);
+}
+function battery() { return PCT; }
+function run(argv) {
+    SMC = argv[0]; PCT = Number(argv[1]);
+    return argv[2] === 'tick' ? tick(null, percent(argv[3], 50, 100)) : normal(null, argv[3], argv[4]);
+}
+EOF
+fake osascript '
+case " $* " in
+    *" read "*) cat "$CASE_OUT/smc" ;;
+    *) js="$3"; shift 3; cat "$js" "$CASE_OUT/files.js" > "$CASE_OUT/run.js"
+       exec /usr/bin/osascript -l JavaScript "$CASE_OUT/run.js" "$CASE_OUT/smc" "$(cat "$CASE_OUT/pct")" "$@" ;;
+esac'
+fake launchctl '
+arg() { /usr/libexec/PlistBuddy -c "Print :ProgramArguments:$1" "$p"; }
+p="${3:-}"; job="$CASE_OUT/job"
+case "$1" in
+    bootstrap)
+        [[ -f "$job" ]] && { echo "Bootstrap failed: 5: Input/output error"; exit 5; }
+        if grep -qx "$(arg 5)" "$CASE_OUT/chg.bad"; then echo 1 > "$job"; exit 0; fi
+        osascript -l JavaScript "$(arg 3)" "$(arg 4)" "$(arg 5)" > /dev/null; echo "$?" > "$job" ;;
+    bootout) [[ -f "$job" ]] || exit 3; rm -f "${CASE_OUT:?}/job" ;;
+    print) [[ -f "$job" ]] || exit 113; printf "\tlast exit code = %s\n" "$(cat "$job")" ;;
+esac'
+fake install 'src="${*: -2:1}"; [[ "${*: -1}" == "$CASE_OUT"/* ]] && exec cp "$src" "${*: -1}"; exit 97'
+fake stat '
+case "$2" in
+    "%u %Lp") echo "0 755" ;;
+    "%u %g %Lp") echo "0 0 644" ;;
+    *) exec /usr/bin/stat "$@" ;;
+esac'
+fake ioreg 'printf "  \"CurrentCapacity\" = %s\n" "$(cat "$CASE_OUT/pct")"'
+
+# change <arch> <limit set before, or ""> <new limit> — option 1 of the
+# screen, on a Mac whose SMC, battery level and failing limits are in files;
+# what it printed is in $out, and now() says how the Mac was left.
+R="$CASE_OUT/root"
+change() {
+    rm -rf "${CASE_OUT:?}/root" "${CASE_OUT:?}/job"
+    mkdir -p "$R/LaunchDaemons" "$R/PrivilegedHelperTools"
+    out=$(app "PLAT_ARCH=$1; PLAT_OS=1500; CUR_G=1; CUR_ITEM=K_it_chglim; old='$2'
+        if [[ -n \"\$old\" ]]; then chg_plist \"\$old\" > \"\$CHG_PLIST\"; cp \"\$CHG_JS_SRC\" \"\$CHG_JS\"; echo 0 > \"\$CASE_OUT/job\"; fi
+        screen_chglimit" <<< "1"$'\n'"$3"$'\n\n0\n')
+}
+now() {
+    local p="$R/LaunchDaemons/com.github.koding88.macopt.charge.plist" l=none
+    [[ -f "$p" ]] && l=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:5' "$p")
+    printf '%s, job %s, %s' "$l" "$(cat "$CASE_OUT/job" 2>/dev/null || echo none)" "$(tr '\n' ' ' < "$CASE_OUT/smc")"
+}
+kept() { grep '^chg\.' "$MACOPT_STATE_DIR/saved.tsv" | tr '\t\n' '= '; }
+
+# Intel: 80% works and 100 is kept for undo; a new limit of 70 does not.
+echo 78 > "$CASE_OUT/pct"; echo 70 > "$CASE_OUT/chg.bad"
+echo 'BCLM ui8 80' > "$CASE_OUT/smc"
+printf 'chg.BCLM\t100\n' > "$MACOPT_STATE_DIR/saved.tsv"
+change intel 80 70
+check "a new limit fails: recorded as failed" eq "$(last_rc K_it_chglim)" 1
+check "a new limit fails: the earlier one works again" eq "$(now)" "80, job 0, BCLM ui8 80 "
+check "a new limit fails: the card says so" eval 'grep -q "earlier limit of 80% is active again" <<< "$out"'
+check "a new limit fails: undo still knows the original" eq "$(kept)" "chg.BCLM=100 "
+echo 80 >> "$CASE_OUT/chg.bad"
+change intel 80 70
+check "the earlier one fails too: nothing left" eq "$(now)" "none, job none, BCLM ui8 100 "
+check "the earlier one fails too: the card says so" \
+    eval 'grep -q "earlier limit of 80% is gone: the battery charges to 100%" <<< "$out"'
+check "the earlier one fails too: nothing to undo" eq "$(kept)" ""
+change intel "" 70
+check "no earlier limit, the first fails: nothing left" eq "$(now)" "none, job none, BCLM ui8 100 "
+check "no earlier limit: none is mentioned" eval 'grep -q "Did not work" <<< "$out" && ! grep -q "earlier limit" <<< "$out"'
 
 # Energy mode: Low, read back, then undo.
 printf 'Battery Power:\n lowpowermode         0\n sleep                1\nAC Power:\n lowpowermode         0\n sleep                1\n' \
