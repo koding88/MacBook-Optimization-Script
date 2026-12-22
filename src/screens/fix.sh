@@ -29,7 +29,7 @@ cr_draw() {
             for p in ${CR_PANIC[@]+"${CR_PANIC[@]}"}; do
                 when=$(date -r "${p%%|*}" '+%d/%m %H:%M' 2>/dev/null)
                 p="${p#*|}"
-                printf '    %s%s  %s%s\n' "$C_MUTED" "$when" "$(trunc_text "$(( W - 18 ))" "${p:-?}")" "$C_RESET"
+                printf '    %s%s  %s%s\n' "$C_MUTED" "$when" "$(trunc_text "$(( W - 18 ))" "$(cc_disp "${p:-?}")")" "$C_RESET"
             done
         fi
         note "$(t "K_cr_${kind}_d")"
