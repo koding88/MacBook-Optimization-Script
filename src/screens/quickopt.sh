@@ -216,18 +216,32 @@ qo_scan_dev() {
 
 # 8. Installers older than 30 days, as Cleanup › Trash, large and old files
 # lists them (attached images and open installers are left out there).
-# qo_inst_ok <path> — an installer by name and kind, older than 30 days
+# qo_inst_ok <path> — an installer by name and kind, older than 30 days. A
+# disk image or package must also carry the mark of a download: one made on
+# this Mac may be the only copy of what is in it.
 qo_inst_ok() {
-    local lc
+    local lc app=0 mark re='^([0123456789abcdefABCDEF]{1,8});([0123456789abcdefABCDEF]{1,8})(;|$)'
     lc=$(printf '%s' "${1##*/}" | tr '[:upper:]' '[:lower:]')
     [[ ! -L "$1" ]] || return 1
     case "$lc" in
         *.dmg|*.iso|*.xip)  [[ -f "$1" ]] || return 1 ;;
         *.pkg|*.mpkg)       [[ -f "$1" || -d "$1" ]] || return 1 ;;
-        "install macos"*.app) [[ -d "$1" ]] || return 1 ;;
+        "install macos"*.app) [[ -d "$1" ]] || return 1; app=1 ;;
         *) return 1 ;;
     esac
-    (( $(cf_days "$(stat -f %m "$1" 2>/dev/null)") > 30 ))
+    (( $(cf_days "$(stat -f %m "$1" 2>/dev/null)") > 30 )) || return 1
+    # The date can be older than the copy on this Mac: Apple's for an
+    # installer app, the one in the archive for an unpacked download. So also
+    # the day the app's folder last changed here, or the day of the download:
+    # "0083;<seconds, hex>;<browser>;…". The first field is hex too: without
+    # its bit 1 (0082, 0086) a sandboxed app wrote the file, no download.
+    if (( app == 1 )); then
+        (( $(cf_days "$(stat -f %c "$1" 2>/dev/null)") > 30 ))
+        return
+    fi
+    mark=$(xattr -p com.apple.quarantine "$1" 2>/dev/null) || return 1
+    [[ "$mark" =~ $re ]] && (( 16#${BASH_REMATCH[1]} & 1 )) \
+        && (( $(cf_days "$(( 16#${BASH_REMATCH[2]} ))") > 30 ))
 }
 
 # qo_inst_recheck — right before the Trash: each picked file is still that,
@@ -244,25 +258,17 @@ qo_inst_recheck() {
     jk_inst_recheck
 }
 
-qo_scan_inst() {
-    local k n=0 lines="" rest=0
+qo_scan_inst() { # names every file it would move: the user picks none of them
+    local k n=0 lines=""
     jk_inst_scan
     QO_IN=()
     for (( k = 0; k < ${#CF_P[@]}; k++ )); do
         qo_inst_ok "${CF_P[k]}" || continue
         QO_IN[n]=$k
         n=$(( n + 1 ))
-        if (( n <= 5 )); then
-            lines+=$'\n'"$(cf_tail "$(( W - 22 ))" "$(cf_show "${CF_P[k]}")") $G_SEP $(cl_size "${CF_KB[k]}")"
-        else
-            rest=$(( rest + 1 ))
-        fi
+        lines+=$'\n'"$(cf_tail "$(( W - 22 ))" "$(cf_show "${CF_P[k]}")") $G_SEP $(cl_size "${CF_KB[k]}")"
     done
     (( n > 0 )) || return 0
-    if (( rest > 0 )); then
-        cf_sum "${QO_IN[@]:5}"
-        lines+=$'\n'"$(printf "$(t K_qo_more)" "$rest" "$CF_SUM")"
-    fi
     cf_sum "${QO_IN[@]}"
     qo_add inst 0 "$(printf "$(t K_qo_total_f)" "$CF_SUM" "$n")$lines"
 }

@@ -9,7 +9,7 @@
 # "no", Finder refused. Folders macopt cannot read or that are a link are
 # named, never "none". A hard link is marked; a home path with glob
 # characters still skips ~/Library. The 90 days and the default 500 MB are
-# checked at their edges.
+# checked at their edges. Quick optimize takes only downloaded installers.
 
 . tests/fake.sh
 TR="$HOME/.Trash"
@@ -45,12 +45,13 @@ fake hdiutil '
 echo "framework       : 671"
 while IFS= read -r p; do printf "image-path      : %s\n" "$p"; done < "$CASE_OUT/hdiutil.att" 2>/dev/null
 exit 0'
-# stat: a file only in iCloud (SF_DATALESS) and one stat cannot read; the rest real
+# stat: a file only in iCloud (SF_DATALESS), one stat cannot read, and an app that came here in 2020; the rest real
 fake stat '
 p="${*: -1}"
 case "$p" in
     *cloudonly*) case "$2" in "%z %m") echo "900000000 1600000000" ;; *) echo "900000000 0 1600000000 1600000000 40000000 1" ;; esac ;;
     *unreadable*) echo "stat: ${p}: Permission denied" >&2; exit 1 ;;
+    *"macOS Example.app") if [[ "$*" == "-f %c "* ]]; then echo 1600000000; else exec /usr/bin/stat "$@"; fi ;;
     *) exec /usr/bin/stat "$@" ;;
 esac'
 : > "$CASE_OUT/hdiutil.att"
@@ -238,3 +239,43 @@ out=$(junk screen_junk <<< $'4\n1\n\n0\n0\n')
 rm -f "${CASE_OUT:?}/home/Movies/"{over,just}" 500.img"
 check "default 500 MB: over it listed, exactly it not" \
     eval 'has "$out" "Files over 500 MB: 1 " && has "$out" "over 500.img" && ! has "$out" "just 500.img"'
+
+# 11. Quick optimize picks installers over 30 days old by itself, so only
+#     what was downloaded (the real com.apple.quarantine mark) and macOS
+#     installer apps, each one named. An image made on this Mac (old.dmg, and
+#     own 82 and 86.dmg: macOS marks what a sandboxed app makes too) and one
+#     whose marks cannot be read are only on Old installers. So is what came
+#     lately with an old date: a download by its mark, an installer app by the
+#     day its folder last changed here.
+fake lsappinfo 'echo "    bundleID=\"com.apple.finder\""'
+fake xattr '
+[[ "${*: -1}" == *locked.iso ]] && { echo "xattr: [Errno 13] Permission denied: ${*: -1}" >&2; exit 1; }
+exec /usr/bin/xattr "$@"'
+for a in Example New; do
+    mkdir -p "$CASE_OUT/Apps/Install macOS $a.app/Contents"
+    printf '%s\n' '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.installer</string></dict></plist>' \
+        > "$CASE_OUT/Apps/Install macOS $a.app/Contents/Info.plist"
+    old "$CASE_OUT/Apps/Install macOS $a.app"
+done
+IN=("$HOME/Downloads/app "{1..5}.dmg "$HOME/Downloads/locked.iso")
+printf 'x\n' | tee "${IN[@]}" > /dev/null
+/usr/bin/xattr -w com.apple.quarantine '0081;00000000;Browser;' "${IN[@]}"
+check "the mark of a download reads back as it was written" \
+    eq "$(/usr/bin/xattr -p com.apple.quarantine "${IN[0]}")" '0081;00000000;Browser;'
+echo x > "$HOME/Downloads/app new.dmg"; IN[${#IN[@]}]="$HOME/Downloads/app new.dmg"
+/usr/bin/xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Browser;" "$HOME/Downloads/app new.dmg"
+for a in 82 86; do
+    echo x > "$HOME/Downloads/own $a.dmg"; IN[${#IN[@]}]="$HOME/Downloads/own $a.dmg"
+    /usr/bin/xattr -w com.apple.quarantine "00$a;00000000;Archiver;" "$HOME/Downloads/own $a.dmg"
+done
+old "${IN[@]}"
+out=$(app 'CF_APPS_DIR="$CASE_OUT/Apps"; QO_ID=(); qo_scan_inst
+    echo "screen ${#CF_P[@]}"; for k in "${QO_IN[@]}"; do echo "plan ${CF_P[k]##*/}"; done; echo "${QO_SUB[0]}"
+    CL_PICK=("${QO_IN[@]}"); /usr/bin/xattr -d com.apple.quarantine "$HOME/Downloads/app 3.dmg"
+    qo_inst_recheck; echo "rc=$?"' <<< $'\n')
+check "quick optimize: only what was downloaded, or a macOS installer, more than 30 days ago" \
+    eq "$(grep '^plan ' <<< "$out" | sort)" "$(printf 'plan %s\n' "Install macOS Example.app" "app "{1..5}.dmg)"
+check "quick optimize: each of them is named" \
+    eq "$(grep -c -e '~/Downloads/app [1-5]\.dmg · ' -e 'Install macOS Example\.app · ' <<< "$out")" 6
+check "old installers: still lists all of them" has "$out" "screen 12"
+check "quick optimize: not marked as downloaded any more, refused" eval 'has "$out" "rc=1" && has "$out" "app 3.dmg is no longer"'
