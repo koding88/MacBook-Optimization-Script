@@ -120,7 +120,7 @@ Thứ tự ưu tiên gợi ý (INFERENCE): làm 1, 2, 4, 5, 7 trước vì chỉ
 
 FACT LOCAL: quét 8 app Electron trong `/Applications` mất ~2,9 giây; Zalo dùng Electron **22.3.9** nhưng **không** có `_cornerMask`, nên kiểm theo phiên bản sẽ báo nhầm — khớp nhận xét “If you go back far enough, they just don't have the issue” ([Hacker News](https://news.ycombinator.com/item?id=45469468)). Kết luận: dùng kiểm theo nội dung làm chính. Cú pháp `[[ ]]` và here-string `<<<` trong gist chạy được trên bash 3.2.
 
-**Chip/phiên bản.** Chỉ hiện trên 26.x. UNKNOWN: Apple đã vá phía WindowServer ở bản 26.x nào chưa, và 27 còn bị không.
+**Chip/phiên bản.** Chỉ hiện trên 26.x. FACT: báo chí, dựa trên các bản beta, viết rằng macOS 26.2 đã sửa lỗi này ở mức hệ thống ([9to5Mac 11/2025](https://9to5mac.com/2025/11/21/mac-tahoe-electron-performance-bug/); trang shamelectron cũng ghi vậy), chưa thấy Apple xác nhận; vì thế từ 26.2 màn hình nói rõ đó là theo báo chí. UNKNOWN: 27 còn bị không.
 
 **Rủi ro.** Chỉ đọc. Gợi ý duy nhất: cập nhật app.
 
