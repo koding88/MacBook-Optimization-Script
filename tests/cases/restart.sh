@@ -36,7 +36,9 @@ for (( i = 0; i < ${#PROCS[@]}; i++ )); do
     fi
     ran=$(( ran + 1 ))
     if (( i < 5 )); then
-        user_steps+="key $(( i + 1 ))"$'\n'"expect Done"$'\n'"key"$'\n'
+        user_steps+="key $(( i + 1 ))"$'\n'
+        (( i == 1 )) && user_steps+="key y"$'\n'   # Finder asks first
+        user_steps+="expect Done"$'\n'"key"$'\n'
     else
         # Sound and Bluetooth ask first, and need admin rights.
         root_steps+="key $(( i + 1 ))"$'\n'"key y"$'\n'"expect 完成"$'\n'"key"$'\n'
