@@ -21,9 +21,10 @@ TC_SVCS=(
     "All|K_tc_s_all|Privacy"
 )
 
-# tc_apps_read — TC_P/TC_N/TC_ID: apps in the top level of the app folders
-# (Apple's included: Terminal is a common case) that have a readable bundle
-# ID, one per ID, by name. TC_SKIP: how many had no readable ID.
+# tc_apps_read — TC_P/TC_N/TC_ID: apps in the app folders, three folders deep
+# (some makers have a folder of their own; an app inside an app is not
+# opened), Apple's included (Terminal is a common case), that have a readable
+# bundle ID, one per ID, by name. TC_SKIP: how many had no readable ID.
 tc_apps_read() {
     local a n id lid seen=" " i P=() N=() I=()
     TC_P=(); TC_N=(); TC_ID=(); TC_SKIP=0
@@ -39,8 +40,8 @@ tc_apps_read() {
         [[ "$seen" == *" $lid "* ]] && continue
         seen+="$lid "
         P[${#P[@]}]="$a"; N[${#N[@]}]="$n"; I[${#I[@]}]="$id"
-    done < <(find -P "$TC_APPS_DIR" "$TC_APPS_DIR/Utilities" "$HOME/Applications" "$TC_SYS_DIR" "$TC_SYS_DIR/Utilities" \
-        -mindepth 1 -maxdepth 1 -type d -name '*.app' -print0 2>/dev/null)
+    done < <(find -P "$TC_APPS_DIR" "$HOME/Applications" "$TC_SYS_DIR" \
+        -mindepth 1 -maxdepth 3 -type d -name '*.app' -prune -print0 2>/dev/null)
     (( ${#P[@]} > 0 )) || return 0
     while IFS=$'\t' read -r _ i; do
         TC_P[${#TC_P[@]}]="${P[i]}"; TC_N[${#TC_N[@]}]="${N[i]}"; TC_ID[${#TC_ID[@]}]="${I[i]}"

@@ -1,6 +1,6 @@
 # kind: read
-# Security, the screens that change nothing, on fake commands (tests/fake.sh)
-# and files inside this case's folder.
+# Security, on fake commands (tests/fake.sh) and files inside this case's
+# folder. Touch ID for sudo has a case of its own (touchid).
 # Security status: the startup security level is judged in every language; a
 # managed Mac is told that the update rows are its own settings only; the
 # advice names a switch this macOS has.
@@ -10,6 +10,7 @@
 # change its program is marked and explained; one on a disk that is not
 # connected is not called gone; a file that is no plist is counted; and the
 # green line says no more than what was checked.
+# Reset an app's privacy: apps in subfolders are in the list.
 
 . tests/fake.sh
 SEC="CUR_G=3; CUR_ITEM=K_it_secstat"
@@ -156,3 +157,25 @@ check "login items: the green line names the check" says "✓ None of the jobs c
 check "login items: and no more than that" eval '! says "a user account can change"'
 check "login items: no green line next to an unreadable file" eval '! grep -q "✓" <<< "$bad"'
 check "login items: no control characters from a job file" eval '! LC_ALL=C grep -q "[[:cntrl:]]" <<< "$bad"'
+
+# ---- Reset an app's privacy
+A="$CASE_OUT/apps"
+bundle() { # bundle <path of the .app> [<bundle ID>]
+    mkdir -p "$1/Contents"
+    [[ -z "${2:-}" ]] || printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string></dict></plist>\n' "$2" > "$1/Contents/Info.plist"
+}
+bundle "$A/Top.app" com.example.top
+bundle "$A/Top.app/Contents/Helper.app" com.example.top.helper           # part of Top, not an app of its own
+bundle "$A/Utilities/Tool.app" com.example.tool
+bundle "$A/Utilities/Broken.app"
+bundle "$A/Suite 2025/Suite 2025.app" com.example.suite
+bundle "$A/Vendor/Suite 2024/Suite 2024.app" com.example.suite           # the same ID: one row
+bundle "$HOME/Applications/Vendor/Mine 2025/Mine.app" com.example.mine   # as deep as the list goes
+mkdir -p "$CASE_OUT/sysapps"
+TC="CUR_G=3; CUR_ITEM=K_it_tcc; TC_APPS_DIR='$A'; TC_SYS_DIR='$CASE_OUT/sysapps'"
+out=$(app "$TC; tc_apps_read; printf '%s\n' \"\${TC_ID[@]}\"; echo \"not listed: \$TC_SKIP\"" < /dev/null)
+check "reset: apps in subfolders are listed, one row per ID" eq "$(LC_ALL=C sort <<< "$out")" "com.example.mine
+com.example.suite
+com.example.tool
+com.example.top
+not listed: 1"
