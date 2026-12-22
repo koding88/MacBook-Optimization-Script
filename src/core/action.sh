@@ -28,11 +28,20 @@ ACT_LEFT=0
 
 # auth_sudo — ask for the admin password once (Touch ID if sudo is set up for
 # it), then keep the sudo timestamp fresh while macopt runs. Nothing is stored.
+# 1 when no step may run; the caller says that nothing was run.
 auth_sudo() {
     if ! sudo -n true 2>/dev/null; then
         note "$(t K_auth_why)"
         printf '\n'
         sudo -v -p "  $(t K_auth_prompt) " || return 1
+        # With timestamp_timeout=0 sudo keeps no timestamp: every step (sudo
+        # -n) would fail after the right password. -v first: a rule for some
+        # commands only refuses `true`; with verifypw=always it is -v that is
+        # refused.
+        if ! sudo -n -v 2>/dev/null && ! sudo -n true 2>/dev/null; then
+            note "$(t K_auth_every)"
+            return 1
+        fi
     fi
     # Kept fresh by macopt from here on, so it is forgotten at exit
     # (auth_end), also one the user had before.
