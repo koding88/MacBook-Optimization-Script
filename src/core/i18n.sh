@@ -61,22 +61,25 @@ i18n_pick() {
     done
 }
 
+# i18n_unsaved — the next menu says, in the language in use, that it could not
+# be saved
+i18n_unsaved() {
+    MENU_MSG="$(printf "$(t K_lang_unsaved)" "$(tilde "$MACOPT_CONFIG")")"
+}
+
 i18n_change() {
     local saved=1
     i18n_pick cancel
     [[ -n "$PICK_RESULT" ]] || return 0
     i18n_save "$PICK_RESULT" || saved=0
     i18n_load "$PICK_RESULT"
+    (( saved == 1 )) || { i18n_unsaved; return 0; }
 
     screen_clear
     ui_header
     printf '\n'
-    if (( saved == 1 )); then
-        ok "$(t K_lang_saved)"
-        note "$(t K_lang_hint)"
-    else
-        note "$(printf "$(t K_state_warn)" "$(tilde "$MACOPT_CONFIG")")"
-    fi
+    ok "$(t K_lang_saved)"
+    note "$(t K_lang_hint)"
     sleep 1
 }
 

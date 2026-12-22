@@ -135,6 +135,7 @@ K_hint_pick="Type a number, then Enter"
 K_bad_key="Nothing here has that key."
 K_lang_saved="Language set to English"
 K_lang_hint="You can change this later with L."
+K_lang_unsaved="Language not saved (%s): it applies until you quit."
 
 K_stat_disk="Disk"
 K_stat_mem="Memory"
@@ -312,7 +313,7 @@ K_slow_note="Refreshes every few seconds. If the Mac is slow only sometimes, kee
 K_it_quick_d="Health and security on one screen"
 K_it_intelapps_d="Rosetta check"
 K_it_tm_d="Backup disk, last backup"
-K_it_report_d="A text file to share, personal data left out"
+K_it_report_d="A text file to share, no personal data"
 K_it_secstat_d="FileVault, firewall, XProtect, updates"
 
 K_st_on="On"

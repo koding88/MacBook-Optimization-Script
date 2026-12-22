@@ -150,8 +150,9 @@ menu_prepare() {
 
     # Pass 2: the lines of each group screen.
     for (( g = 0; g < GROUP_COUNT; g++ )); do
-        # A group of 11 rows or more drops the blank under its title, so the
-        # screen still fits a 24-line terminal (Power & battery has 11).
+        # A group of 11 rows or more drops the blank under its title, so only
+        # the blank first line leaves a 24-line terminal (Power & battery has
+        # 11). With a message to show, ui_main_menu drops the other blanks too.
         GROUP_BODY[g]="$(section "$(t "${MENU_GROUPS[g]}")" "${C_HUE[g]}")"$'\n'
         (( GROUP_N[g] <= 10 )) && GROUP_BODY[g]+=$'\n'
         for (( n = 1; n <= GROUP_N[g]; n++ )); do
@@ -266,6 +267,7 @@ menu_dispatch() {
 }
 
 ui_main_menu() {
+    local body nl=$'\n' gap=$'\n'
     # A plan's flags (Quick optimize, Put everything back) end with it,
     # whatever way it was left.
     ACT_AUTO=0; ACT_BATCH=0
@@ -277,10 +279,17 @@ ui_main_menu() {
         printf '\n%s\n' "$MAIN_BODY"
         upd_notice
     else
-        printf '%s\n' "${GROUP_BODY[MENU_AT-1]}"
+        body="${GROUP_BODY[MENU_AT-1]}"
+        # A long group and a message: 24 lines only without the blank ones.
+        if [[ -n "$MENU_MSG" ]] && (( GROUP_N[MENU_AT-1] >= 10 )); then
+            body="${body//$nl$nl/$nl}"
+            body="${body#$nl}"
+            gap=""
+        fi
+        printf '%s\n' "$body"
     fi
     if [[ -n "$MENU_MSG" ]]; then
-        printf '\n'
+        printf '%s' "$gap"
         note "$MENU_MSG"
         MENU_MSG=""
     fi
