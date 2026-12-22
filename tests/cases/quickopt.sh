@@ -184,6 +184,9 @@ blob "$L/Logs/macopttest-qo-old.log" 1;   touch -t "$(ago 30)" "$L/Logs/macoptte
 blob "$L/Logs/macopttest-qo-young.log" 1
 blob "$F/Downloads/macopttest-qo-old.dmg" 1;   touch -t "$(ago 40)" "$F/Downloads/macopttest-qo-old.dmg"
 blob "$F/Downloads/macopttest-qo-young.dmg" 1; touch -t "$(ago 5)" "$F/Downloads/macopttest-qo-young.dmg"
+xattr -w com.apple.quarantine '0081;00000000;Browser;' "$F"/Downloads/macopttest-qo-{old,young}.dmg   # both downloaded
+check "the mark of a download reads back as it was written" \
+    eq "$(xattr -p com.apple.quarantine "$F/Downloads/macopttest-qo-old.dmg")" '0081;00000000;Browser;'
 check "delayed_ack 2" sudo -n sysctl -w net.inet.tcp.delayed_ack=2
 defaults write com.apple.dock autohide-delay -float 1
 rec1=$(rec_all)
@@ -272,6 +275,7 @@ fi
 # 3. Again: Developer caches, and an old installer that is touched between
 # the plan and y: it is checked again and stays.
 blob "$F/Downloads/macopttest-qo-touch.dmg" 1; touch -t "$(ago 40)" "$F/Downloads/macopttest-qo-touch.dmg"
+xattr -w com.apple.quarantine '0081;00000000;Browser;' "$F/Downloads/macopttest-qo-touch.dmg"
 HOME="$F" check "again" drive vi 50 <<EOF
 timeout 300
 key o
