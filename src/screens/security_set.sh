@@ -209,6 +209,7 @@ screen_touchid() {
         (( TID_ODD == 1 )) && finding "$C_YELLOW" "$(t K_tid_odd)"
         (( TID_MODERN == 0 )) && finding "$C_YELLOW" "$(t K_tid_legacy_warn)"
         (( TID_MUX == 1 )) && finding "$C_BLUE" "$(t K_tid_mux)"
+        (( TID_MUX == 2 )) && finding "$C_YELLOW" "$(t K_tid_mux_late)"
         printf '\n'
         if (( TID_ODD == 1 )); then
             ui_item_off 1 "$(t K_tid_o_on)" "$(t K_tid_odd_short)"
