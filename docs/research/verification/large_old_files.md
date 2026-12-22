@@ -81,7 +81,7 @@
 
 ## 6. Đã thử ở đâu
 
-- 13.2 Apple silicon, trên **lệnh giả** (`tests/cases/bigfiles.sh`, kind read): Finder, lsof, hdiutil và một phần stat là giả; find và stat thật chạy trên thư mục home giả. Chưa chạy Finder thật cho hai mục này, chưa thử Intel, 10.15–12, 14–27.
+- 13.2 Apple silicon, trên **lệnh giả** (`tests/cases/bigfiles.sh`, kind read): Finder, lsof, hdiutil và một phần stat là giả; find và stat thật chạy trên thư mục home giả (từ phần Downloads cũ trở đi, find chạy không có điều kiện `-ctime +7d`, vì không đặt lùi được ctime của file thử). Chưa chạy Finder thật cho hai mục này, chưa thử Intel, 10.15–12, 14–27.
 - `tests/cases/junk.sh` (kind write, chỉ chạy trên CI) có thêm bước 2b: một file 120 MB trong `~/Movies`, tìm bằng File lớn ở ngưỡng 100 MB, chọn và chuyển vào Thùng rác qua Finder thật. Bước này in thời gian tìm, và khi file thử không nằm trong 30 file lớn nhất thì ghi một cảnh báo (`::warning::`) thay vì im lặng bỏ qua. Bước này **chưa từng chạy** (máy này không chạy case write), nên thời gian và kết quả trên máy CI là UNKNOWN.
 - Cần thử thêm: Mac bật iCloud Desktop & Documents có file chỉ trên mây; 10.15 Intel; một bản 26/27.
 

@@ -296,6 +296,38 @@ jk_trash_empty() {
     act_result "$rc" K_act_run "$text"
 }
 
+# ---------------------------------------------------------------- searching
+# jk_find <folder>... <find tests…> — what find prints (end the tests with
+# -print0), then "?<folder>" for each one it could not read. One in JK_DENIED
+# is named already, and one deleted during the search does not count.
+jk_find() {
+    local err line d
+    { err=$(find -P "$@" 2>&1 >&3); } 3>&1
+    while IFS= read -r line; do
+        [[ "$line" == "find: "* && "$line" != *": No such file or directory" ]] || continue
+        line="${line#find: }"; line="${line%: *}"
+        for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do [[ "$line" == "$d" ]] && continue 2; done
+        printf '?%s\0' "$line"
+    done <<< "$err"
+}
+
+# jk_unread <line of jk_find> — 0 when it is a folder find could not read; it
+# is then in JK_UNREAD
+jk_unread() {
+    [[ "$1" == "?"* ]] || return 1
+    JK_UNREAD[${#JK_UNREAD[@]}]="${1#?}"
+}
+
+# jk_f_none <text> — the list is empty: <text> says so, but not when a folder
+# macopt could not read or did not enter may hold some
+jk_f_none() {
+    if (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} + ${#JK_UNREAD[@]} > 0 )); then
+        act_cancel "$(t K_jk_f_none_part)"
+    else
+        act_cancel "$1"
+    fi
+}
+
 # ---------------------------------------------------------------- installers
 # jk_att_read — JK_ATT: the disk images attached now, from the image-path and
 # image-alias lines of hdiutil info. 1 when that could not be read.
@@ -319,6 +351,7 @@ jk_is_dmg() { [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" == *.dmg ]];
 
 jk_inst_add() { # jk_inst_add <path> <1 when attached images are known>
     local kb det
+    jk_unread "$1" && return 0
     [[ "$1" == *$'\n'* ]] && return 0
     kb=$(cl_kb "$1")
     det="$(cl_size "$kb") $G_SEP $(cf_age "$(cf_days "$(stat -f %m "$1" 2>/dev/null)")")"
@@ -336,22 +369,19 @@ jk_inst_add() { # jk_inst_add <path> <1 when attached images are known>
 jk_inst_scan() {
     local d f att=1
     cf_list_reset
-    JK_BT=(); JK_BD=(); JK_DENIED=()
+    JK_BT=(); JK_BD=(); JK_DENIED=(); JK_LINKED=(); JK_UNREAD=()
     CF_NOW=$(date +%s)
     jk_att_read || att=0
     JK_RUNOK=1
     cl_run_read || JK_RUNOK=0
+    jk_f_denied "$HOME/Downloads" "$HOME/Desktop"
     for d in "$HOME/Downloads" "$HOME/Desktop"; do
         [[ -d "$d" && ! -L "$d" ]] || continue
-        if ! ls "$d" > /dev/null 2>&1; then
-            JK_DENIED[${#JK_DENIED[@]}]="$d"
-            continue
-        fi
         while IFS= read -r -d '' f; do
             jk_inst_add "$f" "$att"
         # Packages can be folders (bundle packages); those are not entered.
-        done < <(find -P "$d" -maxdepth 2 \( -type d \( -iname '*.pkg' -o -iname '*.mpkg' \) -prune -print0 \) \
-            -o \( -type f \( -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.mpkg' -o -iname '*.iso' -o -iname '*.xip' \) -print0 \) 2>/dev/null)
+        done < <(jk_find "$d" -maxdepth 2 \( -type d \( -iname '*.pkg' -o -iname '*.mpkg' \) -prune -print0 \) \
+            -o \( -type f \( -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.mpkg' -o -iname '*.iso' -o -iname '*.xip' \) -print0 \))
     done
     for f in "$CF_APPS_DIR"/Install\ macOS*.app "$HOME/Applications"/Install\ macOS*.app; do
         [[ -d "$f" && ! -L "$f" ]] && jk_inst_add "$f" "$att"
@@ -360,12 +390,8 @@ jk_inst_scan() {
 }
 
 jk_inst_head() {
-    local d
+    jk_f_denied_draw
     note "$(t K_jk_in_body)"
-    for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do
-        printf '\n'
-        finding "$C_YELLOW" "$(printf "$(t K_jk_denied)" "$(cf_show "$d")")"
-    done
     (( ${#CF_P[@]} > 0 )) || return 0
     cf_sum "${!CF_P[@]}"
     cf_section "$(printf "$(t K_jk_in_title)" "${#CF_P[@]}" "$CF_SUM")"
@@ -423,7 +449,7 @@ jk_inst() {
         act_open ""
         jk_inst_head
         jk_inst_tail
-        act_cancel "$(t K_jk_in_none)"
+        jk_f_none "$(t K_jk_in_none)"
         return 0
     fi
     cf_choose jk_inst_head jk_inst_tail || return 0
@@ -482,8 +508,10 @@ jk_bd_mark() { # jk_bd_mark <days>
 jk_bd_scan() {
     local f par man kb m mm days det
     cf_list_reset
+    JK_DENIED=(); JK_LINKED=(); JK_UNREAD=()
     CF_NOW=$(date +%s)
     while IFS= read -r -d '' f; do
+        jk_unread "$f" && continue
         [[ "$f" == *$'\n'* || -L "$f" ]] && continue
         par="${f%/*}"
         case "${f##*/}" in
@@ -504,14 +532,15 @@ jk_bd_scan() {
         else
             cf_add "$f" "$(cf_show "$par")" "$kb" "$det $G_SEP $(cf_age "$days")"
         fi
-    done < <(find -P "$@" -maxdepth 6 -type d \( \
+    done < <(jk_find "$@" -maxdepth 6 -type d \( \
         \( \( -name node_modules -o -name .git -o -name Library \) -prune -name node_modules -print0 \) \
         -o \( -name target -exec test -f '{}/../Cargo.toml' \; -prune -print0 \) \
-        -o \( -name .build -exec test -f '{}/../Package.swift' \; -prune -print0 \) \) 2>/dev/null)
+        -o \( -name .build -exec test -f '{}/../Package.swift' \; -prune -print0 \) \))
     cf_sort
 }
 
 jk_bd_head() {
+    jk_f_denied_draw
     note "$(t K_jk_bd_body)"
     cf_sum "${!CF_P[@]}"
     cf_section "$(printf "$(t K_jk_bd_title)" "${#CF_P[@]}" "$CF_SUM")"
@@ -524,7 +553,8 @@ jk_bd_run() { # jk_bd_run <folder>...
     jk_bd_scan "$@"
     if (( ${#CF_P[@]} == 0 )); then
         act_open ""
-        act_cancel "$(t K_jk_bd_none)"
+        jk_f_denied_draw
+        jk_f_none "$(t K_jk_bd_none)"
         return 0
     fi
     cf_choose jk_bd_head || return 0
@@ -746,6 +776,7 @@ jk_tx_rm_one() {
 }
 
 jk_tx_head() {
+    jk_f_denied_draw
     note "$(t K_jk_tx_body)"
     cf_sum "${!CF_P[@]}"
     cf_section "$(printf "$(t K_jk_tx_title)" "${#CF_P[@]}" "$CF_SUM")"
@@ -829,8 +860,9 @@ jk_tx_run() {
     CF_D=(${D[@]+"${D[@]}"}); CF_M=(${M[@]+"${M[@]}"})
     if (( ${#CF_P[@]} == 0 )); then
         act_open ""
+        jk_f_denied_draw
         if (( ${#JK_XT[@]} == 0 )); then
-            act_cancel "$(t K_jk_bd_none)"
+            jk_f_none "$(t K_jk_bd_none)"
         else
             jk_tx_tail
             act_cancel "$(t K_jk_tx_none)"
@@ -961,7 +993,7 @@ jk_f_find() {
     local d="$1" lib
     shift
     lib=$(printf '%s' "$HOME/Library" | sed 's/[][*?\\]/\\&/g')
-    find -P -x "$d" \( -path "$lib" -o \( -type d -name '.?*' \) -o -name node_modules \
+    jk_find -x "$d" \( -path "$lib" -o \( -type d -name '.?*' \) -o -name node_modules \
         -o -iname '*.app' -o -iname '*.photoslibrary' -o -iname '*.photolibrary' -o -iname '*.musiclibrary' \
         -o -iname '*.tvlibrary' -o -iname '*.imovielibrary' -o -iname '*.fcpbundle' -o -iname '*.logicx' \
         -o -iname '*.band' -o -iname '*.sparsebundle' -o -iname '*.vmwarevm' -o -iname '*.pvm' -o -iname '*.utm' \
@@ -969,7 +1001,7 @@ jk_f_find() {
         -o -iname '*.numbers' -o -iname '*.rtfd' -o -iname '*.lrlibrary' -o -iname '*.cocatalog' \
         -o -iname '*.aplibrary' -o -iname '*.dtBase2' -o -iname '*.xcarchive' -o -iname '*.bundle' \
         -o -iname '*.framework' -o -iname '*.plugin' -o -iname '*.kext' \) \) \) -prune \
-        -o -type f ! -name '.*' "$@" -print0 2>/dev/null
+        -o -type f ! -name '.*' "$@" -print0
 }
 
 # jk_f_denied <folder>... — JK_DENIED: those macOS does not let this
@@ -993,6 +1025,7 @@ jk_f_denied() {
 # it is the same file. JK_SKIP counts the files stat could not read.
 jk_f_add() {
     local z b m bt fl nl kb mark=""
+    jk_unread "$1" && return 0
     [[ "$1" == *$'\n'* ]] && return 0
     read -r z b m bt fl nl <<< "$(stat -f '%z %b %m %B %Xf %l' "$1" 2>/dev/null)"
     if ! [[ "$z" =~ ^[0123456789]{1,19}$ && "$b" =~ ^[0123456789]{1,19}$ && "$m" =~ ^[0123456789]{1,19}$ \
@@ -1017,7 +1050,7 @@ jk_f_add() {
 
 jk_f_reset() {
     cf_list_reset
-    JK_SP=(); JK_SS=(); JK_DENIED=(); JK_LINKED=(); JK_SKIP=0; JK_MORE=0
+    JK_SP=(); JK_SS=(); JK_DENIED=(); JK_LINKED=(); JK_UNREAD=(); JK_SKIP=0; JK_MORE=0
     CF_NOW=$(date +%s)
 }
 
@@ -1041,7 +1074,11 @@ jk_lg_scan() { # jk_lg_scan <MB> — files longer than <MB> million bytes in the
 }
 
 # jk_od_scan — files in Downloads (two folders deep) created more than 90
-# days ago; installers are left to their own row
+# days ago; installers are left to their own row. A file unpacked or copied
+# here keeps an old creation date, but its status change (ctime) is new: left
+# out for a week. Not longer: a new Mac gets every file with a new one.
+# Opening a file in Finder is such a change too: macOS writes the time on it
+# (com.apple.lastuseddate#PS).
 jk_od_scan() {
     local f d="$HOME/Downloads"
     jk_f_reset
@@ -1049,13 +1086,13 @@ jk_od_scan() {
     [[ -d "$d" ]] && (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} == 0 )) || return 0
     while IFS= read -r -d '' f; do
         jk_f_add "$f"
-    done < <(jk_f_find "$d" -maxdepth 2 -Btime +90d ! -iname '*.dmg' ! -iname '*.pkg' \
+    done < <(jk_f_find "$d" -maxdepth 2 -Btime +90d -ctime +7d ! -iname '*.dmg' ! -iname '*.pkg' \
         ! -iname '*.mpkg' ! -iname '*.iso' ! -iname '*.xip')
     jk_f_cap
 }
 
-jk_f_denied_draw() {
-    local d
+jk_f_denied_draw() { # above a list or its "none": where macopt could not look
+    local d list=""
     for d in ${JK_DENIED[@]+"${JK_DENIED[@]}"}; do
         finding "$C_YELLOW" "$(printf "$(t K_jk_denied)" "$(cf_show "$d")")"
         printf '\n'
@@ -1064,6 +1101,11 @@ jk_f_denied_draw() {
         finding "$C_YELLOW" "$(printf "$(t K_jk_f_link)" "$(cf_show "$d")")"
         printf '\n'
     done
+    (( ${#JK_UNREAD[@]} > 0 )) || return 0
+    for d in "${JK_UNREAD[@]:0:3}"; do list+="${list:+$(t K_tw_list_sep)}$(cf_show "$d")"; done
+    (( ${#JK_UNREAD[@]} > 3 )) && list+="$(t K_tw_list_sep)…"
+    finding "$C_YELLOW" "$(printf "$(t K_jk_f_unread)" "${#JK_UNREAD[@]}" "$list")"
+    printf '\n'
 }
 
 jk_lg_head() {
@@ -1132,8 +1174,7 @@ jk_f_pick() {
         act_open ""
         "$1"
         jk_f_tail
-        # Folders it could not read or did not enter may hold some: do not say there are none.
-        if (( ${#JK_DENIED[@]} + ${#JK_LINKED[@]} > 0 )); then act_cancel "$(t K_jk_f_none_part)"; else act_cancel "$2"; fi
+        jk_f_none "$2"
         return 0
     fi
     cf_choose "$1" jk_f_tail || return 0
