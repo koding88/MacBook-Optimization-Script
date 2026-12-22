@@ -82,7 +82,7 @@ ds_apply() {
     # through keeps its record even when the check could not read it back
     # (an unreadable value reads as "absent").
     (( wrc != 0 && new == 1 )) && ds_is "$cur" && saved_del "$DS_SAVED"
-    act_result "$rc" K_act_apply "$(t K_ds_relogin)"
+    act_result "$rc" K_act_apply "$(t K_ds_relogin)$(tw_managed "$DS_DOMAIN" "$DS_KEY" && printf " $(t K_tw_managed)" "$(t K_it_ds)")"
 }
 
 ds_undo() {
@@ -109,5 +109,5 @@ ds_undo() {
         rc=$?
     fi
     (( rc == 0 )) && { saved_del "$DS_SAVED" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
-    act_result "$rc" K_act_undo "$(t K_ds_relogin)"
+    act_result "$rc" K_act_undo "$(t K_ds_relogin)$(tw_managed "$DS_DOMAIN" "$DS_KEY" && printf " $(t K_tw_managed)" "$(t K_it_ds)")"
 }
