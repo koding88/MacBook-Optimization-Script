@@ -2,7 +2,8 @@
 # Security › Touch ID for sudo, on fake commands and a fake /etc/pam.d
 # (tests/fake.sh): turn it on (sudo_local made from the template, read
 # back, one sudo through the new rules) and off (the file macopt made goes);
-# a sudo test that fails puts it back; a sudo_local of the user's keeps its
+# a sudo test that fails puts it back, and so does Ctrl-C while the rule is
+# written (no test starts then); a sudo_local of the user's keeps its
 # own lines, and the rule goes after its pam_reattach rules; macOS 13's
 # /etc/pam.d/sudo gets the line and loses it again; the guard refuses a file
 # it would break, and a rule macopt does not manage is left alone. Every line
@@ -36,7 +37,7 @@ tid() { app "CUR_G=3; CUR_ITEM=K_it_touchid; $1"; }
 saved() { awk -F '\t' -v k="$1" '$1 == k { print $2 }' "$MACOPT_STATE_DIR/saved.tsv" 2>/dev/null; }
 rest() { grep -v pam_tid "$1" 2>/dev/null; }   # the lines that must never change
 on_lines() { grep -c "^$ON\$" "$1" 2>/dev/null; }
-reset() { rm -rf "$PAM" "$MACOPT_STATE_DIR" "$CASE_OUT/sudo-k.rc"; mkdir -p "$PAM" "$MACOPT_STATE_DIR"; : > "$CALLS"; }
+reset() { rm -rf "${CASE_OUT:?}/root/pam.d" "${CASE_OUT:?}/state" "${CASE_OUT:?}/sudo-k.rc"; mkdir -p "$PAM" "$MACOPT_STATE_DIR"; : > "$CALLS"; }
 
 # 1. macOS 14+, no sudo_local yet: on, then off.
 reset
@@ -62,10 +63,31 @@ printf '%s\n' "$SUDO14" > "$PAM/sudo"; printf '%s\n' "$TPL" > "$PAM/sudo_local.t
 echo 1 > "$CASE_OUT/sudo-k.rc"
 out=$(tid tid_enable <<< $'y\n\n')
 check "failed test: rc not 0" eval '[[ "$(last_rc K_it_touchid)" != 0 ]]'
-check "failed test: said so" eval 'grep -qF "$(app "t K_tid_e_test" < /dev/null)" <<< "$out"'
+taken_out=$(app "t K_tid_e_test" < /dev/null)
+check "failed test: said so" eval 'grep -qF "$taken_out" <<< "$out"'
 check "failed test: sudo_local gone again" eval '[[ ! -e "$PAM/sudo_local" ]]'
 check "failed test: nothing kept" eq "$(saved tid.created)" ""
-rm -f "$CASE_OUT/sudo-k.rc"
+# And then it cannot come out: the card says that, not that it was taken out.
+fake rm '[[ "$*" == */sudo_local ]] && exit 1; exec /bin/rm "$@"'
+out=$(tid tid_enable <<< $'y\n\n')
+/bin/rm -f "${CASE_OUT:?}/fake/rm"
+check "not taken out: the rule is still there" eq "$(on_lines "$PAM/sudo_local")" 1
+check "not taken out: said so" eval 'grep -qF "$(app "t K_tid_e_revert" < /dev/null)" <<< "$out"'
+check "not taken out: not said to be out" eval '! grep -qF "$taken_out" <<< "$out"'
+
+# Ctrl-C while the rule is written (SIGINT as from the terminal, not ignored
+# by macopt): no sudo test starts that would wait for an answer.
+reset
+printf '%s\n' "$SUDO14" > "$PAM/sudo"; printf '%s\n' "$TPL" > "$PAM/sudo_local.template"
+fake chown 'kill -INT "$(cat "$CASE_OUT/pid")"'
+python3 -c 'import signal, os, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+    /bin/bash -c '. tests/fake.sh && app_load && echo $$ > "$CASE_OUT/pid" && CUR_G=3 && CUR_ITEM=K_it_touchid && tid_enable' \
+    <<< $'y\n\n' > /dev/null
+check "Ctrl-C while writing: quits with 130" eq "$?" 130
+fake chown 'exit 0'
+check "Ctrl-C while writing: no sudo test starts" eval '! called "^sudo -k "'
+check "Ctrl-C while writing: the rule is out again" eval '[[ ! -e "$PAM/sudo_local" && -z "$(saved tid.created)" ]]'
+check "Ctrl-C while writing: recorded as stopped" eq "$(last_rc K_it_touchid)" 130
 
 # 3. The user's own sudo_local: their lines stay, the file stays. Touch ID
 # works inside tmux only when the rule comes after pam_reattach: it goes
