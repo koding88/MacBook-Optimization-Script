@@ -5,7 +5,8 @@
 # red warning and the question, no answers no, a running backup stops it, the
 # read-back decides (sudo only when the snapshots are still there, and a new
 # snapshot made meanwhile does not count), a refused password or a delete
-# that does nothing fails with the real count, an unreadable df shows ?, and
+# that does nothing fails with the real count, a Ctrl-C during the attempt as
+# the user leaves out the one with sudo, an unreadable df shows ?, and
 # the choice is greyed with its reason when there is nothing to delete, the
 # list cannot be read or tmutil is missing. A date diskutil's plist marks
 # Purgeable carries a label, and nothing else does. Opening the screen
@@ -28,7 +29,8 @@ has() { grep -qF -- "$(flat "$1" | sed 's/ $//')" <<< "$(flat "$2")"; } # has <t
 # $T/nostatus: it exits 0 with no Running line;
 # $T/newone: Time Machine makes a new snapshot while the old ones go;
 # $T/startbackup: a backup starts during the attempt as the user;
-# $T/startasked: a backup starts right after the first status read.
+# $T/startasked: a backup starts right after the first status read;
+# $T/intr: Ctrl-C, to macopt's process, comes during the delete.
 fake tmutil '
 T="$CASE_OUT/tm"
 case "${1:-}" in
@@ -38,10 +40,11 @@ case "${1:-}" in
     status) [[ -f "$T/statusfail" ]] && { echo "Running = 0;"; exit 1; }
         [[ -f "$T/nostatus" ]] && { echo "Backup session status:"; exit 0; }
         printf "Backup session status:\n{\n    ClientID = \"com.apple.backupd\";\n    Running = %s;\n}\n" "$(cat "$T/running" 2>/dev/null || echo 0)"
-        if [[ -f "$T/startasked" ]]; then rm -f "$T/startasked"; echo 1 > "$T/running"; fi ;;
+        if [[ -f "$T/startasked" ]]; then rm -f "${CASE_OUT:?}/tm/startasked"; echo 1 > "$T/running"; fi ;;
     destinationinfo) echo "tmutil: No destinations configured."; exit 1 ;;
     deletelocalsnapshots)
         [[ $# -eq 2 && "$2" == / ]] || { echo "fake tmutil: not the mount point form"; exit 64; }
+        [[ -f "$T/intr" ]] && kill -INT "$(cat "$T/intr")"
         r=0; [[ "$(grep -v "^sudo -n -v" "$CALLS" | tail -n 2 | head -n 1)" == "sudo "* ]] && r=1
         [[ -f "$T/startbackup" && $r == 0 ]] && echo 1 > "$T/running"
         [[ -f "$T/badform" ]] && { echo "Invalid date format (as root: $r)"; exit 1; }
@@ -76,14 +79,12 @@ cp "$FAKE/sudo" "$CASE_OUT/sudo.stock"
 
 seed() { # seed <n> — n dated snapshots, as tmutil names them
     local i
-    rm -f "$T/apfs.plist"
-    : > "$T/list"
+    rm -f "${CASE_OUT:?}/tm"/* "${CASE_OUT:?}/df.fail" "${CASE_OUT:?}/state/history.tsv"
+    : > "$T/list"; : > "$CALLS"
     for (( i = 1; i <= $1; i++ )); do
         printf 'com.apple.TimeMachine.2026-11-%02d-091500.local\n' "$i" >> "$T/list"
     done
     echo 1000000 > "$CASE_OUT/df.avail"
-    rm -f "$T"/running "$T"/rootonly "$T"/nodel "$T"/listfail "$T"/newone "$T"/badform "$T"/partial "$T"/statusfail "$T"/nostatus "$T"/startbackup "$T"/startasked "$CASE_OUT/df.fail"
-    : > "$CALLS"; rm -f "$MACOPT_STATE_DIR/history.tsv"
 }
 dels() { grep -c '^tmutil deletelocalsnapshots' "$CALLS"; }
 apfs() { # apfs <name> <true|false>... — $T/apfs.plist, as diskutil's -plist form
@@ -212,6 +213,32 @@ check "refused: one try, rc 1, explained" eval '
 check "refused: card has tmutil's error and the count" eval '
     c=$(sed -n "/$(txt K_failed)/,\$p" <<< "$out")
     grep -qF "Operation not permitted" <<< "$c" && has "$(app "printf \"\$(t K_snp_e_left)\" 2" < /dev/null)" "$c"'
+
+# Ctrl-C during the attempt as the user, which leaves the snapshot there: no
+# question for the password, no second delete, and macopt quits. Run so that
+# Ctrl-C is not ignored whoever started the tests.
+interrupted() { # interrupted <file> — the screen, its process in $T/<file>
+    python3 -c 'import signal, os, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+        /bin/bash -c '. tests/fake.sh && app_load && echo $$ > "$CASE_OUT/tm/$0" && CUR_G=4 && CUR_ITEM=K_it_snap && screen_snap' "$1" \
+        <<< $'1\ny\n\n0\n' | tee "$CASE_OUT/$1.txt"
+    echo "exit ${PIPESTATUS[0]}"
+}
+seed 1; touch "$T/rootonly"
+out=$(interrupted intr)
+check "Ctrl-C: one try, no sudo, History stopped, quits" \
+    eq "$(dels) $(grep -c '^sudo' "$CALLS") $(last_rc K_it_snap) $(tail -n 1 <<< "$out")" "1 0 130 exit 130"
+check "Ctrl-C: the card says stopped and what is left, not the rights" eval '
+    c=$(sed -n "/$(txt K_failed)/,\$p" <<< "$out")
+    grep -qF "$(txt K_snp_e_stop)" <<< "$c" && has "$(app "printf \"\$(t K_snp_e_left)\" 1" < /dev/null)" "$c" \
+        && ! has "$(txt K_snp_e_auth)" "$out"'
+# Ctrl-C at the question for the password: stopped as well, not refused.
+seed 1; touch "$T/rootonly"
+fake sudo '[[ "$1" == -v ]] && kill -INT "$(cat "$CASE_OUT/tm/asked")"; exit 1'
+out=$(interrupted asked)
+cp "$CASE_OUT/sudo.stock" "$FAKE/sudo"
+check "Ctrl-C at the password: one try, History and card say stopped, quits" eval '
+    eq "$(dels) $(grep -c "^sudo -n tmutil" "$CALLS") $(last_rc K_it_snap) $(tail -n 1 <<< "$out")" "1 0 130 exit 130" \
+        && has "$(txt K_snp_e_stop)" "$out" && ! has "$(txt K_snp_e_auth)" "$out"'
 
 # A backup is running: nothing deleted, no History line.
 seed 2; echo 1 > "$T/running"

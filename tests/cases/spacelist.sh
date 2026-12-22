@@ -95,3 +95,14 @@ out=$(app 'CUR_G=4; CUR_ITEM=K_it_space; spa_disk_rows() { :; }
 check "after a cleanup: the new sizes" eq \
     "$(sed '1,/^== later/d' <<< "$out" | grep -oE '^  \[ [0-9]\] .*' | tr -s ' ' | tr '\n' '|')" " [ 1] 20.5 KB Keep/| [ 2] 0 B Caches/|"
 check "each folder measured once a visit" eq "$(grep -c '^du ' "$CALLS")" 3
+
+# 6. Ctrl-C while diskutil runs, on the two screens that keep its output in a
+# file, with bin/macopt's own traps: it quits and leaves no file behind.
+fake diskutil 'echo "files: $(ls "$TMPDIR" | grep -c "^macopt\.")" >> "$CALLS"; kill -INT "$(cat "$CASE_OUT/pid")"'
+for f in sd_vols snp_purg; do
+    : > "$CALLS"
+    python3 -c 'import signal, os, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+        /bin/bash -c '. tests/fake.sh && app_load && echo $$ > "$CASE_OUT/pid" && eval "$(grep "^trap " bin/macopt)" \
+            && SNP_TM=(com.apple.TimeMachine.2026-11-01-091500.local) && $1' app "$f" < /dev/null
+    check "Ctrl-C in $f: quits, its file is gone" eq "$? $(grep '^files' "$CALLS") $(ls "$TMPDIR" | grep -c '^macopt\.')" "130 files: 1 0"
+done
