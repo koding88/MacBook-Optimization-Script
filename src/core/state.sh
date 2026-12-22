@@ -18,6 +18,9 @@ file_write() {
     [[ -d "$dir" ]] || mkdir -p -m 700 "$dir" 2>/dev/null || return 1
     [[ -O "$dir" && -w "$dir" ]] || return 1
     [[ ! -e "$file" || -O "$file" ]] || return 1
+    # mv would put the new file into a folder of that name, where nothing
+    # reads it.
+    [[ ! -d "$file" ]] || return 1
 
     tmp=$(mktemp "$dir/.macopt.XXXXXX") || return 1
     if cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$file"; then
@@ -103,12 +106,23 @@ history_add() { # history_add <item key> <action key> <exit code>
     printf -v line '%s\t%s\t%s\t%s' "$(date +%s)" "$1" "$2" "$3"
     state_lock || return 1
     {
-        [[ -f "$STATE_HISTORY" ]] && tail -n "$(( STATE_HISTORY_MAX - 1 ))" "$STATE_HISTORY"
+        [[ -f "$STATE_HISTORY" ]] && history_keep
         printf '%s\n' "$line"
     } | file_write "$STATE_HISTORY"
     rc=$?
     state_unlock
     return "$rc"
+}
+
+# history_keep — the lines that stay when one is added: the newest ones and,
+# of the older ones, each item's last Apply or Undo that worked, by which
+# Quick optimize knows the user's own choice (qo_chosen).
+history_keep() {
+    awk -F '\t' -v max="$(( STATE_HISTORY_MAX - 1 ))" '
+        { line[NR] = $0 }
+        $4 == 0 && ($3 == "K_act_apply" || $3 == "K_act_undo") { item[NR] = $2; last[$2] = NR }
+        END { for (i = 1; i <= NR; i++) if (i > NR - max || ((i in item) && last[item[i]] == i)) print line[i] }' \
+        "$STATE_HISTORY"
 }
 
 # history_lines <count> — newest first; malformed lines are skipped.
