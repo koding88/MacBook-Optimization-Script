@@ -92,17 +92,18 @@ case "$2" in
     *) exec /usr/bin/stat "$@" ;;
 esac'
 fake ioreg 'printf "  \"CurrentCapacity\" = %s\n" "$(cat "$CASE_OUT/pct")"'
+fake sleep 'exec /bin/sleep 0.01'   # nothing here takes time to wait for
 
-# change <arch> <limit set before, or ""> <new limit> — option 1 of the
-# screen, on a Mac whose SMC, battery level and failing limits are in files;
-# what it printed is in $out, and now() says how the Mac was left.
+# change <arch> <limit set before, or ""> <new limit> — on a Mac whose SMC,
+# battery level and failing limits are in files; what it printed is in $out,
+# and now() says how the Mac was left.
 R="$CASE_OUT/root"
 change() {
     rm -rf "${CASE_OUT:?}/root" "${CASE_OUT:?}/job"
     mkdir -p "$R/LaunchDaemons" "$R/PrivilegedHelperTools"
-    out=$(app "PLAT_ARCH=$1; PLAT_OS=1500; CUR_G=1; CUR_ITEM=K_it_chglim; old='$2'
+    out=$(app "PLAT_ARCH=$1; CUR_G=1; CUR_ITEM=K_it_chglim; old='$2'
         if [[ -n \"\$old\" ]]; then chg_plist \"\$old\" > \"\$CHG_PLIST\"; cp \"\$CHG_JS_SRC\" \"\$CHG_JS\"; echo 0 > \"\$CASE_OUT/job\"; fi
-        screen_chglimit" <<< "1"$'\n'"$3"$'\n\n0\n')
+        chg_svc_read; chg_install $3" <<< '')
 }
 now() {
     local p="$R/LaunchDaemons/com.github.koding88.macopt.charge.plist" l=none
@@ -129,6 +130,24 @@ check "the earlier one fails too: nothing to undo" eq "$(kept)" ""
 change intel "" 70
 check "no earlier limit, the first fails: nothing left" eq "$(now)" "none, job none, BCLM ui8 100 "
 check "no earlier limit: none is mentioned" eval 'grep -q "Did not work" <<< "$out" && ! grep -q "earlier limit" <<< "$out"'
+
+# Apple silicon, charging paused (CHTE 01000000) by the limit of 80: a higher
+# limit starts from charging, or the 5% gap would hold the battery at 80.
+rm -f "${CASE_OUT:?}/state/saved.tsv"
+echo 70 > "$CASE_OUT/chg.bad"
+paused='CHTE ui32 16777216'; charging='CHTE ui32 0'
+echo 80 > "$CASE_OUT/pct"; echo "$paused" > "$CASE_OUT/smc"
+change as 80 83
+check "raised by 3: charging goes on" eq "$(now)" "83, job 0, $charging "
+echo "$paused" > "$CASE_OUT/smc"
+change as "" 83
+check "the first limit, charging left paused by another tool: goes on" eq "$(now)" "83, job 0, $charging "
+echo 90 > "$CASE_OUT/pct"; echo "$paused" > "$CASE_OUT/smc"
+change as 80 85
+check "raised, battery above it: still paused" eq "$(now)" "85, job 0, $paused "
+echo 78 > "$CASE_OUT/pct"; echo "$paused" > "$CASE_OUT/smc"
+change as 80 70
+check "a lower limit fails: charging goes on to the earlier one" eq "$(now)" "80, job 0, $charging "
 
 # Energy mode: Low, read back, then undo.
 printf 'Battery Power:\n lowpowermode         0\n sleep                1\nAC Power:\n lowpowermode         0\n sleep                1\n' \
