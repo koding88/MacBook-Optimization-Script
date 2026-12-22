@@ -1,0 +1,87 @@
+# kind: read
+# Security, the screens that change nothing, on fake commands (tests/fake.sh)
+# and files inside this case's folder.
+# Login and background items: a job that runs as root while a user account can
+# change its program is marked and explained; one on a disk that is not
+# connected is not called gone; a file that is no plist is counted; and the
+# green line says no more than what was checked.
+
+. tests/fake.sh
+SEC="CUR_G=3; CUR_ITEM=K_it_secstat"
+
+# ---- Login and background items
+LB="$CASE_OUT/lb"
+mkdir -p "$LB/Library/LaunchDaemons" "$LB/Library/LaunchAgents" "$HOME/Library/LaunchAgents" \
+    "$LB/root" "$LB/admin" "$LB/staff" "$LB/all" "$LB/user" "$LB/Users/me"
+LB=$(cd "$LB" && pwd -P)               # as lb_way gives it: links followed
+for f in root/tool admin/tool staff/tool all/tool user/tool Users/me/tool; do : > "$LB/$f"; done
+ln -s ../user/tool "$LB/root/link"     # root's link to a user's program
+ln -s ../root/tool "$LB/user/link"     # a user's link to root's program
+ln -s /Volumes/NoSuchDisk/App.app "$LB/root/App.app"   # an app moved to a disk
+ln -s ../root/App.app "$LB/user/App.app"
+
+job() { # job <folder> <name> <program> [<more keys, as XML>] — a launchd plist
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>com.example.%s</string><key>ProgramArguments</key><array><string>%s</string></array>%s</dict></plist>\n' \
+        "$2" "$3" "${4:-}" > "$1/com.example.$2.plist"
+}
+D="$LB/Library/LaunchDaemons"
+job "$D" root "$LB/root/tool"
+job "$D" admin "$LB/admin/tool"
+job "$D" staff "$LB/staff/tool"
+job "$D" all "$LB/all/tool"
+job "$LB/Library/LaunchAgents" user "$LB/user/tool" \
+    '<key>LimitLoadToSessionType</key><array><string>Aqua</string><string>LoginWindow</string></array>'   # root there
+job "$D" user-as-root "$LB/user/tool" '<key>UserName</key><string>root</string>'
+job "$D" user-as-other "$LB/user/tool" '<key>UserName</key><string>nobody</string>'
+job "$D" user-off "$LB/user/tool" '<key>Disabled</key><true/>'
+job "$D" link-to-user "$LB/root/link"
+job "$D" link-of-user "$LB/user/link"
+job "$D" home "$LB/Users/me/tool"
+job "$D" gone "$LB/root/none"
+job "$D" disk /Volumes/NoSuchDisk/Tool.app/Contents/MacOS/Tool
+job "$D" disk-by-link "$LB/user/App.app/Contents/MacOS/App"
+job "$LB/Library/LaunchAgents" agent "$LB/user/tool"
+job "$HOME/Library/LaunchAgents" own "$LB/user/tool"
+echo "no plist" > "$HOME/Library/LaunchAgents/com.example.broken.plist"
+
+# stat — owner, group and mode as lb_open asks for them: root's, 0 and 755 but
+# for the paths in $LB/owners ("<owner> <group> <mode> <path>"). Every account
+# is in the group staff (20), only some are in admin (80).
+printf '%s\n' "501 20 755 $LB/user" "0 80 775 $LB/admin" "0 20 775 $LB/staff" "0 0 777 $LB/all" "0 20 755 $LB/root" > "$LB/owners"
+fake stat '
+[[ "$1 ${2:-}" == "-f %u %g %Lp" ]] || exec /usr/bin/stat "$@"
+shift 2
+printf "%s\n" "$@" | awk -v t="$CASE_OUT/lb/owners" "
+    BEGIN { while ((getline l < t) > 0) { p = l; sub(/^[0-9]+ [0-9]+ [0-9]+ /, \"\", p); o[p] = substr(l, 1, length(l) - length(p) - 1) } }
+    { print (\$0 in o) ? o[\$0] : \"0 0 755\" }"'
+out=$(app "$SEC; LB_ROOT='$LB'; lb_read
+    for (( i = 0; i < \${#LB_FILE[@]}; i++ )); do f=\${LB_FILE[i]##*/com.example.}; echo \"= \${LB_STATE[i]} \${f%.plist}\"; done
+    lb_draw" < /dev/null)
+/bin/rm -f "${CASE_OUT:?}/fake/stat"
+is() { sed -n "s/^= $1 //p" <<< "$out" | LC_ALL=C sort | tr '\n' ' '; }
+says() { tr '\n' ' ' <<< "$out" | tr -s ' ' | grep -qF -- "$1"; }   # also over a line break
+check "login items: root runs what a user account can change" eq "$(is open)" "all home link-of-user link-to-user staff user user-as-root "
+check "login items: the rest is fine" eq "$(is ok)" "admin agent own root user-as-other "
+check "login items: turned off, gone, no plist" eq "$(is off)$(is missing)$(is bad)" "user-off gone broken "
+check "login items: its disk is not connected" eq "$(is away)" "disk disk-by-link "
+check "login items: the row of a changeable program" says "a user account can change it: /"
+check "login items: what to do about them" says "although a user account can change their program: 7."
+check "login items: the row of the disk that is away" says "cannot check: its disk is not connected"
+check "login items: only the gone one may be deleted" says "whose program no longer exists: 1."
+check "login items: the file that is no plist is named" says "unreadable or not a valid plist: 1."
+
+# Nothing to report: the green line says what was checked. The real stat. And
+# (@@) with a file that is no plist and a job with control characters in its
+# name and path: no green line at all, and none of those on the screen.
+rm -f "${CASE_OUT:?}"/lb/Library/*/*.plist "${CASE_OUT:?}/home/Library/LaunchAgents/com.example.broken.plist"
+job "$D" root /usr/bin/true
+job "$D" disk /Volumes/NoSuchDisk/Tool.app/Contents/MacOS/Tool
+out=$(app "$SEC; LB_ROOT='$LB'; lb_read; echo \"= \${LB_STATE[*]}\"; lb_draw
+    lb_open '$LB/user/tool' && echo '= own file'
+    echo @@; LB_DOM=(user user); LB_LABEL=('' \$'x\\033[2Jy'); LB_PROG=('' \$'/a\\033[2J/b'); LB_FILE=(x.plist y.plist); LB_STATE=(bad ok); lb_draw" < /dev/null)
+bad="${out#*@@}"; out="${out%%@@*}"
+check "login items: macOS's own program is fine, one's own file is not" eq "$(sed -n 's/^= //p' <<< "$out" | tr '\n' ' ')" "away ok ok own file "
+check "login items: the green line names the check" says "✓ None of the jobs checked is missing its program"
+check "login items: and no more than that" eval '! says "a user account can change"'
+check "login items: no green line next to an unreadable file" eval '! grep -q "✓" <<< "$bad"'
+check "login items: no control characters from a job file" eval '! LC_ALL=C grep -q "[[:cntrl:]]" <<< "$bad"'
