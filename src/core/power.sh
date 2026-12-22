@@ -605,9 +605,13 @@ CAFF_PID=""
 CAFF_LID=0
 CAFF_WRITING=0   # 1 while caff_run's disablesleep 1 write runs
 
-# sleep_disabled — 1 when sleep is off system-wide (pmset disablesleep)
+# sleep_disabled — 1 when sleep is off system-wide (pmset disablesleep), 0
+# when it is on (pmset lists the switch only once it was set), nothing when
+# pmset could not be read
 sleep_disabled() {
-    pmset -g 2>/dev/null | awk '$1 == "SleepDisabled" { print $2; exit }'
+    local out
+    out=$(pmset -g 2>/dev/null) && [[ -n "$out" ]] || return 0
+    awk '$1 == "SleepDisabled" { v = $2 } END { print v + 0 }' <<< "$out"
 }
 
 # caff_sleep_on — sleep back on, and the root watcher caff_run started
