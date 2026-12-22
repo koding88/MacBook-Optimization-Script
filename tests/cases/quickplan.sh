@@ -3,10 +3,12 @@
 # it holds, and what it does when a value cannot be read. The write case
 # quickopt runs the whole of it on a real Mac.
 #  1. Before y, one sentence names what the picked steps delete for good.
-#  2. Hard drive protection that is off is offered, whatever was done with it
-#     in macopt before; not when only one power source has it off.
-#  3. A setting is changed only when each value that will be written was read
-#     and kept for undo.
+#  2. A setting is changed only when each value that will be written was read
+#     and kept for undo; hard drive protection that only one power source has
+#     off is not, since a single value is kept.
+#  3. Hard drive protection that is off is offered, whatever was done with it
+#     in macopt before.
+#  4. Ctrl-C while the next action reads its values: it does not start.
 
 . tests/fake.sh
 txt() { app "t $1" < /dev/null; }
@@ -43,6 +45,7 @@ check "installers only: no such sentence" eval '[[ -z "$(said 4)" ]] && frame 4 
 # Spotlight's state per volume in $CASE_OUT/spl.root and spl.data (on, off;
 # err: mdutil cannot tell), delayed_ack in ack; noboot: this boot's ID cannot
 # be read.
+export BOOT=00000000-1111-2222-3333-444444444444
 fake mdutil '
 st() {
     case "$(cat "$CASE_OUT/spl.$1")" in
@@ -63,7 +66,7 @@ case "$*" in
     "-w net.inet.tcp.delayed_ack="*) printf "%s" "${2#*=}" > "$a" ;;
     "-n net.inet.tcp.delayed_ack")   echo "$(cat "$a")" ;;
     net.inet.tcp.delayed_ack*)       echo "net.inet.tcp.delayed_ack: $(cat "$a")" ;;
-    *kern.boot*) [[ ! -f "$CASE_OUT/noboot" ]] && echo 00000000-1111-2222-3333-444444444444 ;;
+    *kern.boot*) [[ ! -f "$CASE_OUT/noboot" ]] && echo "$BOOT" ;;
     *) exec /usr/sbin/sysctl "$@" ;;
 esac'
 now() { # now <root> <data> <delayed_ack> <sms on battery> <sms on adapter>
@@ -82,12 +85,7 @@ run() {
 }
 sms="Power & battery › Hard drive protection"; unread=$(txt K_qo_unread)
 
-# 2. Hard drive protection. The history says it was turned on in macopt.
-now on on 3 0 0
-printf '1700000000\tK_it_sms\tK_act_apply\t0\n' > "$MACOPT_STATE_DIR/history.tsv"
-out=$(o tweak : <<< $'0\n' | flat)
-check "protection off: offered, though it was once turned on in macopt" \
-    eval '[[ "$out" == *"$(txt K_qo_s_sms)"* && "$out" != *"Left out, because you set it"* ]]'
+# 2. Protection off for one power source only.
 now on on 3 0 1
 out=$(o tweak : <<< $'\n' | flat)
 check "off on battery only: not offered" grep -qF "$(txt K_qo_none)" <<< "$out"
@@ -95,14 +93,47 @@ left=$(run sms)
 check "off on battery only by now: left alone, no wrong reason, nothing kept" \
     eq "$(state) / $(kept) / $left" "on on 3 01 /  / $sms"
 
-# 3. Every value known: all kept, all written.
+# Every value known: all kept, all written. Then one that is not.
 now off on 2 0 0
 left=$(run spl tcp sms)
 check "all known: written" eq "$(state) / $left" "on on 3 11 / "
 check "all known: each kept" eq "$(kept)" \
-    "spl.root=off spl.data=on tcp.delayed_ack=2 tcp.boot=00000000-1111-2222-3333-444444444444 sms.value=0 "
+    "spl.root=off spl.data=on tcp.delayed_ack=2 tcp.boot=$BOOT sms.value=0 "
 now err off 2 0 0; : > "$CASE_OUT/noboot"
 left=$(run spl tcp)
 check "one volume, or the boot, unknown: nothing written, nothing kept" eq "$(state) / $(kept)" "err off 2 00 / "
 check "one volume, or the boot, unknown: says so" \
     eq "$left" "Cleanup › Spotlight · $unread"$'\n'"Network › $(txt K_it_tcp) · $unread"
+
+# 3 and 4. Ctrl-C at the end of a function that runs in macopt itself, not in a
+# step (what its trap does: TASK_STOP=1). What did not start is named once in
+# the summary and has no History row; what ended before it is recorded.
+stop() { # stop <parts> <function> <condition> [code] — the plan, y, Ctrl-C there; $end: the summary
+    out=$(o "$1" "${4:-:}; eval \"real_\$(declare -f $2)\"; $2() { real_$2 \"\$@\"; local r=\$?; $3 && TASK_STOP=1; return \$r; }" <<< $'y\n\n')
+    rc=$?
+    end=$(flat <<< "${out##*╭}")
+    ran=$(awk -F '\t' '$3 == "K_act_qo" { printf "%s %s ", $2, $4 }' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null)
+}
+not=$(txt K_task_not_started)
+now on on 2 0 0
+printf '1700000000\tK_it_sms\tK_act_apply\t0\n' > "$MACOPT_STATE_DIR/history.tsv" # turned on in macopt once
+stop tweak pm_read '(( ACT_BATCH == 1 ))'
+plan=$(flat <<< "${out%%❯*}")
+check "protection off: offered, though it was once turned on in macopt" \
+    eval '[[ "$plan" == *"$(txt K_qo_s_sms)"* && "$plan" != *"Left out, because you set it"* ]]'
+check "Ctrl-C before a step: not written, not kept, no History row" \
+    eq "$(state) / $(kept) / $ran" "on on 3 00 / tcp.delayed_ack=2 tcp.boot=$BOOT  / K_it_tcp 0 "
+check "Ctrl-C before a step: named as not started, not Done, quits with 130" \
+    eval '[[ "$end" == *"$sms · $not"* && "$end" != *"$(txt K_done)"* && $rc -eq 130 ]]'
+now off on 2 0 0
+stop tweak spl_read '[[ "$CUR_ITEM" == K_it_spot ]]'
+check "Ctrl-C in an action that has written nothing yet: none written, none kept, no History" \
+    eq "$(state) / $(kept) / $ran" "off on 2 00 /  / "
+check "Ctrl-C in an action that has written nothing yet: each named as not started" \
+    eval '[[ "$end" == *"Spotlight · $not"*" · $not"*" · $not"* && $rc -eq 130 ]]'
+rm -rf "$MACOPT_STATE_DIR"; mkdir -p "$MACOPT_STATE_DIR"
+stop ui tw_steps true 'PLAT_OS=1500; TW_REC=(g.NSWindowResizeTime dock.mineffect)'
+check "Ctrl-C between two actions of a step: the second is not opened (named once), and has no History row" \
+    eq "$(grep -cF "Interface › Dock" <<< "$out") $ran" "1 K_it_anim 0 "
+check "Ctrl-C between two actions of a step: named as not started, not as failed" \
+    eval '[[ "$end" == *"Interface › Dock · $not"* && "$end" != *"steps did not work"* && $rc -eq 130 ]]'

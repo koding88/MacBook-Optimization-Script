@@ -267,18 +267,14 @@ screen_restore_all() {
         CUR_G="${RA_G[i]}"
         CUR_ITEM="${RA_IT[i]}"
         ACT_RC=""
+        # Ctrl-C: no next action; the summary names them, then macopt quits.
         # shellcheck disable=SC2086
-        ${RA_CMD[i]}
-        if [[ "$ACT_RC" != 0 ]]; then
+        (( TASK_STOP == 1 )) || ${RA_CMD[i]}
+        if (( TASK_STOP == 1 )) && [[ "$ACT_RC" == cancel || -z "$ACT_RC" ]]; then
+            ns+="$i "
+        elif [[ "$ACT_RC" != 0 ]]; then
             failed+="$i "
             nf=$(( nf + 1 ))
-        fi
-        # Ctrl-C: no next action; the summary names them, then macopt quits.
-        if (( TASK_STOP == 1 )); then
-            for (( i = i + 1; i < n; i++ )); do
-                [[ " $na" == *" $i "* ]] || ns+="$i "
-            done
-            break
         fi
     done
     ACT_BATCH=0
