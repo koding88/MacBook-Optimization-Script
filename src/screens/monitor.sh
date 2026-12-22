@@ -215,7 +215,7 @@ screen_mon_gpu() { mon_live gpu_read mon_gpu_draw 2; }
 # ---------------------------------------------------------------- memory
 mon_mem_draw() {
     local pct="" press color
-    [[ "$MEM_USED" =~ ^[0-9]+$ ]] && (( MEM_TOTAL > 0 )) && pct=$(( MEM_USED * 100 / MEM_TOTAL ))
+    [[ "$MEM_USED" =~ ^[0-9]+$ ]] && (( MEM_TOTAL > 0 )) && pct=$(pct_of "$MEM_USED" "$MEM_TOTAL")
     (( ${pct:-0} > 100 )) && pct=100
     mon_pct_row "$(t K_mem_used)" "$pct" \
         "$(fmt_bytes "${MEM_USED:-0}") / $(fmt_bytes "$MEM_TOTAL")"
@@ -322,7 +322,7 @@ screen_mon_batt() { mon_live batt_read mon_batt_draw 5; }
 # ---------------------------------------------------------------- disk
 mon_disk_draw() {
     local pct=""
-    [[ "$DISK_USED" =~ ^[0-9]+$ ]] && (( DISK_TOTAL > 0 )) && pct=$(( DISK_USED * 100 / DISK_TOTAL ))
+    [[ "$DISK_USED" =~ ^[0-9]+$ ]] && (( DISK_TOTAL > 0 )) && pct=$(pct_of "$DISK_USED" "$DISK_TOTAL")
     mon_pct_row "$(t K_disk_used)" "$pct" \
         "$(fmt_bytes "${DISK_USED:-0}" 1000) / $(fmt_bytes "${DISK_TOTAL:-0}" 1000)"
     mon_row "$(t K_disk_free)" "$(fmt_bytes "${DISK_FREE:-0}" 1000)"

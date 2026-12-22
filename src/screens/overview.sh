@@ -73,7 +73,7 @@ qc_collect() {
 }
 
 qc_draw() {
-    local free_pct="" v d h m cond
+    local free_pct="" used v d h m cond
 
     ADV=()
     section "$(t K_qc_hw)" "${C_HUE[CUR_G]}"
@@ -81,12 +81,16 @@ qc_draw() {
 
     [[ "$DISK_FREE" =~ ^[0-9]+$ ]] && (( DISK_TOTAL > 0 )) && free_pct=$(( DISK_FREE * 100 / DISK_TOTAL ))
     if [[ -n "$free_pct" ]]; then
-        v="$(fmt_bytes "$DISK_FREE" 1000) ($free_pct%)"
+        # Shown: the rest of the rounded used share, as every other screen
+        # shows it. Judged: the exact one.
+        used=$(pct_of "$(( DISK_TOTAL - DISK_FREE ))" "$DISK_TOTAL")
+        v="$(fmt_bytes "$DISK_FREE" 1000) ($(( 100 - used ))%)"
         if (( free_pct < 10 )); then
             mon_row "$(t K_qc_disk)" "$(st "$C_RED" "$v")"
             adv "$C_RED" "$(printf "$(t K_slow_disk)" "$(fmt_bytes "$DISK_FREE" 1000)")"
         elif (( free_pct < 15 )); then
             mon_row "$(t K_qc_disk)" "$(st "$C_YELLOW" "$v")"
+            adv "$C_YELLOW" "$(printf "$(t K_fix_disk)" "$(fmt_bytes "$DISK_FREE" 1000)")"
         else
             mon_row "$(t K_qc_disk)" "$(st "$C_GREEN" "$v")"
         fi
@@ -105,13 +109,13 @@ qc_draw() {
         [[ "$cond" == Normal ]] && cond="$(t K_bat_normal)"
         v="$BATT_HEALTH%${cond:+ $G_SEP $cond}${BATT_CYCLES:+ $G_SEP $(printf "$(t K_qc_cycles)" "$BATT_CYCLES")}"
         if [[ -n "${BATT_COND:-}" && "$BATT_COND" != Normal ]]; then
-            mon_row "$(t K_qc_batt)" "$(st "$C_YELLOW" "$v")"
+            mon_row "$(t K_bat_health)" "$(st "$C_YELLOW" "$v")"
             adv "$C_YELLOW" "$(printf "$(t K_fix_cond)" "$BATT_COND")"
         elif (( BATT_HEALTH < 80 )); then
-            mon_row "$(t K_qc_batt)" "$(st "$C_YELLOW" "$v")"
+            mon_row "$(t K_bat_health)" "$(st "$C_YELLOW" "$v")"
             adv "$C_YELLOW" "$(printf "$(t K_fix_batt)" "$BATT_HEALTH")"
         else
-            mon_row "$(t K_qc_batt)" "$(st "$C_GREEN" "$v")"
+            mon_row "$(t K_bat_health)" "$(st "$C_GREEN" "$v")"
         fi
     fi
 
