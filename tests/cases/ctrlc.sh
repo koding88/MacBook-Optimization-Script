@@ -220,6 +220,86 @@ check "Put back, Ctrl-C during the reads: the second wrote nothing, and has no H
 check "Put back, Ctrl-C during the reads: named once, as not started" \
     eval 'end=${out##*╭}; [[ "$end" == *"Not started (Ctrl-C):"*"Sleep mode"* && "$end" != *"did not go back"* && "${end#*Sleep mode}" != *"Sleep mode"* ]]'
 
+# The signal itself, while macopt works in its own shell between its steps: the
+# terminal sends it to every $( ) macopt runs there too, which then answers
+# nothing. hit <code> — macopt in a process group of its own. In <code>, "on
+# <function> <n> [first argument]": at the n-th such call in an action that has
+# started its steps, the whole group gets the signal.
+hit() {
+    python3 -c 'import os, signal, sys
+os.setpgrp(); signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execv("/bin/bash", ["bash", "-c", ". tests/fake.sh && app_load && eval \"$1\"", "app", sys.argv[1]])' \
+        'trap "exit 130" INT
+        on() { ON=$1 NTH=$2 ARG=${3:-}; : > "$S/calls"; }
+        called_on() {
+            local n
+            [[ "$1" == "$ON" && $ACT_TRAP -eq 1 && ( -z "$ARG" || "$2" == "$ARG" ) ]] || return 0
+            printf . >> "$S/calls"; read -r n < "$S/calls"
+            (( ${#n} == NTH )) && kill -INT 0
+        }
+        for f in saved_get hd_file; do
+            eval "real_$(declare -f "$f"); $f() { called_on $f \"\${1:-}\"; real_$f \"\$@\"; }"
+        done
+        '"$1" 2>&1
+}
+# Put everything back: Energy mode, then Hard drive protection.
+two() {
+    for s in "Battery Power" "AC Power"; do printf '%s:\n powermode 1\n sms 1\n' "$s"; done > "$CASE_OUT/pmset.custom"
+    printf 'pm.c.mode\t0\nsms.value\t0\n' > "$MACOPT_STATE_DIR/saved.tsv"
+    rm -f "${CASE_OUT:?}/state/history.tsv"
+}
+two; out=$(hit 'on saved_get 1 sms.value; screen_restore_all' <<< $'y\n\n'); rc=$?
+check "Put back, Ctrl-C as the second reads its kept value: still kept, quits with 130" \
+    eq "$rc $(tr '\t\n' '= ' < "$MACOPT_STATE_DIR/saved.tsv")$(last_rc K_it_sms)" "130 sms.value=0 "
+check "Put back, Ctrl-C as the second reads its kept value: named as not started" \
+    eval '[[ "${out##*╭}" == *"Not started (Ctrl-C):"*"Hard drive protection"* ]]'
+
+# The same at every other place that may forget a kept value: called as Put
+# everything back or Quick optimize does, with the signal at the read that
+# decides, and every value is still kept.
+printf '%s\t%s\n' tcp.delayed_ack 2 tcp.boot 00000000-1111-2222-3333-444444444444 sms.value 0 spl.root off spl.data on \
+    mf.f.name limit.maxfiles.plist mf.rt.soft 20000 mf.rt.hard 50000 fw.global off tid.created 1 hidpi.610.a050 dir > "$S/seed"
+mkdir -p "$CASE_OUT/root/Overrides/DisplayVendorID-610"
+printf '<plist version="1.0"><dict/></plist>\n' > "$CASE_OUT/root/Overrides/DisplayVendorID-610/DisplayProductID-a050"
+out=$(hit '
+    k() { # k <command...> — the values gone after it, and that the signal was heard
+        cp "$S/seed" "$STATE_SAVED"; TASK_STOP=0; ACT_TRAP=0; act_trap_start
+        "$@" > /dev/null 2>&1
+        echo "$1: $(grep -vxFf "$STATE_SAVED" "$S/seed" | cut -f1 | tr "\n" " ")$TASK_STOP"
+    }
+    ACT_BATCH=1
+    on saved_get 2 tcp.delayed_ack; k tcp_undo
+    on saved_get 1 tcp.boot;        k tcp_kept
+    spl_read() { :; }; spl_write() { task_run write true; }
+    spl_is() { [[ "$2" == "$SPL_DATA" ]]; }   # that volume is as it was, / is not
+    on saved_get 1 spl.root;        k spl_undo
+    on saved_get 2 spl.root;        k spl_set on
+    spl_is() { [[ "$2" == / ]]; }
+    on saved_get 1 spl.data;        k spl_undo
+    on saved_get 1 mf.f.name;       k mf_undo
+    limits() { saved_del mf.f.name; mf_undo; saved_set mf.f.name limit.maxfiles.plist; }
+    on saved_get 1 mf.rt.soft;      k limits
+    # Raised again in the boot whose undo macOS refused to do, then a restart.
+    again() {
+        saved_set mf.rt.boot 1; mf_default; mf_now; mf_scan; mf_target
+        ACT_AUTO=1; mf_apply; ACT_AUTO=0; mf_boot() { echo 2; }; mf_rt_expire
+    }
+    mf_install_ours() { :; }; mf_check() { :; }
+    on saved_get 1 mf.rt.boot;      k again
+    fw_read() { :; }; fw_val() { echo on; }
+    on saved_get 1 fw.global;       k fw_forget ""
+    half() { saved_del sms.value; ACT_RC=1; qo_keep true sms.value 0; }   # Quick optimize: written, then failed
+    on saved_get 2 sms.value;       k half
+    on hd_file 1;                   k ra_hidpi
+    # What these two read with is a command of macOS: here it is ended.
+    on none 1
+    tid_read() { TASK_STOP=0; TID_ODD=0; TID_ON=$(kill -INT 0; echo 1); TID_ON=${TID_ON:-0}; }
+    hd_marked() { TASK_STOP=0; [[ "$(kill -INT 0; echo x)" == x ]]; }
+    k ra_plan
+' < /dev/null)
+check "Ctrl-C as a kept value is read, wherever: every one still kept" \
+    eq "$(tr '\n' ' ' <<< "$out")" "tcp_undo: 1 tcp_kept: 1 spl_undo: 1 spl_set: 1 spl_undo: 1 mf_undo: 1 limits: 1 again: 1 fw_forget: 1 half: 1 ra_hidpi: 1 ra_plan: 1 "
+
 # A step that waits for an answer in the terminal is stopped by macOS (its
 # own process group is not the terminal's): it is ended, with KILL when it
 # ignores TERM, and the card says why. Under script(1), for a terminal.

@@ -449,13 +449,14 @@ hd_ours() {
 # hd_taken <vendor> <product> — another app has put its own file in the place
 # of the one macopt recorded. macopt has nothing to undo there any more, so
 # the record goes. Not for a link or a file that cannot be read: that one may
-# still be macopt's.
+# still be macopt's. Nor after a Ctrl-C, which may have ended the read
+# (saved_get).
 hd_taken() {
     local f k
     f=$(hd_file "$1" "$2"); k=$(hd_key "$1" "$2")
     saved_get "$k" > /dev/null || return 1
     [[ -f "$f" && ! -L "$f" && ! -L "$(hd_vdir "$1")" ]] || return 1
-    plutil -lint -s "$f" > /dev/null 2>&1 && ! hd_marked "$f" && saved_del "$k"
+    plutil -lint -s "$f" > /dev/null 2>&1 && ! hd_marked "$f" && (( TASK_STOP == 0 )) && saved_del "$k"
 }
 
 hd_state() { # hd_state <index> — builtin | ours | other | sys | none

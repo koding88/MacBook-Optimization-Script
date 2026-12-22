@@ -1085,8 +1085,8 @@ spl_set() {
     rc=$?
     # Set by hand to what it was before Quick optimize: nothing to put back.
     if (( rc == 0 )) && spl_kept \
-        && [[ "$(saved_get spl.root)" == "" || "$(saved_get spl.root)" == "$want" ]] \
-        && [[ "$(saved_get spl.data)" == "" || "$(saved_get spl.data)" == "$want" ]]; then
+        && { ! saved_get spl.root > /dev/null || [[ "$SAVED_VAL" == "$want" ]]; } \
+        && { ! saved_get spl.data > /dev/null || [[ "$SAVED_VAL" == "$want" ]]; }; then
         saved_del spl.root; saved_del spl.data
     fi
     act_result "$rc" K_act_apply "$ok"
@@ -1117,8 +1117,8 @@ spl_kept() { saved_get spl.root > /dev/null || saved_get spl.data > /dev/null; }
 spl_undo() {
     local rc=0 r d
     act_open ""
-    r=$(saved_get spl.root) || r=""
-    d=$(saved_get spl.data) || d=""
+    saved_get spl.root > /dev/null; r="$SAVED_VAL"
+    saved_get spl.data > /dev/null; d="$SAVED_VAL"
     if [[ -n "$r" && "$r" != on && "$r" != off ]] || [[ -n "$d" && "$d" != on && "$d" != off ]] \
         || [[ -z "$r$d" ]]; then
         # Never usable: dropped, so Put everything back does not fail on it again.

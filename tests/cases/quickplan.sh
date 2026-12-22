@@ -131,6 +131,16 @@ check "Ctrl-C in an action that has written nothing yet: none written, none kept
     eq "$(state) / $(kept) / $ran" "off on 2 00 /  / "
 check "Ctrl-C in an action that has written nothing yet: each named as not started" \
     eval '[[ "$end" == *"Spotlight · $not"*" · $not"*" · $not"* && $rc -eq 130 ]]'
+# The signal itself, once a value is kept and before anything is written (a
+# Ctrl-C there quit macopt at once and left the record).
+now off on 2 0 0
+out=$(python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv("/bin/bash", ["bash", "-c", ". tests/fake.sh && app_load && eval \"$1\"", "app", sys.argv[1]])' \
+    'for f in cache logs fw dev inst ui; do eval "qo_scan_$f() { :; }"; done; QO_CONF=0
+    eval "real_$(declare -f saved_set)"; saved_set() { real_saved_set "$@"; local r=$?; kill -INT $$; return $r; }
+    screen_quick_opt' <<< $'y\n\n' 2>&1); rc=$?
+check "Ctrl-C while a value is kept: nothing written, nothing left to undo" eq "$(state) / $(kept) / $rc" "off on 2 00 /  / 130"
+check "Ctrl-C while a value is kept: the summary names what did not start" \
+    eval 'flat <<< "${out##*╭}" | grep -qF "Spotlight · $not"'
 rm -rf "$MACOPT_STATE_DIR"; mkdir -p "$MACOPT_STATE_DIR"
 stop ui tw_steps true 'PLAT_OS=1500; TW_REC=(g.NSWindowResizeTime dock.mineffect)'
 check "Ctrl-C between two actions of a step: the second is not opened (named once), and has no History row" \

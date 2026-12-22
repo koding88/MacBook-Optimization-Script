@@ -668,7 +668,8 @@ jk_tx_put() {
 # "" as path drops the lines not understood. Under the state lock, so two
 # macopt windows do not drop each other's lines. A folder in place of the
 # list is refused: the new list would be moved into it.
-jk_tx_rec() {
+jk_tx_rec() (
+    trap '' INT # see state_lock
     local rc
     [[ ! -e "$JK_TX_FILE" || ( -f "$JK_TX_FILE" && -r "$JK_TX_FILE" ) ]] || return 1
     state_lock || return 1
@@ -680,7 +681,7 @@ jk_tx_rec() {
     rc=$?
     state_unlock
     return "$rc"
-}
+)
 
 # jk_tx_has <folder> — 0 Time Machine's mark is on it, 1 it is not, 2 unknown
 jk_tx_has() {

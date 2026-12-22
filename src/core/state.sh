@@ -36,6 +36,9 @@ file_write() {
 # left by a macopt that is gone (Ctrl-C, crash), or older than 10 s, is
 # removed, by one waiter at a time (.lock.break) that checks it again first.
 # 1 after about 7 s, or at once when the folder cannot be written.
+# history_add, saved_set and saved_del run in a subshell that ignores Ctrl-C
+# (macopt itself still hears it): the terminal sends it to every command of a
+# write, which could leave the lock behind, or an empty file with rc 0.
 state_lock() {
     local lock="$STATE_DIR/.lock" i
     [[ -d "$STATE_DIR" ]] || mkdir -p -m 700 "$STATE_DIR" 2>/dev/null || return 1
@@ -99,7 +102,8 @@ config_write_lang() {
 
 # ---------------------------------------------------------------- history
 # One line per run: <epoch> TAB <item key> TAB <action key> TAB <exit code>
-history_add() { # history_add <item key> <action key> <exit code>
+history_add() ( # history_add <item key> <action key> <exit code>
+    trap '' INT # see state_lock
     local line rc
     # An unreadable file would be replaced by just the new line.
     [[ ! -e "$STATE_HISTORY" || -r "$STATE_HISTORY" ]] || return 1
@@ -112,7 +116,7 @@ history_add() { # history_add <item key> <action key> <exit code>
     rc=$?
     state_unlock
     return "$rc"
-}
+)
 
 # history_keep — the lines that stay when one is added: the newest ones and,
 # of the older ones, each item's last Apply or Undo that worked, by which
@@ -135,19 +139,26 @@ history_lines() {
 # ---------------------------------------------------------------- saved values
 # The value a setting had before macopt changed it, so it can be put back.
 # <key> TAB <value>; both limited to [A-Za-z0-9_.-].
-saved_get() { # saved_get <key> — prints the value; 1 when absent or malformed
+# saved_get <key> — prints the value and leaves it in SAVED_VAL; 1, and "" there,
+# when absent or malformed. What forgets a value it finds absent or unusable
+# goes by SAVED_VAL, not by a $( ): in an action a Ctrl-C ends the $( ) and not
+# macopt, and its empty answer would pass for an absent value.
+saved_get() {
     local k v
+    SAVED_VAL=""
     [[ -f "$STATE_SAVED" ]] || return 1
     while IFS=$'\t' read -r k v || [[ -n "$k" ]]; do
         [[ "$k" == "$1" ]] || continue
         [[ "$v" =~ ^[A-Za-z0-9_.-]+$ ]] || return 1
+        SAVED_VAL="$v"
         printf '%s' "$v"
         return 0
     done < "$STATE_SAVED"
     return 1
 }
 
-saved_set() { # saved_set <key> <value>
+saved_set() ( # saved_set <key> <value>
+    trap '' INT # see state_lock
     local rc
     [[ "$1" =~ ^[A-Za-z0-9_.-]+$ && "$2" =~ ^[A-Za-z0-9_.-]+$ ]] || return 1
     # Unreadable: stop, rather than write a file missing the other keys.
@@ -160,9 +171,10 @@ saved_set() { # saved_set <key> <value>
     rc=$?
     state_unlock
     return "$rc"
-}
+)
 
-saved_del() { # saved_del <key>
+saved_del() ( # saved_del <key>
+    trap '' INT # see state_lock
     local rc
     [[ -f "$STATE_SAVED" ]] || return 0
     [[ -r "$STATE_SAVED" ]] || return 1
@@ -171,7 +183,7 @@ saved_del() { # saved_del <key>
     rc=$?
     state_unlock
     return "$rc"
-}
+)
 
 saved_others() { # every well-formed line except <key>
     [[ -f "$STATE_SAVED" ]] || return 0

@@ -120,16 +120,11 @@ task_run() {
     (( ACT_BATCH == 1 && TASK_STOP == 1 && ACT_RAN == 0 )) && return 130
     ACT_RAN=1
 
-    # Stopping a delete or an install halfway is worse than finishing it:
-    # from here until the action ends (act_trap_end), Ctrl-C only says to
-    # quit once it has. The step runs in a process group of its own (set
-    # -m), so the terminal's Ctrl-C does not reach it either, also when it
-    # would catch it (node, docker). The same without colours.
-    if (( ACT_TRAP == 0 )); then
-        ACT_INT=$(trap -p INT)
-        ACT_TRAP=1
-        trap 'TASK_STOP=1' INT
-    fi
+    # Stopping a delete or an install halfway is worse than finishing it, so
+    # Ctrl-C waits. The step runs in a process group of its own (set -m), so
+    # the terminal's Ctrl-C does not reach it either, also when it would catch
+    # it (node, docker). The same without colours.
+    act_trap_start
     # Bash 3.2 can warn "child setpgid ... Operation not permitted" when the
     # step started first: not to the screen, where it cut into the status line.
     set -m
@@ -166,7 +161,10 @@ task_run() {
                 "$C_MUTED" "${stop:-$text}" "$C_RESET"
         fi
         i=$(( i + 1 ))
-        sleep 0.08
+        # Not in the foreground: bash 3.2 drops a Ctrl-C that comes just as a
+        # command it waits for ends, but never one that comes during `wait`.
+        sleep 0.08 &
+        wait "$!"
     done
     wait "$TASK_PID"
     rc=$?
@@ -195,6 +193,15 @@ task_stopped() {
     (( TASK_STOP == 1 )) || return 1
     printf '%s\n' "$(t K_task_left)" >> "$TASK_ERR"
     return 0
+}
+
+# act_trap_start — from here until the action ends (act_trap_end), Ctrl-C only
+# says to quit once it has.
+act_trap_start() {
+    (( ACT_TRAP == 0 )) || return 0
+    ACT_INT=$(trap -p INT)
+    ACT_TRAP=1
+    trap 'TASK_STOP=1' INT
 }
 
 # act_trap_end — the action is over: Ctrl-C quits at once again.
