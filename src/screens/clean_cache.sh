@@ -734,15 +734,19 @@ dc_read() {
     [[ "$p" == /* ]] && p="$p/_cacache" || p=""
     dc_row 0 npm "$rc" "$p"
 
-    dc_tool pnpm; rc=$?; p=""
-    (( rc == 0 )) && p=$(dc_pnpm store path 2>/dev/null | tail -n 1)
-    [[ "$p" == /* ]] || p=""
-    dc_row 1 pnpm "$rc" "$p"
+    # Not for Quick optimize, which never offers these two: measuring a big
+    # pnpm store takes seconds.
+    if [[ "${1:-}" != qo ]]; then
+        dc_tool pnpm; rc=$?; p=""
+        (( rc == 0 )) && p=$(dc_pnpm store path 2>/dev/null | tail -n 1)
+        [[ "$p" == /* ]] || p=""
+        dc_row 1 pnpm "$rc" "$p"
 
-    dc_tool go; rc=$?; p=""
-    (( rc == 0 )) && p=$(dc_in env GOTOOLCHAIN=local go env GOMODCACHE 2>/dev/null | tail -n 1)
-    [[ "$p" == /* ]] || p=""
-    dc_row 2 go "$rc" "$p"
+        dc_tool go; rc=$?; p=""
+        (( rc == 0 )) && p=$(dc_in env GOTOOLCHAIN=local go env GOMODCACHE 2>/dev/null | tail -n 1)
+        [[ "$p" == /* ]] || p=""
+        dc_row 2 go "$rc" "$p"
+    fi
 
     dc_tool brew; rc=$?; p=""
     (( rc == 0 )) && p=$(dc_in env HOMEBREW_NO_AUTO_UPDATE=1 brew --cache 2>/dev/null | tail -n 1)
@@ -765,9 +769,9 @@ dc_read() {
         (( $? == 2 )) && DC_PT[5]=1
     fi
 
-    # Quick optimize offers none of the rows below: it does not ask them.
+    # Nor does Quick optimize offer any of the rows below: it does not ask them.
     if [[ "${1:-}" == qo ]]; then
-        for (( rc = 6; rc <= 9; rc++ )); do
+        for rc in 1 2 6 7 8 9; do
             DC_P[rc]=""; DC_K[rc]=""; DC_PT[rc]=0; DC_WHY[rc]="qo"
         done
         return 0

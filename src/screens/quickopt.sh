@@ -161,9 +161,9 @@ qo_scan_fw() {
 
 # 7. Developer caches: npm's cache and Xcode DerivedData (both emptied, so
 # their size is what goes), Homebrew when its own dry run lists something,
-# unavailable simulators when simctl lists one. pnpm and Go stay on
-# Cleanup › Developer caches; so do uv, bun, Hugging Face and Docker, which
-# are not even asked here (dc_read qo). brew's dry run and simctl's list
+# unavailable simulators when simctl lists one. pnpm, Go, uv, bun, Hugging
+# Face and Docker stay on Cleanup › Developer caches and are not even asked
+# here (dc_read qo). brew's dry run and simctl's list
 # may each take minutes (a big Cellar, a cold CoreSimulator: a CI runner
 # once kept this screen on "Looking at this Mac..." for over 3 minutes):
 # QO_DEV_LIMIT seconds each, then the row is left to Developer caches, and
