@@ -552,7 +552,7 @@ K_nvram_as="Máy chip Apple không có tổ hợp phím reset NVRAM; Option-Comm
 K_nvram_intel="Bật máy và giữ ngay Option-Command-P-R; thả ra sau khoảng 20 giây."
 K_smc_when="Apple cho biết hầu như không cần làm việc này; với máy Intel, nó có thể giúp khi pin không sạc, máy không bật, quạt chạy mạnh, máy nóng bất thường hoặc camera không hoạt động (Apple 102605). macopt chỉ hướng dẫn, không tự làm gì."
 K_sec_boot="Khởi động an toàn"
-K_fix_boot="Bảo mật khởi động không ở mức Full Security nên phần mềm hệ thống cũ hoặc chưa ký có thể nạp. Nếu không cố ý, hãy chọn Full Security trong Recovery › Startup Security Utility."
+K_fix_boot="Bảo mật khởi động không ở mức “Bảo mật đầy đủ” (Full Security) nên phần mềm hệ thống cũ hoặc chưa ký có thể nạp. Nếu không cố ý, hãy chọn mức này trong Recovery › Startup Security Utility."
 
 # ---------------------------------------------------------------- network
 K_it_netq_d="Tốc độ và độ phản hồi, khoảng 20 giây"
