@@ -1319,11 +1319,13 @@ un_try() {
 # With no app path and no name (the app is already deleted) only the files
 # named after the bundle ID, never the containers: another app of the same
 # developer can share them (docs/research/verification/deleted_app_files.md).
-un_collect() { # un_collect <app path> <name> <id>
+un_collect() { # un_collect <app path> <name> <id> [more] — "more" adds to the list
     local a="$1" n="$2" id="$3" L="$HOME/Library" kb f s sys
-    cf_list_reset
-    UN_SEEN=" "
-    UN_SYS=()
+    if [[ -z "${4:-}" ]]; then
+        cf_list_reset
+        UN_SEEN=" "
+        UN_SYS=()
+    fi
     if [[ -n "$a" ]]; then
         kb=$(cl_kb "$a")
         cf_add "$a" "$(cf_show "$a")" "$kb" "$(t K_un_app) $G_SEP $(cl_size "$kb")"
@@ -1529,11 +1531,13 @@ un_gone_sys() {
 # un_gone_scan — UN_G_ID/UN_G_W/UN_G_M: the IDs under ~/Library that nothing
 # uses (un_gone_filter), the folders they are in, and a mark when an
 # installed app has the same first two parts (com.example.). Never Apple's,
-# app groups, local or printing IDs. UN_G_DENY: folders macOS did not let
-# the terminal read. 1 when what is installed or running could not be read.
+# app groups, local or printing IDs. UN_G_SP: the other spellings of the ID
+# that were found (Com.Example.App): on a case-sensitive disk each one names
+# files of its own. UN_G_DENY: folders macOS did not let the terminal read.
+# 1 when what is installed or running could not be read.
 un_gone_scan() {
-    local L="$HOME/Library" e d x f n raw keep id w v ids=()
-    UN_G_ID=(); UN_G_W=(); UN_G_M=(); UN_G_DENY=()
+    local L="$HOME/Library" e d x f n raw keep id w sp v ids=()
+    UN_G_ID=(); UN_G_W=(); UN_G_M=(); UN_G_SP=(); UN_G_DENY=()
     raw=""
     for e in "${UN_G_DIRS[@]}"; do
         d="${e%|*}"; x="${e#*|}"
@@ -1550,21 +1554,22 @@ un_gone_scan() {
             raw+="$n"$'\t'"$d"$'\n'
         done < <(find -P "$L/$d" -mindepth 1 -maxdepth 1 ! -type l -name "*$x" -print0 2>/dev/null)
     done
-    # One line per ID whatever its case: "<id>\t<folder>, <folder>"
+    # One line per ID whatever its case: "<id>\t<folder>, <folder>\t<Id> <ID>"
     raw=$(printf '%s' "$raw" | awk -F '\t' '
         { lc = tolower($1) }
         lc ~ /^(com\.apple|group|systemgroup|local|org\.cups)\./ { next }
         !(lc in w) { o[++n] = lc; id[lc] = $1; w[lc] = $2; next }
         index(", " w[lc] ", ", ", " $2 ", ") == 0 { w[lc] = w[lc] ", " $2 }
-        END { for (i = 1; i <= n; i++) print id[o[i]] "\t" w[o[i]] }' | sort -f)
+        index(" " id[lc] sp[lc] " ", " " $1 " ") == 0 { sp[lc] = sp[lc] " " $1 }
+        END { for (i = 1; i <= n; i++) print id[o[i]] "\t" w[o[i]] "\t" sp[o[i]] }' | sort -f)
     [[ -n "$raw" ]] || return 0
-    while IFS=$'\t' read -r id w; do ids[${#ids[@]}]="$id"; done <<< "$raw"
+    while IFS=$'\t' read -r id w sp; do ids[${#ids[@]}]="$id"; done <<< "$raw"
     un_gone_apps
     keep=$(un_gone_filter "${ids[@]}") || return 1
     keep=$'\n'"$keep"$'\n'
-    while IFS=$'\t' read -r id w; do
+    while IFS=$'\t' read -r id w sp; do
         [[ "$keep" == *$'\n'"$id"$'\n'* ]] || continue
-        UN_G_ID[${#UN_G_ID[@]}]="$id"; UN_G_W[${#UN_G_W[@]}]="$w"
+        UN_G_ID[${#UN_G_ID[@]}]="$id"; UN_G_W[${#UN_G_W[@]}]="$w"; UN_G_SP[${#UN_G_SP[@]}]="$sp"
         v=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]' | cut -d. -f1-2).
         if [[ $'\n'"$UN_G_APPS" == *$'\n'"$v"* ]]; then
             UN_G_M[${#UN_G_M[@]}]="$(t K_un_g_vendor)"
@@ -1597,11 +1602,12 @@ un_g_recheck() { # right before the Trash: still no app, nothing running with th
 }
 
 un_gone_id() { # un_gone_id <index in UN_G_ID>
-    local k
+    local k sp
     UN_CUR_NAME="${UN_G_ID[$1]}"; UN_CUR_ID="${UN_G_ID[$1]}"; UN_CUR_APP=""
     act_open ""
     cf_wait
     un_collect "" "" "$UN_CUR_ID"
+    for sp in ${UN_G_SP[$1]}; do un_collect "" "" "$sp" more; done   # an ID has no spaces
     if (( ${#CF_P[@]} == 0 )); then
         act_cancel "$(printf "$(t K_un_g_gone)" "$UN_CUR_ID")"
         return 0
