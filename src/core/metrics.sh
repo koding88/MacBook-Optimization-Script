@@ -168,23 +168,45 @@ top_apps() {
 # ---------------------------------------------------------------- GPU
 # One row per accelerator: model, cores (Apple silicon), busy %, memory in use.
 # Intel names the busy key "GPU Activity(%)" on some GPUs and can pass 100.
+# Only Apple's accelerators carry a model. For the others (Intel Macs) it is
+# that of the PCI device whose ID the driver lists ("0x<device><vendor>"),
+# each device for one GPU; when no ID fits, the maker, from the driver's class.
 gpu_read() {
-    local i=0 m c u mem
+    local i=0 m c u mem k ids nameless=""
     GPU_MODEL=(); GPU_CORES=(); GPU_BUSY=(); GPU_MEM=()
     # "|" separated: with a whitespace IFS, empty fields would collapse.
-    while IFS='|' read -r m c u mem; do
+    while IFS='|' read -r m c u mem k ids; do
         [[ "$u" =~ ^[0-9]+$ ]] && (( u > 100 )) && u=100
         GPU_MODEL[i]="$m"; GPU_CORES[i]="$c"; GPU_BUSY[i]="$u"; GPU_MEM[i]="$mem"
+        [[ -n "$m" ]] || nameless+="$i|$k|$ids"$'\n'
         i=$(( i + 1 ))
     done < <(ioreg -rc IOAccelerator -d1 2>/dev/null | awk '
-        function flush() { if (seen) printf "%s|%s|%s|%s\n", m, c, u, mem; seen=1; m="";c="";u="";mem="" }
-        /^\+-o/ { flush() }
+        function flush() { if (seen) printf "%s|%s|%s|%s|%s|%s\n", m, c, u, mem, k, ids; seen=1; m="";c="";u="";mem="";k="";ids="" }
+        /^\+-o/ { flush(); s=$0; sub(/.*<class /, "", s); sub(/[,>].*/, "", s); k=s }
+        /"IOPCI(Primary)?Match" = / { s=$0; sub(/.*= /, "", s); ids=ids tolower(s) }
         /"model" = / { s=$0; sub(/.*"model" = /, "", s); gsub(/[<>"|]/, "", s); m=s }
         /"gpu-core-count" = / { s=$0; sub(/.*= /, "", s); c=s }
         /"Device Utilization %"=/ { s=$0; sub(/.*"Device Utilization %"=/, "", s); sub(/[^0-9].*/, "", s); u=s }
         /"GPU Activity\(%\)"=/ { if (u == "") { s=$0; sub(/.*"GPU Activity\(%\)"=/, "", s); sub(/[^0-9].*/, "", s); u=s } }
         /"In use system memory"=/ { s=$0; sub(/.*"In use system memory"=/, "", s); sub(/[^0-9].*/, "", s); mem=s }
         END { flush() }')
+    [[ -n "$nameless" ]] || return 0
+    while IFS='|' read -r i m; do GPU_MODEL[i]="$m"; done < <(
+        { printf '%s' "$nameless"; ioreg -rc IOPCIDevice -d1 2>/dev/null; } | awk -F'|' '
+        # "<ef670000>", low byte first -> "67ef"
+        function id(s) { sub(/.*</, "", s); return substr(s, 3, 2) substr(s, 1, 2) }
+        /^[0-9]+\|/ { n++; at[n] = $1; k[n] = $2; ids[n] = $3; next }
+        /^\+-o/ { p++ }
+        /"device-id" = </ { dev[p] = id($0) }
+        /"vendor-id" = </ { ven[p] = id($0) }
+        /"model" = <"/ { s = $0; sub(/.*"model" = /, "", s); gsub(/[<>"|]/, "", s); model[p] = s }
+        END {
+            for (a = 1; a <= n; a++) {
+                m = k[a] ~ /^(Intel|AppleIntel|Gen[0-9])/ ? "Intel" : k[a] ~ /^(AMD|ATI)/ ? "AMD" : k[a] ~ /^(NV|nv)/ ? "NVIDIA" : ""
+                for (j = 1; j <= p; j++) if (model[j] != "" && index(ids[a], "0x" dev[j] ven[j])) { m = model[j]; model[j] = ""; break }
+                print at[a] "|" m
+            }
+        }')
 }
 
 # ---------------------------------------------------------------- memory
