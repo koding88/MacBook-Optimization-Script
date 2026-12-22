@@ -3,7 +3,9 @@
 # the accelerator. On an Intel Mac it is that of the PCI device whose ID the
 # driver lists, or else the maker of the driver; text cut from public ioreg
 # dumps of Intel Macs. Mac slow or hot: "quit and open it again" is said of an
-# app, not of a part of macOS or a background tool.
+# app, not of a part of macOS or a background tool. CPU: the cores of an Intel
+# Mac in the language chosen now. The names of a Wi-Fi network and of a process
+# cannot write control characters to the terminal.
 
 . tests/fake.sh
 
@@ -63,7 +65,7 @@ check "Apple silicon: the accelerator's own name" \
 check "Apple silicon: no second search" eq "$(grep -c IOPCIDevice "$CALLS")" 3
 
 # ---- Mac slow or hot, from top's second sample and the paths ps gives
-fake top 'cat "$CASE_OUT/top"'
+fake top 'cat "$CASE_OUT/${TOP:-top}"'
 fake ps 'cat "$CASE_OUT/ps.$PS"'
 { printf 'Load Avg: 9.00, 8.00, 7.00 \nCPU usage: 80.0%% user, 10.0%% sys, 10.0%% idle \nPID    %%CPU COMMAND\n'
   printf '%-6s %-4s %-16s\n' 101 97.0 syspolicyd 102 90.0 loginwindow 103 80.0 node 104 70.0 "Chat Box Helper" 105 60.0 com.apple.WebKit; } > "$CASE_OUT/top"
@@ -87,3 +89,40 @@ check "busy program outside an app: the same" has "$known" "node 80.0% $TOOL"
 check "busy app, or its helper: quit and open it again" has "$known" "Chat Box Helper 70.0% $APP"
 check "busy web page: an app's, though its program is a part of macOS" has "$known" "com.apple.WebKit.WebContent 60.0% $APP"
 check "a process ps no longer knows: no advice to quit it" has "$gone" "Chat Box Helper 70.0% $TOOL"
+
+printf 'Load Avg: 9.00, 8.00, 7.00 \nPID    %%CPU COMMAND\n101    97.0 R               \n102    9.0  top             \n103    8.0  node            \n' > "$CASE_OUT/top.r"
+out=$(PS=gone TOP=top.r app 'top_read cpu; echo "${TOP_CMD[*]}"' < /dev/null)
+check "a program with a one-letter name is listed" eq "$out" "R node"
+
+# ---- names from outside: control characters shown as "?", letters kept; the
+# cores of an Intel Mac follow a change of language. The awk of macOS 10.15 and
+# 11 tests single bytes: in a UTF-8 locale its [[:cntrl:]] is also true of the
+# bytes 80-9F, which are parts of letters. This one does the same.
+cat > "$FAKE/awk" <<'AWK'
+#!/bin/bash
+[[ "${LC_ALL:-}" == C ]] || { set -- "${@//\[\[:cntrl:\]\]/[[:cntrl:]\200-\237]}"; export LC_ALL=C; }
+exec /usr/bin/awk "$@"
+AWK
+chmod 755 "$FAKE/awk"
+export CTL=$'\033]0;x\007\302\2332J'   # the last one is U+009B, of two bytes
+fake ps 'printf "  101 /usr/local/bin/Đường 中文%s\n" "$CTL"'
+fake route 'printf "  gateway: 192.0.2.1\n  interface: en0\n"'
+fake networksetup 'printf "Hardware Port: Wi-Fi\nDevice: en0\n"'
+fake ipconfig '[[ "$1" == getsummary ]] && printf "  SSID : Café 中文%s\n" "$CTL"'
+fake netstat 'exit 0'
+fake sysctl '
+case "$*" in
+    "-n machdep.cpu.brand_string") echo "Intel(R) Core(TM) i7" ;;
+    "-n hw.physicalcpu") echo 6 ;;
+    "-n hw.logicalcpu") echo 12 ;;
+    *) exit 1 ;;
+esac'
+printf 'WIFI\n    Power                : On [On]\n    SSID                 : Café 中文%s\n' "$CTL" > "$CASE_OUT/wdutil"
+out=$(app 'CUR_G=6; PLAT_ARCH=intel; net_read; mon_net_draw_basic; wf_parse "$CASE_OUT/wdutil"; wf_draw
+    for l in vi en; do i18n_load $l; cpu_read; mon_cpu_draw; done' < /dev/null)
+check "Wi-Fi name in Network and Wi-Fi diagnostics: cleaned, accents and Chinese kept" \
+    eval '[[ $(grep -cE "^  Wi-Fi +Café 中文\?]0;x\?\?2J$" <<< "$out") == 2 ]]'
+check "CPU, process name: cleaned as well" eval 'grep -qE "%  Đường 中文\?]0;x\?\?2J$" <<< "$out"'
+check "cores: in Vietnamese, then in English" eval '[[ $(grep -cE "^  (Nhân +6 nhân, 12 luồng|Cores +6 cores, 12 threads)$" <<< "$out") == 2 ]]'
+
+check "nothing but reads" eval '! grep -vE "^(ioreg -rc |top -l 2 |ps -o pid=,comm= |route -n get |ipconfig get|networksetup -listallhardwareports$|netstat -ibn |sysctl -n )" "$CALLS"'

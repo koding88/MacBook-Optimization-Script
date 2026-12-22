@@ -7,7 +7,8 @@
 # since each process started), the pid split at the last dot. A value macopt
 # does not understand is left out; no sample, no list; a sample with no row
 # macopt can read says so. Five rows at most, long names cut to the width,
-# control characters shown as "?".
+# control characters shown as "?". A name that top or nettop cut inside a
+# letter hides neither its process nor the list.
 # Research: docs/research/verification/top_processes.md.
 
 . tests/fake.sh
@@ -22,8 +23,11 @@ cat "$CASE_OUT/top.$o" 2>/dev/null || exit 1'
 fake nettop 'cat "$CASE_OUT/nettop" 2>/dev/null || { echo "nettop: refused" >&2; exit 1; }'
 
 ODD="Trình duyệt 中文 l'ami"
-# A name holding an escape sequence and a tab: shown as "c?[31mx?y".
-CTL=$'c\033[31mx\ty'
+# A name holding an escape sequence, a tab and U+009B, a control character of
+# two bytes: shown as "c?[31mx??y".
+CTL=$'c\033[31mx\t\302\233y'
+# top keeps 16 bytes of a name and nettop 15: this one ends inside its "ắ".
+CUT=$'Ứng dụng nh\xe1'
 cat > "$CASE_OUT/ps" <<PS
   101 /Applications/Chat Box.app/Contents/MacOS/Chat Box
   102 /Applications/Chat Box.app/Contents/Frameworks/Chat Box Helper (Renderer).app/Contents/MacOS/Chat Box Helper (Renderer)
@@ -55,7 +59,7 @@ power_out() {
     printf '%s\nPID    POWER IDLEW COMMAND         \n' "$HEAD"
     printf '%-6s %-5s %-5s %-16s\n' \
         501 50.0 0 top \
-        201 30.0 6 browser \
+        201 30.0 6 "$CUT" \
         102 20.5 10+ "Chat Box Helper" \
         301 12.0 2 sampled \
         101 10.0 4 "Chat Box" \
@@ -73,7 +77,7 @@ power_out > "$CASE_OUT/top.power"
     printf '%s\nPID    MEM    COMMAND         \n' "$HEAD"
     printf '%-6s %-6s %-16s\n' \
         101 1251M "Chat Box" \
-        201 1G browser \
+        201 1G "$CUT" \
         102 512M+ "Chat Box Helper" \
         301 300M- sampled \
         103 2048K "Chat Box Helper" \
@@ -98,6 +102,7 @@ p5.11,50,0,
 $CTL.14,40000,0,
 idle.5,0,0,
 p6.12,20,0,
+$CUT.15,30,0,
 bad.6,x,1,
 $ODD.88,1000,0,
 p7.13,10,0,
@@ -122,7 +127,7 @@ check "energy: a process outside a bundle keeps its own name" eval 'grep -qE "^ 
 check "energy: a process ps no longer knows keeps top's name" eval 'grep -qE "^ +9\.0 +10\.0/s  gone$" <<< "$out"'
 check "energy: the five highest of eight apps, in order" eval '[[ "$(grep -E "/s  " <<< "$out" | sed -E "s/^ +([0-9.]+) .*/\1/" | tr "\n" " ")" == "35.5 30.0 12.0 9.0 2.0 " ]]'
 check "energy: control characters in a path shown as ?, no escape byte" \
-    eval 'grep -qE "^ +2\.0 +0\.0/s  c\?\[31mx\?y$" <<< "$out" && ! grep -q $'"'"'\033'"'"' <<< "$out"'
+    eval 'grep -qE "^ +2\.0 +0\.0/s  c\?\[31mx\?\?y$" <<< "$out" && ! grep -q $'"'"'\033'"'"' <<< "$out"'
 check "energy: top itself and a value macopt does not know left out" \
     eval '! grep -qE "  (top|weird)$|50\.0" <<< "$out"'
 check "energy: the note says per app, CPU only, per second" eval 'tr "\n" " " <<< "$out" | grep -qE "not the GPU\. .*woke the CPU +from idle"'
@@ -131,7 +136,7 @@ power_out 1 > "$CASE_OUT/top.power"
 out=$(awake)
 check "energy: one sample only (no delta): no list, no zeros" \
     eval '! grep -qF "Using the most energy" <<< "$out" && ! grep -qF "/s  " <<< "$out" && ! grep -qF "woke the CPU" <<< "$out"'
-rm -f "$CASE_OUT/top.power"
+rm -f "${CASE_OUT:?}/top.power"
 out=$(awake)
 check "energy: top fails: no list" eval '! grep -qF "Using the most energy" <<< "$out"'
 # Both samples, but no row macopt can read: said so, not "Nothing".
@@ -148,8 +153,10 @@ printf 'invalid stat: idlew\ninvalid argument for -stats: pid,power,idlew,comman
 out=$(awake)
 check "energy: a top without IDLEW: no list, no zeros" eval '! grep -qF "Using the most energy" <<< "$out" && ! grep -qF "/s  " <<< "$out"'
 power_out > "$CASE_OUT/top.power"
-app 'cpu_read' < /dev/null > /dev/null
+printf 'PID    %%CPU COMMAND\n201    97.0 %s   \n1201   60.0 node\n' "$CUT" > "$CASE_OUT/top.cpu"
+out=$(app 'cpu_read; printf "%s|" "${TOP_CMD[@]}"' < /dev/null)
 check "CPU: the same top call as before" called '^top -l 2 -n 6 -s 1 -o cpu -stats pid,cpu,command$'
+check "CPU: a process whose name top cut inside a letter is listed" eq "$out" "browser|node|"
 
 # ---- memory per app
 : > "$CALLS"
@@ -166,7 +173,7 @@ check "memory: the five highest of eight, in order" \
     eval '[[ "$(grep -E "B  " <<< "$out" | sed -E "s/^ +[0-9.]+ [KMG]?B  //" | tr "\n" "|")" == "Chat Box (3)|$ODD|konly|sampled|node (2)|" ]]'
 check "memory: unknown unit or none left out" eval '! grep -qE "odd|nounit" <<< "$out"'
 check "memory: the note says footprint per app" eval 'grep -qF "memory footprint" <<< "$out"'
-rm -f "$CASE_OUT/top.mem.bak"; mv "$CASE_OUT/top.mem" "$CASE_OUT/top.mem.bak"
+rm -f "${CASE_OUT:?}/top.mem.bak"; mv "$CASE_OUT/top.mem" "$CASE_OUT/top.mem.bak"
 check "memory: top fails: said so, no list" eval 'mem | grep -qF "gave no reading"'
 printf '%s\nPID    MEM    COMMAND\n101 12Q odd\n102 77 nounit\n' "$HEAD" > "$CASE_OUT/top.mem"
 check "memory: no row readable: said so, no list" \
@@ -193,9 +200,9 @@ check "network: nettop asked for two delta samples, numbers only" \
 check "network: the second block, pid cut at the last dot" \
     eval 'grep -qE "^ +2\.5 KB/s +149\.7 KB/s  com\.apple\.Web\.Kit$" <<< "$out"'
 check "network: order by bytes moved" \
-    eval '[[ "$(grep -E "B/s  " <<< "$out" | sed -E "s/.*B\/s  //" | tr "\n" "|")" == "com.apple.Web.Kit|c?[31mx?y|Chat Box H|$ODD|a,b,c|" ]]'
+    eval '[[ "$(grep -E "B/s  " <<< "$out" | sed -E "s/.*B\/s  //" | tr "\n" "|")" == "com.apple.Web.Kit|c?[31mx??y|Chat Box H|$ODD|a,b,c|" ]]'
 check "network: control characters shown as ?, no escape byte" \
-    eval 'grep -qE "^ +40\.0 KB/s +0 B/s  c\?\[31mx\?y$" <<< "$out" && ! grep -q $'"'"'\033'"'"' <<< "$out"'
+    eval 'grep -qE "^ +40\.0 KB/s +0 B/s  c\?\[31mx\?\?y$" <<< "$out" && ! grep -q $'"'"'\033'"'"' <<< "$out"'
 check "network: the first block (totals since start) never shown" eval '! grep -qE "kernel_task|5\.0 MB" <<< "$out"'
 check "network: idle and unreadable rows left out" eval '! grep -qE "idle|bad" <<< "$out"'
 check "network: column heads" eval 'grep -qE "^ +Download +Upload$" <<< "$out"'
@@ -213,7 +220,7 @@ check "network: no row readable: said so, no list" \
     eval '[[ "$(net)" == *"could not read"* && "$(net)" != *"No process sent"* ]]'
 printf ',bytes_in,bytes_out,\nx.1,5,5,\n' > "$CASE_OUT/nettop"
 check "network: one block only: no list" eval 'net | grep -qF "gave no reading"'
-rm -f "$CASE_OUT/nettop"
+rm -f "${CASE_OUT:?}/nettop"
 check "network: nettop refused: no list" eval 'net | grep -qF "gave no reading"'
 check "network: no nettop: no list, not run" eval '[[ "$(app "$NET0; command() { [[ \"\${2:-}\" == nettop ]] && return 1; builtin command \"\$@\"; }; : > \"\$CALLS\"; net_top_read; mon_net_top_draw; grep -q ^nettop \"\$CALLS\" && echo RAN" < /dev/null)" == *"gave no reading"* ]] && ! called "^nettop"'
 
