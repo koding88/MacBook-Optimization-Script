@@ -253,6 +253,17 @@ check "file limit: nothing changed: only what an earlier run kept stays" eq "$(p
 check "file limit: a file that is gone: its record stays" eq "$(part 3 | grep -c "^mf")" 7
 check "file limit: another failure: not put down to SIP" eq "$(grep -c "System Integrity Protection" <<< "$out")" 0
 
+# The file that lowers the limit changes while the question waits: what was
+# shown is not what would go, so nothing goes.
+rm -f "${CASE_OUT:?}/maxfiles"
+out=$(mf 'f="$MF_DAEMONS/com.example.limits.plist"; mf_plist_simple com.example.limits launchctl 1024 2048 > "$f"
+    mf_forget rt.soft rt.hard rt.boot f.name f.label f.soft f.hard f.prog
+    ui_confirm() { mf_plist_simple com.example.limits launchctl 1025 2048 > "$f"; }
+    mf_default; mf_now; mf_scan; mf_target; mf_apply; echo "== "; grep "^mf" "$STATE_SAVED"; grep -c 1025 "$f"' <<< $'\n')
+check "file limit: changed before the y: said, and left alone" \
+    eval '[[ "$out" == *"com.example.limits.plist changed since the scan"* && "$(part 1 | sed 1d)" == 1 ]]'
+rm -f "${CASE_OUT:?}/root/LaunchDaemons/com.example.limits.plist"
+
 # macOS refuses to set the limit (launchctl's own words, too long for the
 # card): said in full, and what the daemon does at the next start.
 out=$(mf 'sudo() { [[ "$*" == *" limit maxfiles "* ]] || { command sudo "$@"; return; }
