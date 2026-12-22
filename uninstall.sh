@@ -13,6 +13,7 @@
 #                           ~/Applications)
 #          --bin-dir DIR    where the command is (default /usr/local/bin)
 set -u
+[[ -n "${HOME:-}" ]] || { unset HOME; export HOME=~; }   # not set: the account's home
 
 APP_ID=com.github.koding88.macopt
 MARK="# macopt command, written by install.sh"
