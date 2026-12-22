@@ -51,12 +51,14 @@ check "no retry: the failure is recorded" eq "$(last_rc K_it_homeperm)" 69
 check "no retry: no sudo" eval '! called "^sudo -n diskutil"'
 out=$(hp hp_run <<< $'y\nRESET\n\n')
 check "nothing to change: says so" eval 'grep -q "Nothing changed at this level" <<< "$out"'
-# The snapshot cannot be written: the reset does not run.
-trap 'chmod 700 "$MACOPT_STATE_DIR" 2>/dev/null' EXIT
-chmod 500 "$MACOPT_STATE_DIR"; : > "$CALLS"
-out=$(hp hp_run <<< $'y\nRESET\n\n')
-chmod 700 "$MACOPT_STATE_DIR"
-check "no snapshot: diskutil not run" eval '! called "diskutil"'
+# The snapshot cannot be written: the reset does not run (root can write it).
+if (( EUID != 0 )); then
+    trap 'chmod 700 "$MACOPT_STATE_DIR" 2>/dev/null' EXIT
+    chmod 500 "$MACOPT_STATE_DIR"; : > "$CALLS"
+    out=$(hp hp_run <<< $'y\nRESET\n\n')
+    chmod 700 "$MACOPT_STATE_DIR"
+    check "no snapshot: diskutil not run" eval '! called "diskutil"'
+fi
 
 # ---- TRIM: one controller, a SATA SSD without TRIM, a hard drive.
 cat > "$CASE_OUT/sata.xml" <<'EOX'
