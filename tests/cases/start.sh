@@ -1,6 +1,8 @@
 # kind: read
-# Before the menu: a HOME that is missing, ends in a slash or is reached
-# through a link. bin/macopt itself only runs with options that end it at once.
+# Start-up and the menu: a HOME that is missing, ends in a slash or is reached
+# through a link; a language that cannot be saved; the height of a long group
+# with a message in it. bin/macopt itself only runs with options that end it at
+# once.
 
 . tests/fake.sh
 
@@ -28,3 +30,35 @@ out=$(app 'H="${CASE_OUT:?}/home"; mkdir -p "$H/real/Library/Caches/com.example.
     cl_rm "${CASE_OUT:?}/home/real/Library/Caches/com.example.app"; echo "rc=$?"' < /dev/null)
 check "HOME through a link, with a slash: a cache can be deleted" eq "$out" "$R"$'\nrc=0'
 check "... and is gone" eval '[[ -d "$R/Library/Caches" && ! -e "$R/Library/Caches/com.example.app" ]]'
+
+# ---------------------------------------------------------------- language
+# ~/.config cannot be written. First start: the lines of bin/macopt that pick
+# the language, with 3 typed; then key L with 2.
+out=$(app 'C="${CASE_OUT:?}/home/.config"; mkdir -p "$C"; chmod 555 "$C"; sleep() { :; }
+    first() { CLI_LANG=""; MENU_MSG=""; eval "$(sed -n "/^CODE=/,/^# At most once a day/p" bin/macopt)"; printf "\nFIRST %s: %s\n" "$MACOPT_LANG" "$MENU_MSG"; }
+    CLI_RESTORE=0; first <<< 3
+    MENU_MSG=""; i18n_change <<< 2; printf "\nL %s: %s\n" "$MACOPT_LANG" "$MENU_MSG"
+    chmod 755 "$C"; first <<< 3
+    chmod 000 "$C/macopt/config"; config_read_lang 2>&1; rm -f "${CASE_OUT:?}/home/.config/macopt/config"
+    i18n_save() { return 1; }; sleep_disabled() { echo 1; }; first <<< 3' < /dev/null)
+said=$(grep -E '^(FIRST|L) ' <<< "$out")
+check "language not saved: said in the menu, in the language chosen" \
+    eq "$(sed -n 1p <<< "$said")" "FIRST zh: 语言未能保存（~/.config/macopt/config）：仅在退出前有效。"
+check "key L: the same" eq "$(sed -n 2p <<< "$said")" "L vi: Chưa lưu được ngôn ngữ (~/.config/macopt/config): chỉ dùng đến khi thoát."
+check "language saved: nothing to say" eq "$(sed -n 3p <<< "$said")" "FIRST zh: "
+check "not saved, and sleep left off: both are said" eq "$(sed -n 4p <<< "$said")" \
+    "$(sed -n 1p <<< "$said") $(sed -n 's/^K_caff_left_on="\(.*\)"$/\1/p' src/i18n/zh.sh)"
+check "a language file that cannot be read: no shell error" eval '! grep -q "Permission denied" <<< "$out"'
+
+# ---------------------------------------------------------------- the menu
+# Rows of a group with 11 items (2) and one with 10 (8) when a one-line message
+# is shown, at 50 columns, where the keys have the least room. Only these two
+# groups are built: the whole menu takes a second.
+out=$(app '. src/core/ui.sh; screen_clear() { :; }; i18n_load vi; COLUMNS=50; theme_width
+    ui_header > "$CASE_OUT/header"; ui_header() { cat "$CASE_OUT/header"; }
+    for i in "${!ITEMS[@]}"; do [[ "${ITEMS[i]}" == [28]"|"* ]] || unset "ITEMS[i]"; done
+    for MENU_AT in 2 8; do
+        MENU_MSG="x: y"; ui_main_menu <<< "" > "$CASE_OUT/menu"
+        echo "$(grep -c "" "$CASE_OUT/menu") rows, $(sed "s/$(printf "\033")\[[0-9;]*m//g" "$CASE_OUT/menu" | grep -cE "^ +[0-9]+  [^ ]") items"
+    done' < /dev/null)
+check "10 or 11 items and a message fit 24 lines" eq "$out" $'24 rows, 11 items\n23 rows, 10 items'
