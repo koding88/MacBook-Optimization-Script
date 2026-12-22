@@ -371,6 +371,7 @@ K_tm_never="Not found"
 K_tm_local="Local snapshots"
 K_tm_note="The date comes from the list Time Machine keeps in its settings, so the backup disk does not need to be connected. If macOS does not let the terminal read those settings, the terminal needs Full Disk Access."
 K_fix_tm_none="No Time Machine backup disk is set up. A backup is the only way back after a dead disk, a theft or a mistake."
+K_fix_tm_never="A backup disk is set up, but no finished backup is recorded. Connect it and let a backup run to its end."
 K_fix_tm_old="The last backup was %s days ago. Connect the backup disk so Time Machine can catch up."
 
 K_ia_ros_yes="Installed"

@@ -23,8 +23,12 @@ tm_last_row() {
         else
             mon_row "$(t K_tm_last)" "$(st "$C_GREEN" "$(printf "$(t K_ago)" "$(fmt_day "$TM_LAST")" "$d")")"
         fi
-    else
+    elif (( TM_RUNNING == 1 )); then
+        # The one running now may be the first.
         mon_row "$(t K_tm_last)" "$(st "$C_MUTED" "$(t K_tm_never)")"
+    else
+        mon_row "$(t K_tm_last)" "$(st "$C_YELLOW" "$(t K_tm_never)")"
+        adv "$C_YELLOW" "$(t K_fix_tm_never)"
     fi
 }
 
