@@ -233,6 +233,14 @@ jobs:
               bin.write_exec_script libexec/"bin/macopt"
             end
 
+            def caveats
+              <<~TEXT
+                Before you remove macopt, press R in it (or run macopt --restore-all)
+                to put its changes back. brew uninstall macopt leaves them, a charge
+                limit too.
+              TEXT
+            end
+
             test do
               assert_match "macopt #{version}", shell_output("#{bin}/macopt --version")
             end
