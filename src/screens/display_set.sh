@@ -87,13 +87,18 @@ rz_modes() {
 # "w h pw ph hz", when it is well formed, not in use, and still in the
 # display's mode list; empty otherwise. A record of the size in use is
 # forgotten: the display is back to it already (in System Settings, say).
+# One 2.0.0 made under the id is only read: it does not say whose it is, and
+# macOS may have given the id to another display since.
 rz_prev() {
-    local k v
+    local k v own=1
     k=$(rz_key "$1")
-    v=$(saved_get "$k") || { k="res.$1"; v=$(saved_get "$k"); } || return 0
+    v=$(saved_get "$k") || { own=0; v=$(saved_get "res.$1"); } || return 0
     [[ "$v" =~ ^[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,5}x[0-9]{1,3}$ ]] || return 0
     v="${v//x/ }"
-    [[ "$v" == "$2" ]] && { saved_del "$k" || true; return 0; }
+    if [[ "$v" == "$2" ]]; then
+        (( own == 1 )) && saved_del "$k"
+        return 0
+    fi
     # shellcheck disable=SC2086
     [[ "$(osascript -l JavaScript "$RZ_JS" check "$1" $v 2>/dev/null)" == found ]] || return 0
     printf '%s' "$v"
@@ -191,15 +196,15 @@ rz_display() {
         if [[ "$REPLY" =~ ^[0123456789]{1,3}$ ]] && (( 10#$REPLY >= 1 && 10#$REPLY <= ${#RZ_M[@]} )); then
             bad=0
             n=$(( 10#$REPLY - 1 ))
-            rz_try "$id" "$name" "$cur" "${RZ_M[n]}" apply
+            rz_try "$id" "$name" "$cur" "${RZ_M[n]}" apply "$prev"
         else
             bad=1
         fi
     done
 }
 
-# rz_try <id> <name> <current> <new> <apply|undo> — say what happens, confirm,
-# then run the trial
+# rz_try <id> <name> <current> <new> <apply|undo> [size offered to put back]
+# — say what happens, confirm, then run the trial
 rz_try() {
     local id="$1" name="$2" cur="$3" new="$4" kind="$5"
     act_open ""
@@ -216,7 +221,7 @@ rz_try() {
     finding "$C_YELLOW" "$(printf "$(t K_rz_how)" "$RZ_WAIT")"
     note "$(t K_rz_fs)"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
-    rz_run "$id" "$cur" "$new" "$kind"
+    rz_run "$id" "$cur" "$new" "$kind" "${6:-}"
 }
 
 rz_alive() { [[ -n "${RZ_PID:-}" ]] && kill -0 "$RZ_PID" 2>/dev/null; }
@@ -250,10 +255,11 @@ rz_now() {
     rz_find "$1" && printf '%s' "${RZ_CUR[RZ_I]}"
 }
 
-# rz_run <id> <current> <new> <apply|undo> — setmode.js applies the new size
-# for itself only; y within RZ_WAIT seconds keeps it, anything else stops it.
+# rz_run <id> <current> <new> <apply|undo> <size offered to put back> —
+# setmode.js applies the new size for itself only; y within RZ_WAIT seconds
+# keeps it, anything else stops it.
 rz_run() {
-    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i key okey orig made=0
+    local id="$1" cur="$2" new="$3" kind="$4" act=K_act_apply dir st ans now i key orig made=0
     [[ "$kind" == undo ]] && act=K_act_undo
     act_open ""
     dir=$(mktemp -d -t macopt) || { act_cancel "$(t K_rz_e_nostart)"; return 0; }
@@ -303,19 +309,16 @@ rz_run() {
 
     case "$ans" in
         y|Y|yes|YES|"$(t K_confirm_yes)")
-            # The record of the size from before macopt (okey): under the
-            # UUID key, else one 2.0.0 made under the id.
+            # The size from before macopt, recorded before the change can stay
+            # (the first time only), so it can be put back even if macopt
+            # stops or the reading below goes wrong: the size offered from a
+            # record under the id (rz_prev), else the size in use.
             key=$(rz_key "$id")
-            okey=$key
-            if ! orig=$(saved_get "$key"); then
-                okey="res.$id"
-                orig=$(saved_get "$okey") || { okey=$key; orig=""; }
-            fi
-            # Recorded before the change can stay (the first time only), so
-            # it can be put back even if macopt stops or the reading below
-            # goes wrong.
+            orig=$(saved_get "$key") || orig=""
             if [[ "$kind" == apply && -z "$orig" ]]; then
-                if saved_set "$key" "${cur// /x}"; then
+                orig="${5:-$cur}"
+                orig="${orig// /x}"
+                if saved_set "$key" "$orig"; then
                     made=1
                 else
                     printf '\n'
@@ -329,12 +332,11 @@ rz_run() {
             sleep 1
             now=$(rz_now "$id")
             if [[ "$st" == kept && "$now" == "$new" ]]; then
-                # Putting the size from before back forgets it.
+                # Putting the size from before back forgets it, also the
+                # record under the ID it was offered from.
                 if [[ "$kind" == undo || "$orig" == "${new// /x}" ]]; then
-                    saved_del "$okey"
-                elif [[ "$okey" != "$key" ]]; then
-                    # Moved from the id to the UUID, which outlives a restart.
-                    saved_set "$key" "$orig" && saved_del "$okey"
+                    saved_del "$key"
+                    [[ "$(saved_get "res.$id")" == "${new// /x}" ]] && saved_del "res.$id"
                 fi
                 # shellcheck disable=SC2086
                 act_result 0 "$act" "$(printf "$(t K_rz_kept)" "$(rz_label $new)")"
