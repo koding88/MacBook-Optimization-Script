@@ -153,7 +153,8 @@ fw_forget() {
     fw_read
     for k in $FW_KEYS; do
         [[ " $1 " == *" $k "* ]] && continue
-        v=$(saved_get "fw.$k") || continue
+        saved_get "fw.$k" > /dev/null || continue
+        v="$SAVED_VAL"
         [[ "$(fw_val "$k")" == "$v" ]] && continue
         case "$k" in
             global|block) keep+=" global block" ;;
@@ -478,6 +479,8 @@ tcp_kept() {
         saved_set tcp.boot "$now" || true
         return 0
     fi
+    # Nor after a Ctrl-C, which may have ended one of these reads (saved_get).
+    (( TASK_STOP == 1 )) && return 0
     saved_del tcp.delayed_ack; saved_del tcp.boot
     return 1
 }

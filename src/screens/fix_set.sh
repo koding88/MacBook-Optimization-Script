@@ -773,7 +773,8 @@ mf_apply() {
     # An undo kept the limits for this boot only (mf.rt.boot): with the files
     # changed again, they are needed after a restart too. Forgotten before
     # the files change: left behind, a restart would drop the limits to undo.
-    if (( rc == 0 )) && boot=$(saved_get mf.rt.boot); then
+    if (( rc == 0 )) && saved_get mf.rt.boot > /dev/null; then
+        boot="$SAVED_VAL"
         task_run "$(t K_ds_s_save)" saved_del mf.rt.boot
         rc=$?
     fi
@@ -859,7 +860,8 @@ mf_undo() {
             rc=$?
         fi
     fi
-    if (( rc == 0 )) && name=$(saved_get mf.f.name); then
+    if (( rc == 0 )) && saved_get mf.f.name > /dev/null; then
+        name="$SAVED_VAL"
         task_run "$(printf "$(t K_mf_s_back)" "$name")" mf_restore_foreign
         rc=$?
     fi
@@ -868,8 +870,8 @@ mf_undo() {
 
     text="$(t K_mf_undone)"
     mf_rt_expire || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
-    s=$(saved_get mf.rt.soft) || s=""
-    h=$(saved_get mf.rt.hard) || h=""
+    saved_get mf.rt.soft > /dev/null; s="$SAVED_VAL"
+    saved_get mf.rt.hard > /dev/null; h="$SAVED_VAL"
     mf_now
     if [[ -z "$s" || -z "$h" || ( "$MF_SOFT" == "$s" && "$MF_HARD" == "$h" ) ]]; then
         mf_forget rt.soft rt.hard rt.boot || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"

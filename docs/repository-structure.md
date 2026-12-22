@@ -172,7 +172,9 @@ ends with `adv_draw`, which prints the "What to do" list.
 To make a change undoable, save the old value with `saved_set` before
 writing, and on undo read it with `saved_get`, check it against the values the
 setting allows, write it back, read it again to confirm, then `saved_del`.
-`src/screens/cleanup.sh` is the reference.
+`src/screens/cleanup.sh` is the reference. An undo that also forgets a value
+it finds missing or unusable takes it from `SAVED_VAL` after `saved_get`, not
+from a `$( )`: a Ctrl-C ends the `$( )`, and nothing read is not nothing kept.
 
 ## Adding an item
 
