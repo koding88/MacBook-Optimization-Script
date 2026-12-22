@@ -100,7 +100,7 @@ spa_scan_rows() {
         while IFS= read -r line; do
             [[ "$line" != "$pdev" ]] && devs+="$i "
             i=$(( i + 1 ))
-        done < <(stat -f %d -- "${dirs[@]}" 2>/dev/null)
+        done < <(printf '%s\0' "${dirs[@]}" | xargs -0 -n 100000 stat -f %d -- 2>/dev/null)
         # A folder that vanished meanwhile shifts the lines: ask one by one.
         if (( i != ${#dirs[@]} )); then
             devs=" "
@@ -121,14 +121,21 @@ spa_scan_rows() {
     # Ctrl-C while du runs: this subshell has no trap of its own otherwise.
     trap 'rm -f "$tmp"; exit 130' INT TERM HUP
     errs=""
-    (( ${#ops[@]} > 0 )) && errs=$(du -skPx -- "${ops[@]}" 2>&1 > "$tmp")
+    # xargs: tens of thousands of names do not fit in one command. du counts a
+    # file with two names (hard links) once per run, so as few runs as fit:
+    # without -n xargs starts one for every 5000 names.
+    (( ${#ops[@]} > 0 )) && errs=$(printf '%s\0' "${ops[@]}" | xargs -0 -n 100000 du -skPx -- 2>&1 > "$tmp")
     # Folders with something unreadable inside: the first part of each path.
-    local bad=$'\n'
+    # What was deleted since it was listed is not unreadable.
+    local bad=$'\n' gone=$'\n' twin=""
     while IFS= read -r line; do
         [[ "$line" == "du: "* ]] || continue
         line="${line#du: }"
-        line="${line%: *}"
-        bad+="${line%%/*}"$'\n'
+        name="${line%: *}"
+        case "$line" in
+            *": No such file or directory") gone+="$name"$'\n' ;;
+            *) bad+="${name%%/*}"$'\n' ;;
+        esac
     done <<< "$errs"
 
     # du prints the operands in order and skips the ones it cannot read.
@@ -147,16 +154,22 @@ spa_scan_rows() {
         done
     done < "$tmp"
     rm -f "$tmp"
+    # Nor does it print a second name of a file it already counted.
+    (( ${#got[@]} < ${#ops[@]} )) \
+        && twin=$'\n'$(find -P . -mindepth 1 -maxdepth 1 ! -type d -links +1 2>/dev/null)$'\n'
 
     for (( i = 0; i < ${#ops[@]}; i++ )); do
         k="${ops[i]}"
+        kb="${got[i]:-?}"
+        [[ "$kb" == "?" && "$gone" == *$'\n'"$k"$'\n'* ]] && continue
+        [[ "$kb" == "?" && "$twin" == *$'\n./'"$k"$'\n'* ]] && kb=0
         if [[ -L "$k" ]]; then line=l
         elif [[ -d "$k" ]]; then line=d
         else line=f
         fi
         j=0
         [[ -n "${got[i]:-}" && "$bad" == *$'\n'"$k"$'\n'* ]] && j=1
-        printf '%s\t%s\t%s\t%s\n' "${got[i]:-?}" "$line" "$j" "$k"
+        printf '%s\t%s\t%s\t%s\n' "$kb" "$line" "$j" "$k"
     done
     while IFS= read -r k; do
         [[ -n "$k" ]] && printf '%s\t%s\t%s\t%s\n' "-" v 0 "$k"
@@ -216,7 +229,7 @@ spa_draw() {
     elif [[ -z "$SPA_ROWS" ]]; then
         note "$(t K_spa_empty)"
     else
-        while IFS="$(printf '\t')" read -r kb type pt name; do
+        while IFS=$'\t' read -r kb type pt name; do
             [[ -n "$name" ]] || continue
             [[ "$kb" =~ ^[0-9]+$ ]] && total=$(( total + kb ))
             [[ "$kb" == "?" ]] && unk=1
