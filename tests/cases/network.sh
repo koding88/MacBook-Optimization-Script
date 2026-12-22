@@ -1,6 +1,7 @@
 # kind: read
 # Network group on fakes: networkQuality's summary in each form macOS prints
-# it, and the blackhole values that the firewall's stealth mode sets.
+# it, the Wi-Fi rows and their advice from wdutil's text, and the blackhole
+# values that the firewall's stealth mode sets.
 
 . tests/fake.sh
 
@@ -26,6 +27,35 @@ fake networkQuality 'cat "$CASE_OUT/nq3"'
 out=$(net 'screen_netq' <<< $'\n')
 check "networkQuality: a line under 60 RPM shows its rating and the advice" \
     eval 'has "$out" "Low (4 RPM)" && has "$out" "$(txt K_nq_low | cut -c1-40)"'
+
+# ---- Wi-Fi: the name macOS hides, what the noise and the security word mean
+# The start of each text looked for (a line wraps at 78 columns).
+eval "$(net 'for k in K_net_ssid_hidden K_st_unknown K_fix_wf_weak K_fix_wf_noise K_fix_wf_24 K_fix_wf_sec K_fix_wf_open K_fix_wf_unk; do
+    printf "%s=%q\n" "$k" "$(t "$k" | cut -c1-40)"; done' < /dev/null)"
+wf() { # wf <name> <security> <signal> <noise> <channel> — the screen's rows and advice
+    printf 'WIFI\n    Power : On [On]\n    SSID : %s\n    RSSI : %s dBm\n    Noise : %s dBm\n    Security : %s\n    Channel : %s (80 MHz, Active)\n' \
+        "$1" "$3" "$4" "$2" "$5" > "$CASE_OUT/wf"
+    bare 'wf_parse "$CASE_OUT/wf"; wf_draw' < /dev/null
+}
+out=$(wf '<redacted>' 'WPA3 Personal' -80 -92 5g48)
+check "Wi-Fi: a name macOS hides is said to be hidden, the other rows stay" \
+    eval 'has "$out" "$K_net_ssid_hidden" && ! has "$out" redacted && has "$out" "WPA3 Personal" && has "$out" "channel 48"'
+check "Wi-Fi: a weak signal in a quiet band is not interference" \
+    eval 'has "$out" "$K_fix_wf_weak" && ! has "$out" "$K_fix_wf_noise" && ! has "$out" "$K_fix_wf_24" && ! has "$out" "5 GHz band"'
+out=$(wf 'Caf'$'\033''e' None -70 -83 2g6)
+check "Wi-Fi: noise over a fair signal is interference, 5 GHz is for 2.4 GHz only" \
+    eval 'has "$out" "$K_fix_wf_noise" && ! has "$out" "$K_fix_wf_weak" && has "$out" "$K_fix_wf_24" && ! has "$out" "5 GHz band"'
+check "Wi-Fi: no encryption reported is said so, not old encryption" \
+    eval 'has "$out" "● None" && has "$out" "$K_fix_wf_open" && ! has "$out" "$K_fix_wf_sec"'
+check "Wi-Fi: control characters in a name are not printed" eval 'has "$out" " Caf" && ! has "$out" $'"'\\033'"
+out=$(wf Home '?' -80 -75 5g48; wf Home 'New Kind' -50 -90 5g48)
+check "Wi-Fi: a security word macopt does not know is not called unsafe" \
+    eval 'has "$out" "  $K_st_unknown" && has "$out" "  New Kind" && has "$out" "$K_fix_wf_unk" && ! has "$out" "$K_fix_wf_sec"'
+check "Wi-Fi: a weak signal and high noise get both" eval 'has "$out" "$K_fix_wf_weak" && has "$out" "$K_fix_wf_noise"'
+out=$(wf Home 'Dynamic WEP' -50 -90 5g48; wf Home 'WPA Personal' -50 -90 5g48)
+check "Wi-Fi: WEP and WPA are old encryption" eq "$(grep -cF -- "$K_fix_wf_sec" <<< "$out")" 2
+check "Wi-Fi: no network, which wdutil calls None, is not a network without encryption" \
+    eq "$(wf None None 0 0 2g1 | tr -s ' ')" " Wi-Fi Not connected"
 
 # ---- TCP settings: blackhole 2 (TCP) and 1 (UDP) come from stealth mode
 fake sysctl 'cat "$CASE_OUT/tcp"'
