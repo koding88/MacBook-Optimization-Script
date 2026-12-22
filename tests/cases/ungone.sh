@@ -86,7 +86,7 @@ KEEP=(
 )
 
 seed() {
-    rm -rf "$H" "$A" "$LIB"
+    rm -rf "${CASE_OUT:?}/home/Ngô's 文件 x" "${CASE_OUT:?}/"{Apps,Lib}
     mkdir -p "$L"
     local p
     for p in "${GONE[@]}" "${KEEP[@]}"; do f "$p"; done
@@ -140,7 +140,7 @@ seed() {
     printf '%s\n' com.apple.finder com.example.lsknown > "$CASE_OUT/ls.apps"
     printf '%s\n' com.apple.finder com.example.running > "$CASE_OUT/lsapp.run"
     printf '%s\n' com.apple.Finder com.example.job.agent > "$CASE_OUT/jobs"
-    rm -f "$CASE_OUT"/{osa.fail,ls.empty,lsapp.fail,jobs.fail,finder.rc}
+    rm -f "${CASE_OUT:?}/"{osa.fail,ls.empty,lsapp.fail,jobs.fail,finder.rc}
     : > "$CALLS"
 }
 scan() { un 'un_gone_scan; echo "rc=$?"; for i in "${!UN_G_ID[@]}"; do printf "%s|%s|%s\n" "${UN_G_ID[i]}" "${UN_G_W[i]}" "${UN_G_M[i]}"; done; printf "deny=%s\n" "${UN_G_DENY[*]-}"' < /dev/null; }
@@ -178,10 +178,7 @@ done
 
 # ---- nothing to list
 seed
-rm -rf "$L"/Caches/Com.Example.Dup "$L"/Preferences/com.example.dup.plist "$L"/Caches/org.vendor.other \
-    "$L"/Cookies/com.example.cookieonly.binarycookies "${GONE[@]}" "$L/Application Support/com.example.gone" \
-    "$L/Caches/com.example.gone" "$L/Saved Application State/com.example.gone.savedState" \
-    "$L/HTTPStorages/com.example.gone" "$L/WebKit/com.example.gone"
+printf '%s\n' com.example.{cookieonly,dup,gone} org.vendor.other >> "$CASE_OUT/ls.apps"   # each an installed app's
 out=$(un screen_uninstall <<< $'d\n\n0\n')
 check "none: says so" eval 'has "$out" "$(txt K_un_g_none)"'
 

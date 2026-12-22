@@ -125,7 +125,7 @@ check "History: Undo, rc 0" eq "$(last_act) $(last_rc K_jk_tx_ra)" "K_act_undo 0
 #    drops the line and leaves the new mark.
 junk jk_build <<< $'3\n1\ny\n\n0\n' > /dev/null
 check "A marked again" eval 'mark "$A" && grep -qF "$A" "$L"'
-rm -rf "$A"; blob "$A/x.bin" 3; touch "$A/.fake-tm-excluded"
+rm -rf "${CASE_OUT:?}/home/dev/app one/node_modules"; blob "$A/x.bin" 3; touch "$A/.fake-tm-excluded"
 out=$(junk jk_build <<< $'3\n0\n0\n')
 row=$(grep -A1 -E "^ +-  ~/dev/app one$" <<< "$out")
 check "made again: listed as another tool's mark, not macopt's" eval \
@@ -134,7 +134,7 @@ check "made again: listed as another tool's mark, not macopt's" eval \
 out=$(junk jk_tx_undo <<< $'\n')
 check "made again: its new mark kept, no removeexclusion" eval 'mark "$A" && ! called "^tmutil removeexclusion"'
 check "made again: line dropped, said so" eval '[[ ! -e "$L" ]] && has "$out" "tmutil removeexclusion with its path"'
-rm -f "$A/.fake-tm-excluded"
+rm -f "${CASE_OUT:?}/home/dev/app one/node_modules/.fake-tm-excluded"
 
 # 8. Lines macopt did not write are never acted on: outside the home folder,
 #    not a build folder, garbage. They are dropped and named.
@@ -160,10 +160,10 @@ check "save failed: said so" eval 'has "$out" "$(txt K_jk_tx_e_save)" && has "$o
 out=$(junk jk_build <<< $'3\n1\ny\n\n0\n')
 check "says 0, no mark: failed, read back" eval 'has "$out" "$(txt K_jk_tx_e_verify)" && [[ "$(last_rc K_jk_tx_ra)" != 0 ]]'
 check "says 0, no mark: no record left" eval '[[ ! -e "$L" ]]'
-rm -f "$CASE_OUT/tmutil.addexclusion.lie"; echo 1 > "$CASE_OUT/tmutil.addexclusion.rc"
+rm -f "${CASE_OUT:?}/tmutil.addexclusion.lie"; echo 1 > "$CASE_OUT/tmutil.addexclusion.rc"
 out=$(junk jk_build <<< $'3\n1\ny\n\n0\n')
 check "tmutil fails: failed, no record" eval '[[ "$(last_rc K_jk_tx_ra)" == 1 && ! -e "$L" ]] && has "$out" "addexclusion failed"'
-rm -f "$CASE_OUT/tmutil.addexclusion.rc"
+rm -f "${CASE_OUT:?}/tmutil.addexclusion.rc"
 
 # 10b. One of two picks fails (tmutil refuses B only): A is marked and
 #      recorded alone, and the card says how many of the picks were done.
@@ -175,7 +175,7 @@ printf '%s\n' '#!/bin/bash' \
 chmod 755 "$FAKE/tmutil"
 printf '%s\n' "$B" > "$CASE_OUT/tmutil.failpath"
 out=$(junk jk_build <<< $'3\n1 2\ny\n\n0\n')
-mv "$CASE_OUT/tmutil.real" "$FAKE/tmutil"; rm -f "$CASE_OUT/tmutil.failpath"
+mv "$CASE_OUT/tmutil.real" "$FAKE/tmutil"; rm -f "${CASE_OUT:?}/tmutil.failpath"
 check "one of two fails: rc 1, A marked and recorded alone, B untouched" eval \
     '[[ "$(last_rc K_jk_tx_ra)" == 1 ]] && mark "$A" && ! mark "$B" && [[ "$(cat "$L")" == "$(id "$A")"$'\''\t'\''"$A" ]]'
 check "one of two fails: says 1 of 2 were left out" eval 'has "$out" "Left out 1 of 2 picked"'
@@ -195,19 +195,19 @@ for l in vi zh; do
         'grep -qF "$(app "i18n_load $l; t K_jk_tx_ra" < /dev/null)" <<< "$out" &&
          app "while IFS= read -r l; do (( \$(vis_width \"\$l\") <= 50 )) || exit 1; done" <<< "$out"'
 done
-rm -f "$CASE_OUT/tmutil.removeexclusion.rc"
+rm -f "${CASE_OUT:?}/tmutil.removeexclusion.rc"
 : > "$CASE_OUT/tmutil.removeexclusion.lie"
 out=$(junk jk_tx_undo <<< $'\n')
 check "removal says 0, mark left: failed, record kept" eval \
     '[[ "$(last_rc K_jk_tx_ra)" == 1 ]] && mark "$A" && grep -qF "$A" "$L" && has "$out" "$(txt K_jk_tx_e_left)"'
-rm -f "$CASE_OUT/tmutil.removeexclusion.lie"
+rm -f "${CASE_OUT:?}/tmutil.removeexclusion.lie"
 junk jk_tx_undo <<< $'\n' > /dev/null
 check "then Undo works" eval '! mark "$A" && [[ ! -e "$L" ]]'
 
 # 12. Changed between the list and the run: nothing marked.
 out=$(junk "jk_bd_roots; jk_bd_scan \"\${JK_ROOTS[@]}\"; CL_PICK=(0); touch \"$A/.fake-tm-excluded\"; jk_tx_apply" <<< $'\n')
 check "marked since the scan: refused" eval 'has "$out" "changed since the scan" && ! grep -qF "$A" "$L" 2>/dev/null'
-rm -f "$A/.fake-tm-excluded"
+rm -f "${CASE_OUT:?}/home/dev/app one/node_modules/.fake-tm-excluded"
 # 12b. Swapped for a link to a folder elsewhere after the scan: refused, and
 #      neither the link nor the folder it points to is marked.
 X="$CASE_OUT/elsewhere/node_modules"
@@ -215,7 +215,7 @@ X="$CASE_OUT/elsewhere/node_modules"
 out=$(junk "jk_bd_roots; jk_bd_scan \"\${JK_ROOTS[@]}\"; CL_PICK=(0); mkdir -p \"${X%/*}\"; mv \"$A\" \"$X\"; ln -s \"$X\" \"$A\"; jk_tx_apply" <<< $'\n')
 check "a link since the scan: refused, no tmutil, nothing marked" eval \
     'has "$out" "changed since the scan" && ! called "^tmutil addexclusion" && ! mark "$X" && [[ ! -e "$L" ]]'
-rm -f "$A"; mv "$X" "$A"
+rm -f "${CASE_OUT:?}/home/dev/app one/node_modules"; mv "$X" "$A"
 
 # 13. Attributes that cannot be read, or tmutil output macopt does not know:
 #     state unknown, nothing numbered.
@@ -223,11 +223,11 @@ rm -f "$A"; mv "$X" "$A"
 out=$(junk jk_build <<< $'3\n\n0\n')
 check "attributes unreadable: unknown, none numbered" eval \
     'has "$out" "$(txt K_jk_tx_st_unk)" && has "$out" "$(txt K_jk_tx_none)" && ! grep -qE "^ +1  " <<< "$out"'
-rm -f "$CASE_OUT/xattr.fail"; : > "$CASE_OUT/tmutil.isexcluded.odd"
+rm -f "${CASE_OUT:?}/xattr.fail"; : > "$CASE_OUT/tmutil.isexcluded.odd"
 out=$(junk jk_build <<< $'3\n\n0\n')
 check "odd tmutil output: unknown, none numbered" eval \
     'has "$out" "$(txt K_jk_tx_st_unk)" && ! grep -qE "^ +1  " <<< "$out"'
-rm -f "$CASE_OUT/tmutil.isexcluded.odd"
+rm -f "${CASE_OUT:?}/tmutil.isexcluded.odd"
 
 # 14. tmutil missing: greyed with the reason, 3 does nothing.
 : > "$CALLS"
@@ -255,7 +255,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 wait
 check "10 records at once: all 10 kept" eq "$(grep -c . "$L" 2>/dev/null)" 10
-rm -f "$L"
+rm -f "${CASE_OUT:?}/state/tm-excluded.txt"
 
 # 17. A name with a control character is never numbered, marked or recorded.
 T="$DEV/t"$'\t'"ab/node_modules"

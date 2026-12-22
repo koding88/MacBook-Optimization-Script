@@ -114,12 +114,12 @@ check "large: at most JK_MAX rows, the rest counted and said" eval 'has "$out" "
 touch "$HOME/Movies/unreadable.mov" && blob "$HOME/Movies/unreadable.mov" 2
 out=$(app 'jk_lg_scan 1; echo "rows ${#CF_P[@]} skip $JK_SKIP"; jk_f_tail' < /dev/null)
 check "large: a file stat cannot read is left out and counted" eval 'has "$out" "rows 9 skip 1" && has "$out" "Not listed, could not be read: 1"'
-rm -f "$HOME/Movies/unreadable.mov"
+rm -f "${CASE_OUT:?}/home/Movies/unreadable.mov"
 # A second name for L's data (hard link): both rows marked, moving one frees nothing.
 ln "$L" "$HOME/Movies/same data.zip"
 out=$(app 'jk_lg_scan 1; for i in "${!CF_P[@]}"; do [[ "${CF_P[i]}" == *.zip ]] && echo "${CF_M[i]}"; done' < /dev/null)
 check "large: a hard link is marked on both names" eq "$out" "$(printf 'hard link\nhard link')"
-rm -f "$HOME/Movies/same data.zip"
+rm -f "${CASE_OUT:?}/home/Movies/same data.zip"
 # Glob characters in the home path: ~/Library is still not entered.
 GH="$CASE_OUT/ho[m]e*"
 blob "$GH/Library/lib.bin" 2; blob "$GH/Movies/mov.bin" 2
@@ -142,7 +142,7 @@ D100="$HOME/Downloads/born 100.txt"; dd if=/dev/urandom of="$D100" bs=1024 count
 D80="$HOME/Downloads/born 80.txt"; dd if=/dev/urandom of="$D80" bs=1024 count=100 2>/dev/null; born 80 "$D80"
 check "old downloads: the old report, the one born 100 days ago and the old note (by creation date)" \
     eq "$(app 'jk_od_scan; printf "%s\n" "${CF_P[@]}"' < /dev/null)" "$(printf '%s\n' "$K" "$D100" "$O")"
-rm -f "$D100" "$D80"
+rm -f "${CASE_OUT:?}/home/Downloads/born "{100,80}.txt
 
 # 3. Through the screen: size 50 refused, 100 finds the sparse file only;
 #    the warnings come before y; only it moves; History rc 0.
@@ -178,13 +178,13 @@ refused() { # refused <what> <answers> — O must stay, Finder not asked
 printf '%s\n' "$O" > "$CASE_OUT/lsof.open"
 refused "open in an app" $'5\n1\ny\n\n0\n'
 check "open in an app: said so" eval 'has "$out" "is open in an app"'
-rm -f "$CASE_OUT/lsof.open"; : > "$CASE_OUT/lsof.err"
+rm -f "${CASE_OUT:?}/lsof.open"; : > "$CASE_OUT/lsof.err"
 refused "lsof fails" $'5\n1\ny\n\n0\n'
-rm -f "$CASE_OUT/lsof.err"
+rm -f "${CASE_OUT:?}/lsof.err"
 # A warning about another file system (a stale network mount) is not "open".
 : > "$CASE_OUT/lsof.warn"; : > "$CALLS"
 out=$(app 'jk_f_closed "'"$O"'"; echo "rc=$?"' < /dev/null)
-rm -f "$CASE_OUT/lsof.warn"
+rm -f "${CASE_OUT:?}/lsof.warn"
 check "lsof warning about another disk: not counted as open (-w)" eval 'has "$out" "rc=0" && called "^lsof -w -t -- "'
 : > "$CALLS"
 mv "$FAKE/lsof" "$CASE_OUT/lsof.fake"
@@ -202,7 +202,7 @@ check "attached image: refused" eval 'has "$out" "rc=1" && has "$out" "attached 
 : > "$CASE_OUT/hdiutil.att"; : > "$CASE_OUT/hdiutil.fail"
 out=$(app 'jk_lg_scan 1; for i in "${!CF_P[@]}"; do [[ "${CF_P[i]}" == *backup.dmg ]] && CL_PICK=($i); done; jk_f_recheck; echo "rc=$?"' <<< $'\n')
 check "image, hdiutil unreadable: refused" eval 'has "$out" "rc=1"'
-rm -f "$CASE_OUT/hdiutil.fail"
+rm -f "${CASE_OUT:?}/hdiutil.fail"
 out=$(app 'jk_lg_scan 1; for i in "${!CF_P[@]}"; do [[ "${CF_P[i]}" == *backup.dmg ]] && CL_PICK=($i); done; jk_f_recheck; echo "rc=$?"' <<< $'\n')
 check "image not attached, closed, unchanged: allowed" eval 'has "$out" "rc=0"'
 
@@ -211,7 +211,7 @@ check "image not attached, closed, unchanged: allowed" eval 'has "$out" "rc=0"'
 out=$(junk screen_junk <<< $'5\n1\ny\n\n0\n')
 check "Finder refused: file stays, rc 1, the reason shown" \
     eval '[[ -e "$O" ]] && [[ "$(last_rc K_it_junk)" == 1 ]] && has "$out" "Automation"'
-rm -f "$CASE_OUT/finder.rc"
+rm -f "${CASE_OUT:?}/finder.rc"
 
 # 7. Downloads unreadable: named, and never "no old downloads".
 chmod 000 "$HOME/Downloads"
@@ -220,14 +220,14 @@ chmod 755 "$HOME/Downloads"
 check "Downloads unreadable: named, not called empty" \
     eval 'has "$out" "Could not read ~/Downloads" && has "$out" "$(txt K_jk_f_none_part)" && ! has "$out" "$(txt K_jk_od_none)"'
 # 8. Nothing old: said so.
-rm -f "$O"
+rm -f "${CASE_OUT:?}/home/Downloads/sub/older notes.txt"
 out=$(junk screen_junk <<< $'5\n\n0\n')
 check "no old downloads: said so" eval 'has "$out" "$(txt K_jk_od_none)"'
 # 9. Downloads is a link to another folder that holds an old file: named, not "none".
 mv "$HOME/Downloads" "$HOME/dl-real" && ln -s "$HOME/dl-real" "$HOME/Downloads"
 blob "$HOME/dl-real/old link.bin" 1; old "$HOME/dl-real/old link.bin"
 out=$(junk screen_junk <<< $'5\n\n0\n')
-rm -f "$HOME/Downloads"; mv "$HOME/dl-real" "$HOME/Downloads"
+rm -f "${CASE_OUT:?}/home/Downloads"; mv "$HOME/dl-real" "$HOME/Downloads"
 check "Downloads a link: named, not called empty" \
     eval 'has "$out" "~/Downloads is a link" && has "$out" "$(txt K_jk_f_none_part)" && ! has "$out" "$(txt K_jk_od_none)"'
 # 10. The default size, 500 MB (row 1): a file of 500000001 bytes is listed,
@@ -235,6 +235,6 @@ check "Downloads a link: named, not called empty" \
 S1="$HOME/Movies/over 500.img"; dd if=/dev/zero of="$S1" bs=1 count=1 seek=500000000 2>/dev/null
 S2="$HOME/Movies/just 500.img"; dd if=/dev/zero of="$S2" bs=1 count=1 seek=499999999 2>/dev/null
 out=$(junk screen_junk <<< $'4\n1\n\n0\n0\n')
-rm -f "$S1" "$S2"
+rm -f "${CASE_OUT:?}/home/Movies/"{over,just}" 500.img"
 check "default 500 MB: over it listed, exactly it not" \
     eval 'has "$out" "Files over 500 MB: 1 " && has "$out" "over 500.img" && ! has "$out" "just 500.img"'

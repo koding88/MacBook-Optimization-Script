@@ -55,7 +55,7 @@ dir() { # dir <path> <KB> <touch time>
     mkdir -p "$1" && dd if=/dev/zero of="$1/blob" bs=1024 count="$2" 2>/dev/null && touch -t "$3" "$1"
 }
 seed() {
-    rm -rf "$HOME/Library" "$HOME/.Trash" "$CASE_OUT/elsewhere"
+    rm -rf "${CASE_OUT:?}/home/Library" "${CASE_OUT:?}/home/.Trash" "${CASE_OUT:?}/elsewhere"
     dir "$IOS/15.0 (19A346)" 300 202001010000
     dir "$IOS/16.4 (20E247)" 200 202301010000
     dir "$IOS/17.0 (21A329)" 150 202401010000
@@ -242,7 +242,7 @@ seed; rm -f "$S/xsel"
 out=$(dev screen_devcache <<< $'x\n0\n0\n')
 check "no developer folder: runtimes greyed, xcrun never run" \
     eval 'grep -qE "^ +3 +Simulator runtimes  needs Xcode" <<< "$out" && ! called "^xcrun"'
-seed; rm -rf "$HOME/Library"; printf '%s\n' "$CASE_OUT/CommandLineTools" > "$S/xsel"
+seed; rm -rf "${CASE_OUT:?}/home/Library"; printf '%s\n' "$CASE_OUT/CommandLineTools" > "$S/xsel"
 out=$(dev screen_devcache <<< $'x\n0\n')
 check "no Xcode folder, no Xcode: x greyed, nothing here" eval 'grep -qE "^ +x +Xcode extras  nothing here" <<< "$out"'
 check "greyed x opens nothing" eval '! grep -qF "What Xcode keeps" <<< "$out"'
@@ -282,7 +282,7 @@ for l in en vi zh; do
         dev "COLUMNS=$c; theme_width; i18n_load $l; screen_devcache" <<< $'x\n0\n0\n' >> "$f"
         seed; rm -rf "$IOS" "$WOS"; ln -s "$CASE_OUT/elsewhere" "$IOS"
         dev "COLUMNS=$c; theme_width; i18n_load $l; screen_devcache" <<< $'x\n0\n0\n' >> "$f"
-        seed; rm -rf "$HOME/Library"; printf '%s\n' "$CASE_OUT/CommandLineTools" > "$S/xsel"
+        seed; rm -rf "${CASE_OUT:?}/home/Library"; printf '%s\n' "$CASE_OUT/CommandLineTools" > "$S/xsel"
         dev "COLUMNS=$c; theme_width; i18n_load $l; screen_devcache" <<< $'x\n0\n' >> "$f"
         check "$l at $c: no line too wide" eval 'python3 tools/width.py "$c" "$f" > "$f.width" || { grep OVER "$f.width" | head -3; false; }'
         check "$l at $c: no raw key" eval '! grep -qE "(^|[^A-Za-z0-9_])K_[a-z]+_[A-Za-z0-9_]+" "$f"'
