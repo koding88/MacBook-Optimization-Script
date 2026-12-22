@@ -77,15 +77,18 @@ function same(m, want) {
     return s[0] === want[0] && s[1] === want[1] && s[2] === want[2] && s[3] === want[3];
 }
 
-// The first desktop mode of that size and rate in the display's own list.
+// The desktop mode of that size and rate in the display's own list. The rate is
+// rounded, so 60 may be 60 or 59.94: the one nearest to the rate in use.
 function findMode(id, want) {
-    var all = modes(id), j, m;
+    var all = modes(id), now = $.CGDisplayModeGetRefreshRate($.CGDisplayCopyDisplayMode(id)), best = null, off, j, m, d;
     if (!all || all.isNil()) return null;
     for (j = 0; j < all.count; j++) {
         m = all.objectAtIndex(j);
-        if ($.CGDisplayModeIsUsableForDesktopGUI(m) && same(m, want) && hz(m) === want[4]) return m;
+        if (!$.CGDisplayModeIsUsableForDesktopGUI(m) || !same(m, want) || hz(m) !== want[4]) continue;
+        d = Math.abs($.CGDisplayModeGetRefreshRate(m) - now);
+        if (!best || d < off) { best = m; off = d; }
     }
-    return null;
+    return best;
 }
 
 function displayIds() {
