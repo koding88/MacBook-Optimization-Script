@@ -50,6 +50,17 @@ check "not saved, and sleep left off: both are said" eq "$(sed -n 4p <<< "$said"
     "$(sed -n 1p <<< "$said") $(sed -n 's/^K_caff_left_on="\(.*\)"$/\1/p' src/i18n/zh.sh)"
 check "a language file that cannot be read: no shell error" eval '! grep -q "Permission denied" <<< "$out"'
 
+# A LANG or LC_ALL that macOS has no data for (vi_VN on macOS 13; here a name
+# that none has) puts every program macopt runs in the C locale, whatever
+# LC_CTYPE says: ps then gives "M-C" for letters with accents. The first guess
+# of the language still reads the original.
+locale_lines() { sed -n '/^MACOPT_SYS_LOCALE=/,/^esac$/p' bin/macopt; }
+loc() { env -u LC_ALL -u LC_CTYPE -u LANG "$@" /bin/bash -c "$(locale_lines)"'
+    echo "$(/usr/bin/locale charmap) $(printf %s Trình | /usr/bin/cut -c1-4) ${LANG:-} from $MACOPT_SYS_LOCALE"'; }
+check "a LANG macOS lacks: programs read UTF-8" eq "$(loc LANG=xx_XX.UTF-8)" "UTF-8 Trìn  from xx_XX.UTF-8"
+check "an LC_ALL macOS lacks: the same" eq "$(loc LANG=en_US.UTF-8 LC_ALL=xx_XX.UTF-8)" "UTF-8 Trìn  from xx_XX.UTF-8"
+check "one it has is left alone" eq "$(loc LANG=fr_FR.UTF-8)" "UTF-8 Trìn fr_FR.UTF-8 from fr_FR.UTF-8"
+
 # ---------------------------------------------------------------- the menu
 # Rows of a group with 11 items (2) and one with 10 (8) when a one-line message
 # is shown, at 50 columns, where the keys have the least room. Only these two
