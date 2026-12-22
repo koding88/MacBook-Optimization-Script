@@ -240,8 +240,12 @@ tcp_label() {
     esac
 }
 
+# With the firewall's stealth mode on, blackhole 2 (TCP) and 1 (UDP) are its own
+# values (socketfilterfw writes them, macOS 13.2), not somebody's tweak. A
+# firewall that is off writes 0 to both, though its stealth setting still reads on.
 screen_tcp() {
     local oid i n v d ack
+    fw_read
     while :; do
         tcp_read
         act_open "$(t K_tcp_body)"
@@ -252,6 +256,8 @@ screen_tcp() {
                 mon_row "$(tcp_label "$oid")" "${C_MUTED}$(t K_st_unknown)${C_RESET}"
             elif [[ "$v" == "$d" ]]; then
                 mon_row "$(tcp_label "$oid")" "$v ${C_MUTED}$G_SEP $(t K_tcp_def)${C_RESET}"
+            elif [[ "$FW_global$FW_stealth" == onon && ( "$oid=$v" == net.inet.tcp.blackhole=2 || "$oid=$v" == net.inet.udp.blackhole=1 ) ]]; then
+                mon_row "$(tcp_label "$oid")" "$v ${C_MUTED}$G_SEP $(t K_tcp_stealth)${C_RESET}"
             else
                 mon_row "$(tcp_label "$oid")" "$(st "$C_YELLOW" "$v $G_SEP $(printf "$(t K_tcp_def_is)" "$d")")"
             fi
