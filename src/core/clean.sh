@@ -154,11 +154,16 @@ cl_rm() {
             rc=1
             continue
         fi
-        if [[ -L "$p" ]]; then
+        if [[ -L "$p" || ! -d "$p" ]]; then
             /bin/rm -f -- "$p" || rc=1
-        else
-            # -x: a disk image mounted somewhere inside is left alone.
+        # -x: a disk image mounted somewhere inside is left alone.
+        elif (( PLAT_OS >= 1203 )); then
             /bin/rm -rfx -- "$p" || rc=1
+        else
+            # rm has -x only since macOS 12.3. find can do the same, and rmdir
+            # fails when something stayed.
+            /usr/bin/find -P "$p" -xdev -mindepth 1 -delete
+            /bin/rmdir -- "$p" || rc=1
         fi
     done
     return "$rc"

@@ -209,6 +209,29 @@ check "unreadable: counted once, total at least" eval '
     grep -qE "Total +≥ 1\.1 MB$" <<< "$out" && grep -qF "1 smaller entries, 8.2 KB" <<< "$out" \
         && grep -qF "1 entries could not be read" <<< "$out"'
 
+# 7. rm knows -x only since macOS 12.3 (Apple's file_cmds): on an older one
+# the folder goes all the same, a link goes without its target, and what
+# cannot be deleted fails. A newer one still gets rm -rfx.
+empty
+blob com.example.old/a/b/x 4; blob com.example.old/x 4; blob com.example.new/a/x 4
+blob com.example.locked/a/x 4; chmod 500 "$C/com.example.locked/a"
+mkdir -p "$CASE_OUT/elsewhere"; touch "$CASE_OUT/elsewhere/x"
+ln -s "$CASE_OUT/elsewhere" "$C/com.example.old/a/link"; ln -s "$CASE_OUT/elsewhere" "$C/com.example.old/link"
+out=$(app '
+    /bin/rm() {
+        echo "PLAT_OS=$PLAT_OS rm $*" >> "$CALLS"
+        if (( PLAT_OS < 1203 )) && [[ "$1" == -*x* ]]; then echo "rm: illegal option -- x"; return 64; fi
+        command /bin/rm "$@"
+    }
+    for v in 1202:old 1202:locked 1203:new; do
+        PLAT_OS=${v%:*}; cl_rm_inside "${CASE_OUT:?}/home/Library/Caches/com.example.${v#*:}"; echo "$v $?"
+    done' < /dev/null 2>&1)
+chmod 700 "$C/com.example.locked/a"
+check "macOS 12.2: emptied, what stays fails" eq "$(left | tr '\n' ' ') $(grep -E '^12' <<< "$out" | tr '\n' ' ')" \
+    "com.example.locked com.example.locked/a com.example.locked/a/x com.example.new com.example.old  1202:old 0 1202:locked 1 1203:new 0 "
+check "macOS 12.2: a link's target stays" test -f "$CASE_OUT/elsewhere/x"
+check "macOS 12.3: rm -rfx" called "^PLAT_OS=1203 rm -rfx -- .*/com\.example\.new/a$"
+
 # 8. A folder that can no longer be read after y: the step fails, and its size
 # is not called freed.
 empty
