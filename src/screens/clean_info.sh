@@ -5,8 +5,9 @@
 # indexing (on, off, rebuild).
 
 # ================================================================ disk usage
-# Folders measured this session, so going back is instant. Rows are
-# "<KB or ?>\t<d|f|l|v>\t<0|1 part unreadable>\t<name>", biggest first.
+# Folders measured in this visit, so going back is instant. Rows are
+# "<KB or ?>\t<d|f|l|v>\t<0|1 part unreadable>\t<name>", biggest first; a row
+# of type x has the number of names that cannot be listed.
 SPA_CDIR=()
 SPA_CDAT=()
 SPA_CWHEN=()
@@ -53,6 +54,8 @@ spa_disk_rows() {
 
 screen_space() {
     local home="${HOME%/}"
+    # A cleanup may have run since the last visit.
+    SPA_CDIR=(); SPA_CDAT=(); SPA_CWHEN=()
     while :; do
         act_open "$(t K_spa_body)"
         spa_disk_rows
@@ -78,14 +81,18 @@ screen_space() {
 # spa_scan_rows <dir> — prints the rows (unsorted). Runs in a subshell: it
 # changes folder and globbing. 3 when the folder cannot be read.
 spa_scan_rows() {
-    local kids=() dirs=() ops=() k i j n pdev devs line kb name tmp errs
+    local kids=() dirs=() ops=() k i j n odd=0 pdev devs line kb name tmp errs
     cd "$1" 2>/dev/null && [[ -r . && -x . ]] || return 3
     shopt -s nullglob dotglob
     for k in *; do
         # A name with a tab or newline would break the row format.
-        [[ "$k" == *$'\t'* || "$k" == *$'\n'* ]] && continue
-        kids[${#kids[@]}]="$k"
+        if [[ "$k" == *$'\t'* || "$k" == *$'\n'* ]]; then
+            odd=$(( odd + 1 ))
+        else
+            kids[${#kids[@]}]="$k"
+        fi
     done
+    (( odd > 0 )) && printf '%s\t%s\t%s\t%s\n' "-" x 0 "$odd"
     n=${#kids[@]}
     (( n > 0 )) || return 0
 
@@ -178,7 +185,7 @@ spa_scan_rows() {
 }
 
 # spa_measure <dir> [again] — SPA_ROWS, SPA_WHEN, SPA_DENIED for <dir>, from
-# this session's results unless asked to measure again.
+# this visit's results unless asked to measure again.
 spa_measure() {
     local dir="$1" i out rc
     if [[ -n "${2:-}" ]]; then
@@ -216,11 +223,11 @@ spa_measure() {
 # spa_draw <dir> — the list; SPA_NAMES[] / SPA_TYPES[] / SPA_KBS[] hold the
 # numbered rows.
 spa_draw() {
-    local dir="$1" i n=0 total=0 unk=0 part=0 rest=0 restkb=0 kb type pt name size key shown
+    local dir="$1" i n=0 total=0 unk=0 part=0 odd=0 rest=0 restkb=0 kb type pt name size key shown
     local nw=$(( W - 19 )) pts=()
     SPA_NAMES=(); SPA_TYPES=(); SPA_KBS=()
     act_open ""
-    shown=$(tilde "$dir")
+    shown=$(cc_disp "$(tilde "$dir")")
     [[ "$dir" == "${HOME%/}" ]] && shown="~"
     printf '  %s%s%s\n\n' "$C_BOLD" "$(trunc_text "$(( W - 4 ))" "$shown")" "$C_RESET"
 
@@ -231,6 +238,7 @@ spa_draw() {
     else
         while IFS=$'\t' read -r kb type pt name; do
             [[ -n "$name" ]] || continue
+            [[ "$type" == x ]] && { odd="$name"; continue; }
             [[ "$kb" =~ ^[0-9]+$ ]] && total=$(( total + kb ))
             [[ "$kb" == "?" ]] && unk=1
             [[ "$pt" == 1 ]] && part=1
@@ -246,10 +254,12 @@ spa_draw() {
         done <<< "$SPA_ROWS"
         n=$(( ${#SPA_NAMES[@]} + rest ))
 
-        mon_row "$(t K_spa_total)" "$(cl_size "$total") $C_MUTED$G_SEP $(printf "$(t K_spa_items)" "$n") $G_SEP $SPA_WHEN$C_RESET"
-        printf '\n'
+        if (( n > 0 )); then
+            mon_row "$(t K_spa_total)" "$(cl_size "$total") $C_MUTED$G_SEP $(printf "$(t K_spa_items)" "$n") $G_SEP $SPA_WHEN$C_RESET"
+            printf '\n'
+        fi
         for (( i = 0; i < ${#SPA_NAMES[@]}; i++ )); do
-            kb="${SPA_KBS[i]}"; type="${SPA_TYPES[i]}"; name="${SPA_NAMES[i]}"
+            kb="${SPA_KBS[i]}"; type="${SPA_TYPES[i]}"; name=$(cc_disp "${SPA_NAMES[i]}")
             case "$kb" in
                 "?") size="?" ;;
                 "-") size="—" ;;
@@ -262,7 +272,7 @@ spa_draw() {
             esac
             name=$(trunc_text "$nw" "$name")
             case "$type" in
-                v) shown=$(trunc_text "$nw" "${SPA_NAMES[i]}/  $(t K_spa_vol)")
+                v) shown=$(trunc_text "$nw" "$(cc_disp "${SPA_NAMES[i]}")/  $(t K_spa_vol)")
                    name="$C_MUTED$shown$C_RESET" ;;
                 f|l) name="$C_MUTED$name$C_RESET" ;;
             esac
@@ -273,10 +283,9 @@ spa_draw() {
             printf '  %s%s%s\n' "$C_MUTED" \
                 "$(trunc_text "$(( W - 4 ))" "$(printf "$(t K_spa_others)" "$rest" "$(cl_size "$restkb")")")" "$C_RESET"
         fi
-        if (( unk == 1 || part == 1 )); then
-            printf '\n'
-            note "$(t K_spa_fda)"
-        fi
+        (( n > 0 && (odd > 0 || unk == 1 || part == 1) )) && printf '\n'
+        (( odd > 0 )) && note "$(printf "$(t K_spa_odd)" "$odd")"
+        (( unk == 1 || part == 1 )) && note "$(t K_spa_fda)"
     fi
 
     printf '\n'
@@ -300,6 +309,12 @@ spa_browse() {
     local start="$1" dir="$1" again="" i
     SPA_MSG=""
     while :; do
+        # Deleted or renamed since it was listed: back to what is still there.
+        while [[ ! -d "$dir" && "$dir" != "$start" ]]; do
+            dir="${dir%/*}"
+            again=1
+            SPA_MSG="$(t K_spa_gone)"
+        done
         spa_measure "$dir" $again
         again=""
         spa_draw "$dir"
