@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| The newest stable release (2.0.x) | yes |
+| The newest stable release | yes |
 | Betas (`2.x.y-beta.n`) | only until the stable release that follows them |
 | 1.x (the old single-file script) | no |
 
@@ -32,8 +32,9 @@ published and you are credited, unless you ask not to be.
 
 ## What counts
 
-macopt runs commands with `sudo`, installs a root job for the charge limit,
-and downloads and installs its own updates, so these matter most:
+macopt runs commands with `sudo`, installs root jobs for the charge limit and
+the open file limit, and downloads and installs its own updates, so these
+matter most:
 
 - a way to run commands as root, or as the user, that macopt did not intend;
 - a download (install script, update, `nvme_smart` helper) used without its

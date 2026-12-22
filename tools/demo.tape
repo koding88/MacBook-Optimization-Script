@@ -18,9 +18,8 @@ Set Theme "Builtin Dark"
 # What a user types once macopt is installed: "macopt" runs this checkout,
 # in English, with the daily update check off (a runner has no reason to
 # ask GitHub for a newer macopt in the middle of the recording). The
-# runner's Homebrew is huge and `brew cleanup` took over 5 minutes (run
-# 46785053898): with only macOS's own folders in PATH (all macopt needs),
-# Homebrew and the other developer tools are left out of the plan.
+# runner's Homebrew is huge: with only macOS's own folders in PATH (all macopt
+# needs), it and the other developer tools are left out of the plan.
 Hide
 Type `export MACOPT_NO_UPDATE_CHECK=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin PS1='$ '; alias macopt="$PWD/bin/macopt --lang en"; clear` Enter
 Sleep 500ms
@@ -45,9 +44,9 @@ Type "0" Enter
 Wait+Screen@30s /HiDPI on external displays/
 Sleep 1s
 
-# Quick optimize: the plan for this Mac, not run. Run inside vhs, it stopped
-# at the Interface step for over 5 minutes (run 46789097457, cause not
-# found); the same plan passes in tests/cases/quickopt.sh.
+# Quick optimize: the plan for this Mac, not run: its result scrolls past the
+# first screenful, the only one Wait+Screen of vhs 0.12.1 reads, so waiting
+# for it never ends (runs 46785053898 and 46789097457).
 # Looking at the Mac takes about 30 s there: left out of the GIF.
 Type "o" Sleep 300ms Enter
 Sleep 1.5s
