@@ -143,13 +143,23 @@ cl_safe() {
     cl_parent_ok "$p"
 }
 
+# cl_mount <path> — a volume is mounted right there: it is on another device
+# than the folder it is in. What cannot be read counts as one.
+cl_mount() {
+    local a="" b=""
+    [[ -d "$1" && ! -L "$1" ]] || return 1
+    { read -r a; read -r b; } < <(/usr/bin/stat -f %d "$1" "${1%/*}" 2>/dev/null)
+    [[ -z "$b" || "$a" != "$b" ]]
+}
+
 # cl_rm <path>... — delete for good after cl_safe; a folder is removed with
-# its contents, a symlink alone (its target is never touched). Prints what it
-# refused. 1 when anything was refused or failed.
+# its contents, a symlink alone (its target is never touched). A mounted
+# volume is refused: -x below only keeps out of one further inside. Prints
+# what it refused. 1 when anything was refused or failed.
 cl_rm() {
     local p rc=0
     for p in "$@"; do
-        if ! cl_safe "$p"; then
+        if ! cl_safe "$p" || cl_mount "$p"; then
             printf '%s: %s\n' "$(t K_clx_refused)" "$p"
             rc=1
             continue
