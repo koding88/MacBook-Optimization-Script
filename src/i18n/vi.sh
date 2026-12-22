@@ -162,6 +162,7 @@ K_act_ra="Trả lại"
 
 K_hist_empty="Chưa chạy thao tác nào."
 K_hist_where="Lưu tại %s"
+K_hist_more="Đây là %s lần chạy mới nhất; các lần cũ hơn chỉ có trong file."
 
 # ---------------------------------------------------------------- DNS
 K_dns_body="Xoá danh sách các địa chỉ vừa tra gần đây. Dùng khi vừa sửa /etc/hosts hoặc khi một trang web không vào được."

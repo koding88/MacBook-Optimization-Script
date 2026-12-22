@@ -2,14 +2,18 @@
 # history.sh — what macopt has run on this Mac, newest first.
 
 screen_history() {
-    local ts item action rc when mark lines what room
+    local ts item action rc when mark lines what room show=15 more=0
 
     screen_clear
     ui_header
     section "$(t K_menu_history)"
     printf '\n'
 
-    lines=$(history_lines 15)
+    lines=$(history_lines "$(( show + 1 ))")
+    if (( $(wc -l <<< "$lines") > show )); then
+        more=1
+        lines=$(head -n "$show" <<< "$lines")
+    fi
     if [[ -z "$lines" ]]; then
         note "$(t K_hist_empty)"
     else
@@ -35,6 +39,7 @@ screen_history() {
     fi
 
     printf '\n'
+    (( more == 1 )) && note "$(printf "$(t K_hist_more)" "$show")"
     note "$(printf "$(t K_hist_where)" "$(tilde "$STATE_HISTORY")")"
     pause "$(t K_press_enter)"
 }

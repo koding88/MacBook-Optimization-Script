@@ -162,6 +162,7 @@ K_act_ra="Put back"
 
 K_hist_empty="Nothing has been run yet."
 K_hist_where="Kept in %s"
+K_hist_more="These are the %s newest; older ones are only in the file."
 
 # ---------------------------------------------------------------- DNS
 K_dns_body="Clears the list of recently looked-up addresses. Useful after editing /etc/hosts or when one site will not load."
