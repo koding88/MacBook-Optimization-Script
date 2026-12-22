@@ -147,18 +147,24 @@ mdm_has_trace() { # mdm_has_trace <file>
 
 # ---------------------------------------------------------------- launchd items
 # lb_prog_exists <program> — 0 found, 1 gone, 2 cannot tell (a folder this
-# user may not enter), 3 a bare name not in launchd's standard paths. A full
-# path is checked up to the nearest folder this user may enter; a bare name
-# ("launchctl") is looked up in launchd's standard paths, and when it is not
-# there the job may set its own PATH, so that is "cannot tell" too.
+# user may not enter), 3 a bare name not in launchd's standard paths, 4 on a
+# disk that is not connected. A full path is checked up to the nearest folder
+# this user may enter; a bare name ("launchctl") is looked up in launchd's
+# standard paths, and when it is not there the job may set its own PATH, so
+# that is "cannot tell" too.
 lb_prog_exists() {
-    local p="$1"
+    local p="$1" disk at way
     [[ -n "$p" ]] || return 2
     if [[ "$p" != /* ]]; then
         PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$p" >/dev/null 2>&1 && return 0
         return 3
     fi
     [[ -e "$p" ]] && return 0
+    lb_way "$p" && p="$at"          # a link may lead to the disk
+    if [[ "$p" == /Volumes/*/* ]]; then
+        disk="${p#/Volumes/}"
+        [[ -e "/Volumes/${disk%%/*}" ]] || return 4
+    fi
     while p="${p%/*}"; [[ -n "$p" ]]; do
         if [[ -d "$p" ]]; then
             [[ -x "$p" ]] && return 1
@@ -168,16 +174,59 @@ lb_prog_exists() {
     return 1
 }
 
+# lb_way <path> — sets the caller's $at, the path with its links followed, and
+# way[], it and all folders on the way there, those a link is in too. 1 when
+# the links go round in a circle.
+lb_way() {
+    local rest="${1#/}/" name to n=0
+    at=""; way=(/)
+    while [[ -n "$rest" ]]; do
+        name="${rest%%/*}"; rest="${rest#*/}"
+        case "$name" in
+            ""|.) ;;
+            ..) at="${at%/*}" ;;
+            *)
+                if [[ -L "$at/$name" ]]; then
+                    (( ++n <= 32 )) || return 1
+                    to=$(readlink "$at/$name")
+                    [[ "$to" == /* ]] && at=""
+                    rest="${to#/}/$rest"
+                else
+                    at="$at/$name"
+                    way[${#way[@]}]="$at"
+                fi ;;
+        esac
+    done
+    return 0
+}
+
+# lb_open <program> — 0 when an account other than root can change what runs
+# there: it lies under /Users, or it or a folder on the way to it (lb_way)
+# belongs to another account or is writable by everyone, or by staff (20), the
+# group of every account. A folder that only the admin group may also write
+# does not count: every Mac has them (/Applications).
+lb_open() {
+    local at way
+    lb_way "$1" || return 1
+    [[ "$at" == "$LB_ROOT/Users/"* ]] && return 0
+    stat -f '%u %g %Lp' "${way[@]}" 2>/dev/null \
+        | awk '$1 != 0 || $3 ~ /[2367]$/ || ($2 == 20 && $3 ~ /[2367].$/) { f = 1 } END { exit !f }'
+}
+
 # Third-party launchd jobs, read from their plists: fast, no prompt, 10.15+.
 # `sfltool dumpbtm` lists more (Login Items of apps) but took ~3 minutes on
 # macOS 13.2, too slow for a screen.
 # LB_DOM[] daemon|agent|user  LB_LABEL[]  LB_PROG[]  LB_FILE[]
-# LB_STATE[] ok | off (turned off) | missing (program gone) | unknown (cannot
-#            look: a root-only folder) | path (a bare name found only through
-#            the job's own PATH) | empty (no keys) | bad (unreadable or not a
-#            plist)
+# LB_STATE[] ok | open (runs as root, and lb_open) | off (turned off)
+#            | missing (program gone) | away (its disk is not connected)
+#            | unknown (cannot look: a root-only folder) | path (a bare name
+#            found only through the job's own PATH) | empty (no keys) | bad
+#            (unreadable or not a plist)
+# LB_ROOT moves the two system folders and /Users (the tests point it into
+# their folder).
+LB_ROOT=""
 lb_read() {
-    local dom dir f label prog off on off_sys off_gui on_sys on_gui pd_sys pd_gui state
+    local dom dir f label prog off on off_sys off_gui on_sys on_gui pd_sys pd_gui state user
     LB_DOM=(); LB_LABEL=(); LB_PROG=(); LB_FILE=(); LB_STATE=()
     # 13+ prints "=> disabled" / "=> enabled", 10.15–12 print "=> true" / "=> false".
     pd_sys=$(launchctl print-disabled system 2>/dev/null)
@@ -190,8 +239,8 @@ lb_read() {
 
     for dom in daemon agent user; do
         case "$dom" in
-            daemon) dir=/Library/LaunchDaemons ;;
-            agent)  dir=/Library/LaunchAgents ;;
+            daemon) dir="$LB_ROOT/Library/LaunchDaemons" ;;
+            agent)  dir="$LB_ROOT/Library/LaunchAgents" ;;
             user)   dir="$HOME/Library/LaunchAgents" ;;
         esac
         for f in "$dir"/*.plist; do
@@ -224,8 +273,20 @@ lb_read() {
                     0) state=ok ;;
                     2) state=unknown ;;
                     3) state=path ;;
+                    4) state=away ;;
                     *) state=missing ;;
                 esac
+                # A job of the whole Mac runs as root unless it names a user, an
+                # agent only at the login window (man launchctl, LoginWindow).
+                # A bare name was found in macOS's own folders.
+                if [[ "$state" == ok && "$prog" == /* ]]; then
+                    user="$dom"
+                    case "$dom" in
+                        daemon) user=$(/usr/libexec/PlistBuddy -c 'Print :UserName' "$f" 2>/dev/null) ;;
+                        agent)  [[ "$(/usr/libexec/PlistBuddy -c 'Print :LimitLoadToSessionType' "$f" 2>/dev/null)" == *LoginWindow* ]] && user=root ;;
+                    esac
+                    [[ "${user:-root}" == root ]] && lb_open "$prog" && state=open
+                fi
             else
                 state=ok
             fi
