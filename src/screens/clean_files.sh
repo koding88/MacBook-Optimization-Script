@@ -774,6 +774,7 @@ jk_tx_apply() {
         fi
     done
     for k in "${CL_PICK[@]}"; do
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         p="${CF_P[k]}"
         task_run "$(jk_tx_step K_jk_tx_s_add "$p")" jk_tx_add_one "$p"
         r=$?
@@ -840,6 +841,7 @@ jk_tx_undo() {
         return 0
     fi
     for (( i = 0; i < ${#JK_RP[@]}; i++ )); do
+        task_stopped && { (( rc == 0 )) && rc=130; break; }
         p="${JK_RP[i]}"
         if [[ -d "$p" && ! -L "$p" ]] && jk_tx_same "$p" "${JK_RI[i]}"; then
             task_run "$(jk_tx_step K_jk_tx_s_back "$p")" jk_tx_rm_one "$p"
