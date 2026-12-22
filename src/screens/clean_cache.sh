@@ -503,6 +503,12 @@ dc_cmd() {
 
 dc_in() { (cd / && exec "$@") < /dev/null; }   # a tool, away from any project
 
+# dc_pnpm <arguments...> — pnpm 9 to 11 make a temp file in the folder they
+# work in, which fails in "/": they get ~/Library, on the same disk as the
+# default store. pnpm 10 may first download the version a package.json in
+# the home folder names; the variable turns that off.
+dc_pnpm() { dc_in env npm_config_manage_package_manager_versions=false pnpm --dir "$HOME/Library" "$@"; }
+
 # dc_in_limit <seconds> <command...> — dc_in, stopped after that long (124):
 # macOS has no timeout(1). Used for the Docker engine, which may not answer.
 # The limit is clock time (SECONDS, whole seconds, so <seconds> to one more):
@@ -729,7 +735,7 @@ dc_read() {
     dc_row 0 npm "$rc" "$p"
 
     dc_tool pnpm; rc=$?; p=""
-    (( rc == 0 )) && p=$(dc_in pnpm store path 2>/dev/null | tail -n 1)
+    (( rc == 0 )) && p=$(dc_pnpm store path 2>/dev/null | tail -n 1)
     [[ "$p" == /* ]] || p=""
     dc_row 1 pnpm "$rc" "$p"
 
@@ -900,7 +906,7 @@ dc_clean() {
         case "$id" in
             npm)  task_run "npm cache clean --force" \
                       dc_in env npm_config_update_notifier=false npm cache clean --force || r=$? ;;
-            pnpm) task_run "pnpm store prune" dc_in pnpm store prune || r=$? ;;
+            pnpm) task_run "pnpm store prune" dc_pnpm store prune || r=$? ;;
             go)   task_run "go clean -modcache" dc_in env GOTOOLCHAIN=local go clean -modcache || r=$? ;;
             brew) task_run "brew cleanup --prune=30" \
                       dc_in env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30 || r=$? ;;
