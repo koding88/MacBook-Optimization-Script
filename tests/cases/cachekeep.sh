@@ -1,0 +1,179 @@
+# kind: read
+# Cleanup › App caches, on a fake home folder: what does not come back stays.
+# An IDE's folder is left alone as a whole (JetBrains, one of another maker,
+# Android Studio beside Chrome's cache in Google's). Emptying deno, go-build
+# and ms-playwright keeps their data (Deno's databases, what Go's fuzzing
+# found, Playwright's profiles) and deletes all around it. A folder that may
+# hold work not saved or not uploaded has no number, and is looked at again
+# after y.
+
+. tests/fake.sh
+# From CASE_OUT, not HOME: this case empties the folder, and must never do that
+# to a real one.
+C="${CASE_OUT:?}/home/Library/Caches"
+export S="$CASE_OUT/states"
+mkdir -p "$C" "$S"
+trap 'chmod -R u+rwx "$C" "$S" 2>/dev/null' EXIT
+
+# lsappinfo — only Finder runs; the second call first runs
+# $CASE_OUT/meanwhile: what happens between the list and y.
+fake lsappinfo '
+[[ -f "$CASE_OUT/meanwhile" && "$(grep -c "^lsappinfo" "$CALLS")" == 2 ]] && . "$CASE_OUT/meanwhile"
+echo "    bundleID=\"com.apple.finder\""'
+fake pgrep 'exit 1'
+
+cc() { app "CUR_G=4; CUR_ITEM=K_it_cache; $1"; }
+empty() { rm -rf "${CASE_OUT:?}/home/Library/Caches"; mkdir "$C"; }
+blob() { mkdir -p "$C/${1%/*}" && dd if=/dev/zero of="$C/$1" bs=1024 count="${2:-1100}" 2>/dev/null; }
+left() { (cd "$C" && find . -mindepth 1 | sed 's/^..//' | LC_ALL=C sort); }
+IFS='|' read -r T_LEFT T_WORK T_IDE T_NONE <<< "$(app '
+    for k in now_left r_work r_ide none_left; do printf "%s|" "$(t "K_cc_$k")"; done' < /dev/null)"
+
+# 1. Everything picked: only the data and the folders that hold it stay.
+# FreeCAD opens a document between the list and y; the IDEs and InDesign had
+# no number.
+blob JetBrains/Idea2026.3/index/x
+blob JetBrains/Air/agents/air/task-1/repo/new.txt 4
+blob "Invented Inc/Studio2026.1/index/x"   # the same platform, another maker
+blob "Invented Inc/Studio2026.1/LocalHistory/changes" 4
+blob IntelliJIdea2019.3/LocalHistory/changes
+blob Google/Chrome/Default/Cache/data_1
+blob Google/AndroidStudio2026.1/index/x 2200
+blob Google/AndroidStudio2026.1/LocalHistory/changes 4
+blob deno/deps/https/mod
+blob deno/location_data/8246/kv.sqlite3 4
+blob deno/deno_history.txt 4
+blob go-build/00/aa-d
+blob go-build/fuzz/m/FuzzX/0a 4
+blob ms-playwright/chromium-1/chrome
+blob ms-playwright/daemon/1f/ud-default-chrome/Cookies 4
+blob ms-playwright/mcp-chrome-1a2b3c4/Cookies 4
+blob ms-playwright/mcp-chrome-profile/Cookies 4
+blob rclone/vfs/r/a
+mkdir -p "$C/rclone/vfsMeta/r"; printf '{\n\t"Dirty": false\n}\n' > "$C/rclone/vfsMeta/r/a"
+blob FreeCAD/v1-1/Cache/thumbs
+blob "Adobe InDesign/dbt1"
+echo 'mkdir "$CASE_OUT/home/Library/Caches/FreeCAD/v1-1/Cache/FreeCAD_Doc_1a"' > "$CASE_OUT/meanwhile"
+out=$(cc 'cc_scan; cc_draw; cl_pick "${#CC_SEL[@]}" a; cc_delete' <<< $'y\n\n' | tee "$CASE_OUT/all.txt")
+check "all picked: only what does not come back stays" eq "$(left)" "Adobe InDesign
+Adobe InDesign/dbt1
+FreeCAD
+FreeCAD/v1-1
+FreeCAD/v1-1/Cache
+FreeCAD/v1-1/Cache/FreeCAD_Doc_1a
+FreeCAD/v1-1/Cache/thumbs
+Google
+Google/AndroidStudio2026.1
+Google/AndroidStudio2026.1/LocalHistory
+Google/AndroidStudio2026.1/LocalHistory/changes
+Google/AndroidStudio2026.1/index
+Google/AndroidStudio2026.1/index/x
+IntelliJIdea2019.3
+IntelliJIdea2019.3/LocalHistory
+IntelliJIdea2019.3/LocalHistory/changes
+Invented Inc
+Invented Inc/Studio2026.1
+Invented Inc/Studio2026.1/LocalHistory
+Invented Inc/Studio2026.1/LocalHistory/changes
+Invented Inc/Studio2026.1/index
+Invented Inc/Studio2026.1/index/x
+JetBrains
+JetBrains/Air
+JetBrains/Air/agents
+JetBrains/Air/agents/air
+JetBrains/Air/agents/air/task-1
+JetBrains/Air/agents/air/task-1/repo
+JetBrains/Air/agents/air/task-1/repo/new.txt
+JetBrains/Idea2026.3
+JetBrains/Idea2026.3/index
+JetBrains/Idea2026.3/index/x
+deno
+deno/deno_history.txt
+deno/location_data
+deno/location_data/8246
+deno/location_data/8246/kv.sqlite3
+go-build
+go-build/fuzz
+go-build/fuzz/m
+go-build/fuzz/m/FuzzX
+go-build/fuzz/m/FuzzX/0a
+ms-playwright
+ms-playwright/daemon
+ms-playwright/daemon/1f
+ms-playwright/daemon/1f/ud-default-chrome
+ms-playwright/daemon/1f/ud-default-chrome/Cookies
+ms-playwright/mcp-chrome-1a2b3c4
+ms-playwright/mcp-chrome-1a2b3c4/Cookies
+ms-playwright/mcp-chrome-profile
+ms-playwright/mcp-chrome-profile/Cookies
+rclone"
+check "the size leaves out what stays" eval 'grep -qE "Google · 1\.1 MB$" <<< "$out"'
+flat=$(tr -s " \n" " " <<< "$out")
+check "says what stays" eval 'grep -qF "Google/AndroidStudio*" <<< "$flat" && grep -qF "deno/location_data, deno/deno_history.txt" <<< "$flat"'
+check "looked at again after y: says what it left, and why" eval 'grep -qF "$(printf "$T_LEFT" "$T_WORK" FreeCAD)" <<< "$out"'
+check "no number, with the reason" eval 'grep -qE "^ +· +Adobe InDesign .* $T_WORK$" <<< "$out" &&
+    (( $(grep -cE "^ +· +(JetBrains|Invented Inc|IntelliJIdea2019\.3) .* $T_IDE$" <<< "$out") == 3 ))'
+check "an IDE: says where its caches are cleared" eval 'grep -qF "File › Invalidate Caches" <<< "$flat"'
+
+# 2. Folders left alone as a whole, and why; what cannot be read counts as
+# "may hold work". Beside each, one that may go.
+mkdir -p "$S"/{plain,ide/LocalHistory,maker/Studio2026.1/LocalHistory,dirty/vfsMeta/r,clean/vfsMeta/r,clean/bisync,bisync/bisync,shut/bisync} \
+    "$S"/{doc/v1-1/Cache/FreeCAD_Doc_1a,nodoc/v1-1/Cache,auto/AutoSave,noauto/AutoSave,closed/v1-1,closed/AutoSave,closed/vfsMeta}
+printf '{\n\t"Size": 5,\n\t"Dirty": true\n}\n' > "$S/dirty/vfsMeta/r/a"
+printf '{\n\t"Size": 5,\n\t"Dirty": false\n}\n' > "$S/clean/vfsMeta/r/a"
+touch "$S/bisync/bisync/a.path1.lst" "$S/auto/AutoSave/#!notes#"
+chmod 000 "$S"/closed/* "$S/shut/bisync"
+want="Adobe InDesign, plain: work
+adobe indesign 2026, plain: work
+Adobe InCopy, plain: work
+Adobe Illustrator 30, plain: -
+ms-playwright-mcp, plain: login
+FreeCAD, doc: work
+FreeCAD, closed: work
+FreeCAD, nodoc: -
+Aquamacs Emacs, auto: work
+Aquamacs Emacs, closed: work
+Aquamacs Emacs, noauto: -
+rclone, dirty: upload
+rclone, closed: work
+rclone, bisync: sync
+rclone, shut: sync
+rclone, clean: -
+JetBrains, plain: ide
+Invented Inc, maker: ide
+IntelliJIdea2019.3, ide: ide
+Google, maker: -, keeps AndroidStudio*"
+out=$(app 'while IFS=, read -r n d; do
+        x=$(cc_state "$n" "$S/${d# }"); [[ -z "$x" || -n "$(cc_why "$x")" ]] || x+=" without a text"
+        k=$(cc_keep "$n" "$S/${d# }"); printf "%s, %s: %s\n" "$n" "${d# }" "${x:--}${k:+, keeps $k}"
+    done' <<< "$(sed 's/: .*//' <<< "$want")")
+chmod 700 "$S"/closed/* "$S/shut/bisync"
+check "left alone, and why" eq "$out" "$want"
+
+# 3. Quick optimize: Google and JetBrains are not in its plan, and what
+# changed since the plan was made stays (R packages of renv).
+empty
+blob Google/Chrome/x; blob JetBrains/Idea2026.3/index/x; blob org.R-project.R/R/x
+printf '%s\n' com.google.Chrome com.google.android.studio com.jetbrains.intellij org.R-project.R > "$CASE_OUT/installed"
+# osascript — LaunchServices knows the apps in $CASE_OUT/installed
+fake osascript 'shift 3; for id in "$@"; do grep -Fx -- "$id" "$CASE_OUT/installed"; done; exit 0'
+echo 'mkdir "$CASE_OUT/home/Library/Caches/org.R-project.R/R/renv"' > "$CASE_OUT/meanwhile"
+: > "$CALLS"
+out=$(app 'QO_ID=(); QO_LEFT=(); QO_PART=(); QO_FAIL=(); QO_DID=0; ACT_BATCH=1; ACT_AUTO=1
+    qo_scan_cache; for i in "${CC_SEL[@]}"; do echo "plan: ${CC_N[i]}"; done
+    qo_run cache; echo "left alone: ${#QO_LEFT[@]} $ACT_LEFT"' < /dev/null | tee "$CASE_OUT/quick.txt")
+check "Quick optimize: not Google, not JetBrains" eq "$(grep '^plan' <<< "$out")" "plan: org.R-project.R"
+check "Quick optimize: looks again, nothing deleted" eq "$(find "$C" -type f | wc -l | tr -d ' ') $(tail -n 1 <<< "$out")" "3 left alone: 1 1"
+check "Quick optimize: does not blame a running app" eval 'grep -qF "$T_NONE" <<< "$out" && ! grep -q "is running" <<< "$out"'
+
+# 8. A folder that can no longer be read after y: the step fails, and its size
+# is not called freed.
+empty
+blob com.example.shut/x; blob com.example.fine/x
+echo 'chmod 000 "$CASE_OUT/home/Library/Caches/com.example.shut"' > "$CASE_OUT/meanwhile"
+export MACOPT_TEST_ERRLOG="$CASE_OUT/shut.task"; : > "$MACOPT_TEST_ERRLOG"; : > "$CALLS"
+out=$(cc 'cc_scan; cc_draw; cl_pick "${#CC_SEL[@]}" a; cc_delete' <<< $'y\n\n' | tee "$CASE_OUT/shut.txt")
+chmod 700 "$C/com.example.shut"
+check "not readable any more: failed, not freed" eval '
+    [[ -f "$C/com.example.shut/x" && ! -e "$C/com.example.fine/x" ]] && grep -qF "com.example.shut (exit code 1)" <<< "$out" \
+        && grep -qF "Permission denied" "$MACOPT_TEST_ERRLOG" && grep -qF "Freed 1.1 MB." <<< "$out"'
