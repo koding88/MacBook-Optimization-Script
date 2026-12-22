@@ -20,14 +20,15 @@ trap 'chmod -R u+rwx "$C" "$S" 2>/dev/null' EXIT
 fake lsappinfo '
 [[ -f "$CASE_OUT/meanwhile" && "$(grep -c "^lsappinfo" "$CALLS")" == 2 ]] && . "$CASE_OUT/meanwhile"
 echo "    bundleID=\"com.apple.finder\""'
-fake pgrep 'exit 1'
+# pgrep — only rclone runs, when $CASE_OUT/rclone.runs exists
+fake pgrep '[[ "$*" == "-x rclone" && -f "$CASE_OUT/rclone.runs" ]]'
 
 cc() { app "CUR_G=4; CUR_ITEM=K_it_cache; $1"; }
 empty() { rm -rf "${CASE_OUT:?}/home/Library/Caches"; mkdir "$C"; }
 blob() { mkdir -p "$C/${1%/*}" && dd if=/dev/zero of="$C/$1" bs=1024 count="${2:-1100}" 2>/dev/null; }
 left() { (cd "$C" && find . -mindepth 1 | sed 's/^..//' | LC_ALL=C sort); }
-IFS='|' read -r T_LEFT T_WORK T_IDE T_NONE <<< "$(app '
-    for k in now_left r_work r_ide none_left; do printf "%s|" "$(t "K_cc_$k")"; done' < /dev/null)"
+IFS='|' read -r T_LEFT T_WORK T_IDE T_NONE T_UNCHECKED <<< "$(app '
+    for k in now_left r_work r_ide none_left unchecked; do printf "%s|" "$(t "K_cc_$k")"; done' < /dev/null)"
 
 # 1. Everything picked: only the data and the folders that hold it stay.
 # FreeCAD opens a document between the list and y; the IDEs and InDesign had
@@ -165,6 +166,39 @@ out=$(app 'QO_ID=(); QO_LEFT=(); QO_PART=(); QO_FAIL=(); QO_DID=0; ACT_BATCH=1; 
 check "Quick optimize: not Google, not JetBrains" eq "$(grep '^plan' <<< "$out")" "plan: org.R-project.R"
 check "Quick optimize: looks again, nothing deleted" eq "$(find "$C" -type f | wc -l | tr -d ' ') $(tail -n 1 <<< "$out")" "3 left alone: 1 1"
 check "Quick optimize: does not blame a running app" eval 'grep -qF "$T_NONE" <<< "$out" && ! grep -q "is running" <<< "$out"'
+
+# 4. Which running apps hold a shared folder: only those that keep something
+# in it, not every app of the same maker.
+want="com.google.drivefs com.google.googleupdater com.google.chromeremotedesktop.me2me-host org.mozilla.thunderbird:
+com.google.chrome org.mozilla.firefox: Google Firefox
+com.google.android.studio org.mozilla.firefoxdeveloperedition: Google Firefox
+com.google.android.studio-eap org.mozilla.nightly: Google Firefox
+com.google.android.performance.analyzer: Google"
+cat > "$CASE_OUT/rows" <<'EOF2'
+CC_P=(); CC_ID=(); CC_PR=(); CC_KP=(); CC_K=(); CC_PT=(); CC_SEL=()
+for i in "${!CC_N[@]}"; do
+    CC_P[i]="$HOME/Library/Caches/${CC_N[i]}"; CC_K[i]=1100; CC_PT[i]=0; CC_KP[i]=""; CC_SEL[i]=$i
+    CC_ID[i]=$(cc_owner "${CC_N[i]}"); CC_PR[i]=$(cc_procs "${CC_N[i]}")
+done
+EOF2
+out=$(app 'CC_N=(Google Firefox rclone); . "$CASE_OUT/rows"
+    while read -r ids; do
+        CL_RUN=$(tr " " "\n" <<< "$ids"); printf "%s:" "$ids"
+        for i in 0 1; do cc_row_busy "$i" && printf " %s" "${CC_N[i]}"; done
+        echo
+    done
+    cc_row_busy 2 || echo "rclone: free"; touch "$CASE_OUT/rclone.runs"; cc_row_busy 2 && echo "rclone: runs"' <<< "$(sed 's/:.*//' <<< "$want")")
+check "held only by an app that uses it" eq "$out" "$want
+rclone: free
+rclone: runs"
+
+# 5. The confirmation counts what could not be checked: a plain name macopt
+# does not know, and a dotted one that no installed app has; not a helper
+# of an installed app, nor a shared folder.
+echo com.example.app > "$CASE_OUT/installed"
+out=$(app 'CC_N=(some-tool org.swift.swiftpm dev.example.tool com.example.app.ShipIt com.example.app Google)
+    . "$CASE_OUT/rows"; CL_PICK=("${CC_SEL[@]}"); cc_delete' <<< $'n\n' | tee "$CASE_OUT/confirm.txt")
+check "3 of 6 not checked, and said" eval 'grep -qF "$(printf "$T_UNCHECKED" 3 | cut -c1-60)" <<< "$out"'
 
 # 8. A folder that can no longer be read after y: the step fails, and its size
 # is not called freed.
