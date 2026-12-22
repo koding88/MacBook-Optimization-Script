@@ -627,10 +627,11 @@ jk_tx_put() {
 
 # jk_tx_rec <path> [device:inode] — record <path>, or forget it without one;
 # "" as path drops the lines not understood. Under the state lock, so two
-# macopt windows do not drop each other's lines.
+# macopt windows do not drop each other's lines. A folder in place of the
+# list is refused: the new list would be moved into it.
 jk_tx_rec() {
     local rc
-    [[ ! -e "$JK_TX_FILE" || -r "$JK_TX_FILE" ]] || return 1
+    [[ ! -e "$JK_TX_FILE" || ( -f "$JK_TX_FILE" && -r "$JK_TX_FILE" ) ]] || return 1
     state_lock || return 1
     if [[ -z "$1" ]]; then
         jk_tx_lines "" ok | jk_tx_put
@@ -652,10 +653,17 @@ jk_tx_has() {
 
 jk_tx_id() { stat -f '%d:%i' "$1" 2>/dev/null; }
 
-# jk_tx_same <folder> <device:inode> — still the folder recorded: same inode
+# jk_tx_same <folder> <device:inode> — 0 still the folder recorded (same
+# inode), 1 it is not, 2 unknown: a folder on the way cannot be entered
 jk_tx_same() {
-    local id
-    id=$(jk_tx_id "$1") && [[ "${id#*:}" == "${2#*:}" ]]
+    local id d="${1%/*}"
+    if [[ ! -d "$1" || -L "$1" ]]; then
+        while [[ -n "$d" && ! -d "$d" ]]; do d="${d%/*}"; done
+        [[ -x "${d:-/}" ]] && return 1
+        return 2
+    fi
+    id=$(jk_tx_id "$1") || return 2
+    [[ "${id#*:}" == "${2#*:}" ]]
 }
 
 # jk_tx_ours <folder> — macopt recorded this very folder (not one made again
@@ -716,12 +724,15 @@ jk_tx_add_one() {
     return 1
 }
 
-# jk_tx_rm_one <folder> — a task_run step: remove the mark, read back, forget.
-# tmutil says 0 whether or not there was a mark: the attribute decides.
+# jk_tx_rm_one <folder> <device:inode> — a task_run step: remove the mark,
+# read back, forget. tmutil says 0 whether or not there was a mark: the
+# attribute decides. A folder that cannot be checked keeps its line.
 jk_tx_rm_one() {
-    local r
-    jk_tx_has "$1"
-    r=$?
+    local r=2
+    if jk_tx_same "$1" "$2"; then
+        jk_tx_has "$1"
+        r=$?
+    fi
     if (( r == 0 )); then
         tmutil removeexclusion "$1"
         jk_tx_has "$1"
@@ -835,7 +846,7 @@ jk_tx_run() {
 # that is still the same folder; Undo on the screen and Put everything back
 # (named as in jk_tx_apply)
 jk_tx_undo() {
-    local i p r rc=0 n=0 gone=0 CUR_ITEM=K_jk_tx_ra
+    local i p r rc=0 n=0 gone=() CUR_ITEM=K_jk_tx_ra
     act_open ""
     if ! jk_tx_recs; then
         act_cancel "$(printf "$(t K_jk_tx_e_list)" "$(tilde "$JK_TX_FILE")")"
@@ -848,14 +859,16 @@ jk_tx_undo() {
     for (( i = 0; i < ${#JK_RP[@]}; i++ )); do
         task_stopped && { (( rc == 0 )) && rc=130; break; }
         p="${JK_RP[i]}"
-        if [[ -d "$p" && ! -L "$p" ]] && jk_tx_same "$p" "${JK_RI[i]}"; then
-            task_run "$(jk_tx_step K_jk_tx_s_back "$p")" jk_tx_rm_one "$p"
+        jk_tx_same "$p" "${JK_RI[i]}"
+        r=$?
+        if (( r != 1 )); then
+            task_run "$(jk_tx_step K_jk_tx_s_back "$p")" jk_tx_rm_one "$p" "${JK_RI[i]}"
             r=$?
             if (( r == 0 )); then n=$(( n + 1 )); elif (( rc == 0 )); then rc=$r; fi
         else
             # Moved, renamed, deleted or made again: not the folder macopt
             # marked, so nothing of it is touched.
-            gone=$(( gone + 1 ))
+            gone[${#gone[@]}]="$p"
             jk_tx_rec "$p" || rc=1
         fi
     done
@@ -864,9 +877,11 @@ jk_tx_undo() {
         printf '\n'
         note "$(printf "$(t K_jk_tx_bad)" "$JK_RBAD")"
     fi
-    if (( gone > 0 )); then
+    if (( ${#gone[@]} > 0 )); then
         printf '\n'
-        note "$(printf "$(t K_jk_tx_gone)" "$gone")"
+        note "$(printf "$(t K_jk_tx_gone)" "${#gone[@]}")"
+        # Whole, not cut: the list was the only place that had these paths.
+        for p in "${gone[@]}"; do finding "$C_MUTED" "$(cf_show "$p")"; done
     fi
     jk_tx_kept && (( rc == 0 )) && rc=1
     act_result "$rc" K_act_undo "$(printf "$(t K_jk_tx_back_ok)" "$n")"
