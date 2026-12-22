@@ -9,6 +9,12 @@
 
 set -u
 
+# macopt finds the user's files through HOME: the account's own home when it
+# is not set. In its real form, because deletes take only real paths (cl_safe).
+[[ -n "${HOME:-}" ]] || { unset HOME; HOME=~; }
+HOME=$(cd -P "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")
+export HOME
+
 # Numbers are read and printed with a dot whatever the user's locale: awk and
 # printf follow a decimal comma (fr_FR, de_DE…) and would misread "51.6".
 # Characters keep the user's locale; the language guess uses the original.
@@ -101,6 +107,11 @@ while (( $# )); do
             ;;
     esac
 done
+
+if [[ ! -d "$HOME" ]]; then
+    printf 'macopt: HOME is not a folder: %s. Set it to your home folder and start again.\n' "$HOME" >&2
+    exit 1
+fi
 
 # --restore-all asks before changing anything: someone has to be there, and
 # nothing (not even the language) is written without them.
