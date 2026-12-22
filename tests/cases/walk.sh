@@ -9,6 +9,7 @@
 # only.
 # WALK_JOBS=2 to 4 walks that many side by side (unset, or anything else:
 # one at a time).
+export HOME="$REAL_HOME"
 WALK_CI_ONLY=" K_it_report K_it_netq K_it_dns K_it_wifi "
 
 walk_steps() {
