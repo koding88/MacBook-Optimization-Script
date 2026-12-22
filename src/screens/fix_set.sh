@@ -99,20 +99,19 @@ screen_restart() {
 rs_run() {
     local i="$1" old new rc text
     act_open ""
-    old=$(rs_pid "$i")
-    if [[ -z "$old" ]]; then
+    if [[ -z "$(rs_pid "$i")" ]]; then
         act_cancel "$(printf "$(t K_rs_not_running)" "${RS_PROC[i]}")"
         return 0
     fi
     case "${RS_KEYS[i]}" in
-        audio) finding "$C_YELLOW" "$(t K_rs_w_audio)"
-               ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
-        bt)    finding "$C_YELLOW" "$(t K_rs_w_bt)"
-               ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
+        finder|audio|bt)
+            finding "$C_YELLOW" "$(t "K_rs_w_${RS_KEYS[i]}")"
+            ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; } ;;
     esac
     if (( i >= 5 )); then
         auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
     fi
+    old=$(rs_pid "$i")   # now: it may have started again while macopt asked
     task_run "$(printf "$(t K_rs_s_stop)" "${RS_PROC[i]}")" rs_stop "$i" "$old"
     rc=$?
     if (( rc == 0 )) && rs_alive "$old"; then
