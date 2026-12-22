@@ -38,7 +38,8 @@ cpu_static() {
 # top_read <cpu|power|mem> — the processes highest in that column of top.
 # cpu: two samples one second apart (the first one is not reliable); sets
 # CPU_USER CPU_SYS CPU_BUSY CPU_LOAD and TOP_PCT[] TOP_CMD[]: the 5 processes
-# highest, not counting top itself.
+# highest, not counting top itself; TOP_PATH[] their programs, as far as ps
+# knows them.
 # power and mem: see top_apps.
 top_read() {
     local col="$1" out line i=0 in_procs=0 pid name pids=""
@@ -49,7 +50,7 @@ top_read() {
     fi
     out=$(top -l 2 -n 6 -s 1 -o "$col" -stats "pid,$col,command" 2>/dev/null)
     CPU_USER=""; CPU_SYS=""; CPU_BUSY=""; CPU_LOAD=""
-    TOP_PCT=(); TOP_CMD=()
+    TOP_PCT=(); TOP_CMD=(); TOP_PATH=()
     while IFS= read -r line; do
         case "$line" in
             "Load Avg:"*)
@@ -81,7 +82,7 @@ top_read() {
     while read -r pid name; do
         [[ -n "$name" ]] || continue
         for (( i = 0; i < ${#top_pid[@]}; i++ )); do
-            [[ "${top_pid[i]}" == "$pid" ]] && TOP_CMD[i]="${name##*/}"
+            [[ "${top_pid[i]}" == "$pid" ]] && { TOP_CMD[i]="${name##*/}"; TOP_PATH[i]="$name"; }
         done
     done < <(ps -o pid=,comm= -p "$pids" 2>/dev/null)
 }
