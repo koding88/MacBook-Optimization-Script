@@ -80,6 +80,11 @@ check "History at 50 columns (vi): the name gives way, the action stays whole" e
 cp "$MACOPT_STATE_DIR/history.tsv" "$CASE_OUT/history.keep"
 printf '%s\tK_it_spot\tK_act_vol\t127\n' "$(date +%s)" >> "$MACOPT_STATE_DIR/history.tsv"
 out=$(app 'COLUMNS=50; theme_init > /dev/null; screen_history' <<< $'\n' 2>&1)
+check "History: up to 15 rows, nothing about older ones" eval '! grep -q "These are the" <<< "$out"'
+for (( i = 0; i < 15; i++ )); do printf '%s\tK_it_spot\tK_act_apply\t0\n' "$(date +%s)"; done >> "$MACOPT_STATE_DIR/history.tsv"
+more=$(app 'COLUMNS=50; theme_init > /dev/null; screen_history' <<< $'\n' 2>&1)
+check "History: more than 15 rows, says that older ones are in the file" eval \
+    '[[ "$(grep -c "✓\|✗" <<< "$more")" == 15 ]] && grep -q "These are the 15 newest" <<< "$more"'
 mv "$CASE_OUT/history.keep" "$MACOPT_STATE_DIR/history.tsv"
 check "History at 50 columns: a failed long action is cut whole, no line over 50" eval \
     '! grep -q "substring expression" <<< "$out" && grep -qF "…  ✗ exit code 127" <<< "$out" &&
