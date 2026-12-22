@@ -856,16 +856,23 @@ screen_chglimit() {
     done
 }
 
-# chg_save — Intel: keep BCLM/BFCL as they were before macopt's first limit
+# chg_save — Intel: keep BCLM/BFCL as they were before macopt's first limit.
+# While its service is there they hold macopt's own limit, never the original:
+# with nothing kept from before, undo charges to 100%. A Mac may lack BFCL;
+# without BCLM there is nothing to go back to, so no limit is set.
 chg_save() {
     local k v
-    [[ "$PLAT_ARCH" == intel ]] || return 0
+    [[ "$PLAT_ARCH" == intel && ! -f "$CHG_PLIST" ]] || return 0
     chg_read
     for k in BCLM BFCL; do
         saved_get "chg.$k" > /dev/null && continue
         v=$(smc_get "$k")
-        [[ "$v" =~ ^[0-9]+$ ]] && (( v >= 0 && v <= 100 )) || continue
-        saved_set "chg.$k" "$v" || return 1
+        if [[ "$v" =~ ^[0-9]+$ ]] && (( v >= 0 && v <= 100 )); then
+            saved_set "chg.$k" "$v" || return 1
+        elif [[ "$k" == BCLM ]]; then
+            printf '%s\n' "$(t K_ds_e_read)"
+            return 1
+        fi
     done
     return 0
 }
