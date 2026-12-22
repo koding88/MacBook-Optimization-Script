@@ -117,17 +117,22 @@ tc_app() { # tc_app <index> — which permission to reset for that app
 
 # tc_reset <app index> <service index> — confirm, run tccutil, show what it said
 tc_reset() {
-    local i="$1" svc label anchor name="${TC_N[$1]}" id="${TC_ID[$1]}" rc line
+    local i="$1" svc label anchor name="${TC_N[$1]}" id="${TC_ID[$1]}" rc line undo=K_tc_undo ok=K_tc_ok
     IFS='|' read -r svc label anchor <<< "${TC_SVCS[$2]}"
     label=$(t "$label")
     un_id_ok "$id" || return 0
+    # macOS has no question for Full Disk Access: the app only loses it.
+    case "$svc" in
+        SystemPolicyAllFiles) undo=K_tc_undo_fda; ok=K_tc_ok_fda ;;
+        All)                  undo=K_tc_undo_all; ok=K_tc_ok_all ;;
+    esac
     act_open ""
     mon_row "$(t K_tc_app)" "$name"
     mon_row "$(t K_tc_id)" "$id"
     mon_row "$(t K_tc_perm)" "$label"
     printf '\n'
     note "$(printf "$(t K_tc_what)" "$svc" "$id")"
-    finding "$C_YELLOW" "$(t K_tc_undo)"
+    finding "$C_YELLOW" "$(t "$undo")"
     if ! cl_run_read; then
         finding "$C_YELLOW" "$(t K_tc_run_unk)"
     elif cl_running "$id"; then
@@ -143,7 +148,7 @@ tc_reset() {
             [[ -n "$line" ]] && printf '    %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 6 ))" "$line")" "$C_RESET"
         done < <(LC_ALL=C tr -d '\000-\010\013-\037\177' < "$TASK_LOG" | tail -n 3)
     fi
-    act_result "$rc" K_act_reset "$(printf "$(t K_tc_ok)" "$name")"
+    act_result "$rc" K_act_reset "$(printf "$(t "$ok")" "$name")"
     (( rc == 0 )) || return 0
 
     act_open ""

@@ -18,7 +18,7 @@ Quy ước: **FACT** là đã kiểm bằng nguồn (có URL) hoặc chạy lệ
 | 6 | Phát hiện app Electron gây lag trên Tahoe (`_cornerMask`) | WindowServer ăn GPU, cả hệ thống giật trên 26.x | 8. Khắc phục sự cố | — | Cả hai, **chỉ 26.x** | Thấp (chỉ đọc) | **ADD** |
 | 7 | Tóm tắt crash / kernel panic / vi phạm tài nguyên | Máy tự khởi động lại, app hay crash, app “wakeups” hao pin | 8. Khắc phục sự cố | — | Cả hai | Thấp | **ADD** |
 | 8 | Khởi động lại dịch vụ bị treo (Dock, Finder, Control Center, âm thanh, Bluetooth) | Loa rè trên Tahoe, Bluetooth mất kết nối, thanh menu đơ | 8. Khắc phục sự cố | — / có (`coreaudiod`, `bluetoothd`) | Cả hai | Thấp | **ADD** |
-| 9 | Reset quyền riêng tư cho một app (`tccutil`) | Quyền ghi màn hình/Accessibility “bật mà không ăn” sau cập nhật | 4. Bảo mật | — | Cả hai | Thấp (app sẽ hỏi lại) | **ADD** |
+| 9 | Reset quyền riêng tư cho một app (`tccutil`) | Quyền ghi màn hình/Accessibility “bật mà không ăn” sau cập nhật | 4. Bảo mật | — | Cả hai | Thấp (app sẽ hỏi lại, trừ Full Disk Access) | **ADD** |
 | 10 | Xuất báo cáo chẩn đoán dạng text (kiểu EtreCheck) | Cần một bản tóm tắt để hỏi diễn đàn / IT | 1. Tổng quan | — | Cả hai | Thấp (cần lọc dữ liệu cá nhân) | **ADD** |
 | 11 | Trạng thái Time Machine & tuổi bản backup | Không biết backup đã chạy chưa, lần cuối khi nào | 1. Tổng quan | — | Cả hai | Thấp | **ADD** |
 | 12 | Finder, ảnh chụp màn hình, bàn phím (`defaults`) | Đuôi file ẩn, ảnh chụp tràn Desktop, phím lặp chậm | 6. Giao diện | — | Cả hai | Thấp, hoàn tác bằng `defaults delete` | **ADD** |
@@ -153,7 +153,7 @@ FACT LOCAL: quét 8 app Electron trong `/Applications` mất ~2,9 giây; Zalo d�
 
 **Thiết kế (INFERENCE).** Chọn app (bundle ID từ mục 3) → chọn quyền → reset → nhắc thoát hẳn app (Cmd+Q) và mở lại. **Không** cung cấp `reset All` không kèm bundle ID trừ khi xác nhận 2 bước. Không mở System Settings tự động ngoài liên kết `x-apple.systempreferences:`.
 
-**Rủi ro.** Thấp; mất quyền đã cấp, app hỏi lại. Không hoàn tác tự động được (TCC.db được SIP bảo vệ).
+**Rủi ro.** Thấp; mất quyền đã cấp, app hỏi lại (trừ Full Disk Access: macOS không có câu hỏi cho quyền này, phải tự bật lại trong Cài đặt hệ thống). Không hoàn tác tự động được (TCC.db được SIP bảo vệ).
 
 ## 10. Xuất báo cáo chẩn đoán dạng text (kiểu EtreCheck) — ADD
 

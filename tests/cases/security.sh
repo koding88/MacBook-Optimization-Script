@@ -10,7 +10,8 @@
 # change its program is marked and explained; one on a disk that is not
 # connected is not called gone; a file that is no plist is counted; and the
 # green line says no more than what was checked.
-# Reset an app's privacy: apps in subfolders are in the list.
+# Reset an app's privacy: apps in subfolders are in the list; for Full Disk
+# Access, which macOS never asks for, nothing says that the app will ask.
 
 . tests/fake.sh
 SEC="CUR_G=3; CUR_ITEM=K_it_secstat"
@@ -179,3 +180,25 @@ com.example.suite
 com.example.tool
 com.example.top
 not listed: 1"
+
+# Full Disk Access (6), every permission (8) and, as before, Camera (4): what
+# is said once the permission is picked, before the y and in the result.
+fake tccutil 'echo "Successfully reset $2 approval status for $3"'
+app "$TC; tc_apps_read; for k in 6 8 4; do tc_app 0 > '$P.reset'\$k; done" \
+    <<< $'6\ny\n\n0\n8\ny\n\n0\n4\ny\n\n0'
+reset() { out=$(sed -n '/Bundle ID/,$p' "$P.reset$1" | sed 's/│//g'); }
+pane="System Settings › Privacy & Security › Full Disk Access"
+reset 6
+check "reset: Full Disk Access is reset" called '^tccutil reset SystemPolicyAllFiles com\.example\.'
+check "reset: no promise that the app asks for Full Disk Access" eval '! says "ask again" && ! says "asks again"'
+done_="${out#*Type y}"; out="${out%%Type y*}"
+check "reset: where to turn it on again is said before the y" says "$pane"
+out="$done_"
+check "reset: and in the result" says "$pane"
+reset 8
+done_="${out#*Type y}"; out="${out%%Type y*}"
+check "reset: every permission is asked for again, but this one" says "except Full Disk Access"
+out="$done_"
+check "reset: the same in the result" says "except Full Disk Access"
+reset 4
+check "reset: Camera is asked for again as before" eval 'says "will ask again the next time" && ! says "Full Disk Access"'
