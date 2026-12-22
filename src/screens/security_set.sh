@@ -145,15 +145,25 @@ fw_toggle() {
     fw_run "$k" "$v"
 }
 
+# fw_known <key> <value>... — 0 when each of these switches could be read;
+# else says which could not. An unknown value would be kept for undo as
+# macopt's own, later.
+fw_known() {
+    while (( $# >= 2 )); do
+        [[ -n "$(fw_val "$1")" ]] || { act_cancel "$(printf "$(t K_fw_unknown)" "$(fw_name "$1")")"; return 1; }
+        shift 2
+    done
+    return 0
+}
+
 # fw_run <key> <value>... — one step per switch that changes
 fw_run() {
-    local rc=0 k v i had=""
-    # An unknown value would be kept for undo as macopt's own, later.
-    for (( i = 1; i < $#; i += 2 )); do
-        [[ -n "$(fw_val "${!i}")" ]] || { act_cancel "$(printf "$(t K_fw_unknown)" "$(fw_name "${!i}")")"; return 0; }
-    done
+    local rc=0 k v had=""
+    fw_known "$@" || return 0
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    # Read again: these are the values kept for undo.
     fw_read
+    fw_known "$@" || return 0
     for k in $FW_KEYS; do saved_get "fw.$k" > /dev/null && had+=" $k"; done
     task_run "$(t K_ds_s_save)" fw_save "$@" || { fw_forget "$had"; act_result 1 K_act_apply ""; return 0; }
     while (( $# >= 2 )); do
