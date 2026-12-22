@@ -586,8 +586,9 @@ finding() { # finding <colour> <text> — a dot, then text wrapped under itself
 }
 
 # Explains the usual suspects instead of only listing numbers. Never suggests
-# killing a system process.
-slow_explain() { # slow_explain <command> — prints an i18n key or nothing
+# killing a system process: "quit it" is only for apps, and for the pages of
+# Safari and others, which WebKit runs outside their app.
+slow_explain() { # slow_explain <command> <path of its program> — prints an i18n key
     case "$1" in
         kernel_task)                                  printf K_slow_p_kernel ;;
         WindowServer)                                 printf K_slow_p_ws ;;
@@ -596,6 +597,12 @@ slow_explain() { # slow_explain <command> — prints an i18n key or nothing
         fileproviderd|bird|cloudd)                    printf K_slow_p_cloud ;;
         backupd*)                                     printf K_slow_p_tm ;;
         softwareupdated)                              printf K_slow_p_update ;;
+        *)  case "$2" in
+                */com.apple.WebKit.*)               printf K_slow_p_app ;;
+                /System/Library/*|/Library/Apple/*) printf K_slow_p_sys ;;
+                *.app/*)                            printf K_slow_p_app ;;
+                *)                                  printf K_slow_p_sys ;;
+            esac ;;
     esac
 }
 
@@ -609,10 +616,10 @@ mon_slow_draw() {
     for (( i = 0; i < ${#TOP_PCT[@]}; i++ )); do
         pct="${TOP_PCT[i]%.*}"
         (( pct >= 50 )) || continue
-        key=$(slow_explain "${TOP_CMD[i]}")
+        key=$(slow_explain "${TOP_CMD[i]}" "${TOP_PATH[i]:-}")
         printf '  %s%s%s %s%s%s  %s%%\n' "$C_YELLOW" "$G_DOT" "$C_RESET" \
             "$C_BOLD" "$(trunc_text "$(( W - 14 ))" "${TOP_CMD[i]}")" "$C_RESET" "${TOP_PCT[i]}"
-        note "$(t "${key:-K_slow_p_app}")"
+        note "$(t "$key")"
         n=$(( n + 1 ))
     done
 
