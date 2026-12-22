@@ -139,6 +139,7 @@ MACOPT_NO_CLEAR="${MACOPT_NO_CLEAR:-0}"
 
 # ------------------------------------------------------------------- language
 CODE="$CLI_LANG"
+UNSAVED=0
 [[ -n "$CODE" ]] || CODE="$(config_read_lang)"
 
 if [[ -z "$CODE" ]]; then
@@ -146,7 +147,7 @@ if [[ -z "$CODE" ]]; then
     i18n_load "$(i18n_detect)" || i18n_load en
     i18n_pick
     CODE="${PICK_RESULT:-en}"
-    i18n_save "$CODE"
+    i18n_save "$CODE" || UNSAVED=1
 fi
 
 case "$CODE" in
@@ -168,8 +169,9 @@ if (( CLI_RESTORE == 1 )); then
     exit "$RA_RC"
 fi
 
+(( UNSAVED == 0 )) || i18n_unsaved
 # Sleep turned off system-wide survives a crash or a power cut: say so.
-[[ "$(sleep_disabled)" == 1 ]] && MENU_MSG="$(t K_caff_left_on)"
+[[ "$(sleep_disabled)" == 1 ]] && MENU_MSG="${MENU_MSG:+$MENU_MSG }$(t K_caff_left_on)"
 
 # At most once a day, in the background; the menu shows what it found.
 upd_auto

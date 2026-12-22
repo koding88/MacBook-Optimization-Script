@@ -135,6 +135,7 @@ K_hint_pick="Gõ số rồi nhấn Enter"
 K_bad_key="Không có mục nào ứng với phím này."
 K_lang_saved="Đã đặt ngôn ngữ: Tiếng Việt"
 K_lang_hint="Đổi lại sau bằng phím L."
+K_lang_unsaved="Chưa lưu được ngôn ngữ (%s): chỉ dùng đến khi thoát."
 
 K_stat_disk="Ổ đĩa"
 K_stat_mem="Bộ nhớ"
@@ -312,7 +313,7 @@ K_slow_note="Tự cập nhật vài giây một lần. Nếu máy chỉ chậm l
 K_it_quick_d="Sức khỏe và bảo mật trong một màn"
 K_it_intelapps_d="Kiểm tra Rosetta"
 K_it_tm_d="Ổ backup, lần backup cuối"
-K_it_report_d="File text để gửi người hỗ trợ, đã bỏ dữ liệu cá nhân"
+K_it_report_d="File text để chia sẻ, đã bỏ dữ liệu cá nhân"
 K_it_secstat_d="FileVault, tường lửa, XProtect, cập nhật"
 
 K_st_on="Đang bật"

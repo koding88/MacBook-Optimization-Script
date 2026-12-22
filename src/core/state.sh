@@ -82,7 +82,7 @@ tilde() { # tilde <path> — shorter on screen: $HOME becomes ~
 # ---------------------------------------------------------------- language
 config_read_lang() {
     local line
-    [[ -f "$MACOPT_CONFIG" ]] || return 1
+    [[ -f "$MACOPT_CONFIG" && -r "$MACOPT_CONFIG" ]] || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
         case "$line" in
             MACOPT_LANG=en|MACOPT_LANG=vi|MACOPT_LANG=zh)
