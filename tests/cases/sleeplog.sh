@@ -42,6 +42,7 @@ Repeating power events:
   wakepoweron at 8:00AM weekdays only
 Scheduled power events:
  [0]  wake at 03/09/2031 06:30:00 by 'com.example.nhắc-việc 提醒 l'alarme'
+ [1]  wake at 12/22/31 14:39:28 by 'com.example.alarm.user-visible-com.example.CalendarNotification.TravelTime.refreshTimer' leeway secs: 60
 EOF
 printf 'Error - no messages found in PM ASL data store at: /var/log/powermanagement\n' > "$P.log"
 
@@ -53,6 +54,10 @@ check "open: pmset -g log not read" eval '! called "^pmset -g log"'
 check "open: schedule read" called '^pmset -g sched'
 check "open: a repeating event listed" eval 'has "$out" "8:00AM weekdays only"'
 check "open: an owner with an apostrophe, Vietnamese, Chinese" eval 'has "$out" "nhắc-việc 提醒 l'"'"'alarme"'
+# pmset prints month/day/year (two digits of the year up to macOS 12).
+check "open: the date day first, as everywhere in macopt" eval 'grep -qE "^  wake +09/03/2031 06:30:00 by .com\.example" <<< "$out"'
+check "open: a long owner leaves the date in its column" eval 'grep -qE "^  wake +22/12/31 14:39:28 by$" <<< "$out"'
+check "open: a long owner is not cut short" eval 'tr -d " \n" <<< "$out" | grep -qF "by'"'"'com.example.alarm.user-visible-com.example.CalendarNotification.TravelTime.refreshTimer'"'"'leewaysecs:60"'
 check "open: powernap per power source" eval 'has "$out" "On battery: Off · On adapter: On"'
 check "open: tcpkeepalive the same on both" eval 'grep -qE "tcpkeepalive +On$" <<< "$out"'
 check "open: womp listed only under AC Power still shown" eval 'grep -qE "womp +On battery: Unknown · On adapter: On$" <<< "$out"'
