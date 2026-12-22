@@ -85,7 +85,12 @@ um_draw() {
     if (( SM_OK == 1 )); then
         if (( SM_critical_warning != 0 || SM_media_errors > 0 || SM_percent_used >= 80 )) \
             || { [[ -n "$SM_spare_threshold" ]] && (( SM_spare < SM_spare_threshold )); }; then
-            mon_row "$(t K_um_ssd_health)" "$(st "$C_RED" "$(printf "$(t K_um_ssd_h)" "$SM_percent_used" "$SM_spare" "$SM_media_errors")")"
+            v=$(printf "$(t K_um_ssd_h)" "$SM_percent_used" "$SM_spare" "$SM_media_errors")
+            # Media errors get a row of their own: the end of this one is cut
+            # in a narrow window.
+            (( SM_media_errors > 0 )) && v="${v% · *}"
+            mon_row "$(t K_um_ssd_health)" "$(st "$C_RED" "$v")"
+            (( SM_media_errors > 0 )) && mon_row "$(t K_um_ssd_err)" "$(st "$C_RED" "$SM_media_errors")"
             adv "$C_RED" "$(t K_um_f7)"
         else
             mon_row "$(t K_um_ssd_health)" "$(st "$C_GREEN" "$(printf "$(t K_um_ssd_h)" "$SM_percent_used" "$SM_spare" "$SM_media_errors")")"

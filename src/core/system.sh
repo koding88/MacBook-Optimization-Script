@@ -41,6 +41,10 @@ sys_machine_line() {
     printf '%s' "$SYS_MACHINE_CACHE"
 }
 
+# pct_of <part> <whole> — the share in percent, rounded: every used share
+# macopt shows, so that the same disk reads the same on every screen.
+pct_of() { printf '%s' "$(( ($1 * 100 + $2 / 2) / $2 ))"; }
+
 # The sys_*_pct helpers print an integer 0–100, or nothing when unknown.
 
 # Container-wide usage: on APFS the sealed root reports its own tiny "used",
@@ -50,7 +54,7 @@ sys_disk_pct() {
     read -r _ total _ avail _ <<< "$(df -k / 2>/dev/null | tail -1)"
     [[ "$total" =~ ^[0-9]+$ && "$avail" =~ ^[0-9]+$ ]] || return 0
     (( total > 0 )) || return 0
-    printf '%s' "$(( (total - avail) * 100 / total ))"
+    pct_of "$(( total - avail ))" "$total"
 }
 
 # "Memory Used" as Activity Monitor counts it (see mem_read in metrics.sh).
@@ -58,7 +62,7 @@ sys_mem_pct() {
     local pct
     mem_read
     [[ "$MEM_TOTAL" =~ ^[0-9]+$ && "$MEM_USED" =~ ^[0-9]+$ ]] && (( MEM_TOTAL > 0 )) || return 0
-    pct=$(( MEM_USED * 100 / MEM_TOTAL ))
+    pct=$(pct_of "$MEM_USED" "$MEM_TOTAL")
     (( pct > 100 )) && pct=100
     printf '%s' "$pct"
 }
