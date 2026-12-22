@@ -7,13 +7,13 @@
 ADV=()
 adv() { ADV[${#ADV[@]}]="$1|$2"; }   # adv <colour> <text>
 
-adv_draw() {
+adv_draw() { # adv_draw [text when there is no advice]
     local a
     (( ${ADV_OFF:-0} == 1 )) && return 0   # the report lists advice once
     section "$(t K_adv)" "${C_HUE[CUR_G]}"
     printf '\n'
     if (( ${#ADV[@]} == 0 )); then
-        ok "$(t K_adv_none)"
+        ok "${1:-$(t K_adv_none)}"
         return 0
     fi
     for a in "${ADV[@]}"; do
@@ -243,7 +243,7 @@ screen_mdm() {
 
 # ---------------------------------------------------------------- launchd items
 lb_draw() {
-    local dom i n missing=0 color text
+    local dom i n missing=0 open=0 bad=0 color text
     ADV=()
     for dom in daemon agent user; do
         section "$(t "K_lb_$dom")" "${C_HUE[CUR_G]}"
@@ -254,24 +254,29 @@ lb_draw() {
             n=$(( n + 1 ))
             case "${LB_STATE[i]}" in
                 ok)      color="$C_GREEN";  text="$(tilde "${LB_PROG[i]}")" ;;
+                open)    color="$C_YELLOW"; open=$(( open + 1 ))
+                         text="$(printf "$(t K_lb_open)" "$(tilde "${LB_PROG[i]}")")" ;;
                 off)     color="$C_MUTED";  text="$(t K_lb_off)" ;;
                 unknown) color="$C_MUTED";  text="$(tilde "${LB_PROG[i]}") $G_SEP $(t K_lb_unknown)" ;;
+                away)    color="$C_MUTED";  text="$(t K_lb_away) $G_SEP ${LB_PROG[i]}" ;;
                 path)    color="$C_MUTED";  text="${LB_PROG[i]} $G_SEP $(t K_lb_path)" ;;
-                bad)     color="$C_YELLOW"; text="$(t K_lb_bad)" ;;
+                bad)     color="$C_YELLOW"; text="$(t K_lb_bad)"; bad=$(( bad + 1 )) ;;
                 empty)   color="$C_MUTED";  text="$(t K_lb_empty)" ;;
                 missing) color="$C_YELLOW"; missing=$(( missing + 1 ))
                          text="$(printf "$(t K_lb_missing)" "$(tilde "${LB_PROG[i]}")")" ;;
             esac
             printf '  %s%s%s %s\n' "$color" "$G_DOT" "$C_RESET" \
-                "$(trunc_text "$(( W - 4 ))" "${LB_LABEL[i]:-${LB_FILE[i]##*/}}")"
-            [[ -n "$text" ]] && printf '    %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 4 ))" "$text")" "$C_RESET"
+                "$(trunc_text "$(( W - 4 ))" "$(cc_disp "${LB_LABEL[i]:-${LB_FILE[i]##*/}}")")"
+            [[ -n "$text" ]] && printf '    %s%s%s\n' "$C_MUTED" "$(trunc_text "$(( W - 4 ))" "$(cc_disp "$text")")" "$C_RESET"
         done
         (( n == 0 )) && printf '  %s%s%s\n' "$C_MUTED" "$(t K_lb_none)" "$C_RESET"
     done
+    (( open > 0 )) && adv "$C_YELLOW" "$(printf "$(t K_fix_lb_open)" "$open")"
     (( missing > 0 )) && adv "$C_YELLOW" "$(printf "$(t K_fix_lb_missing)" "$missing")"
+    (( bad > 0 )) && adv "$C_YELLOW" "$(printf "$(t K_fix_lb_bad)" "$bad")"
     printf '\n'
     note "$(t K_lb_note)"
-    adv_draw
+    adv_draw "$(t K_lb_fine)"
 }
 
 screen_login() { view_static lb_read lb_draw; }
