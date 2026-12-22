@@ -66,8 +66,12 @@ add() { local x; for x in ${left[@]+"${left[@]}"}; do [[ "$x" == "$1" ]] && retu
 # resolution: that one is a trial to look at, on its own screen).
 inventory() {
     local boot secs mfb tcp_now=1 mf_now=1
-    left=(); fixable=0
-    if [[ -r "$STATE_DIR/saved.tsv" ]]; then
+    left=(); fixable=0; unread=0
+    # A file or folder of another owner (a home folder copied back as root) is
+    # not "nothing changed".
+    if [[ -e "$STATE_DIR/saved.tsv" && ! -r "$STATE_DIR/saved.tsv" ]] || [[ -d "$STATE_DIR" && ! -x "$STATE_DIR" ]]; then
+        unread=1
+    elif [[ -r "$STATE_DIR/saved.tsv" ]]; then
         # delayed_ack goes back to macOS's value at every restart: a record
         # from another boot (or without one) is not a change any more.
         # The boot's session UUID, as macopt keeps it (the boot time moves
@@ -154,6 +158,13 @@ if (( ${#left[@]} > 0 )); then
     say "(Put everything back), or use Undo on each screen:"
     for x in "${left[@]}"; do say "  • $x"; done
 fi
+if (( unread )); then
+    say ""
+    say "macopt cannot read the values it kept to undo its changes:"
+    say "  $STATE_DIR/saved.tsv"
+    say "What it changed may be missing here, and stays as it is after macopt is"
+    say "removed. To undo it, your account needs access to that file first."
+fi
 say ""
 say "macopt keeps no record of these, so check them yourself in macopt first:"
 say "  • Power & battery › Start up on lid open"
@@ -163,8 +174,8 @@ say "  • Troubleshooting › TRIM for SATA SSDs, on Intel Macs"
 if (( purge )); then
     say ""
     say "--purge: also removes $STATE_DIR and $CONFIG_DIR."
-    if (( ${#left[@]} > 0 )); then
-        say "Undo needs what is in there: put the changes listed above back first."
+    if (( ${#left[@]} > 0 || unread )); then
+        say "Undo needs what is in there: put macopt's changes back first."
         say "After --purge macopt cannot undo them, even if installed again."
     fi
 fi
@@ -176,7 +187,7 @@ if [[ -n "$app" ]]; then
 elif [[ "$0" == *uninstall.sh ]]; then
     mbin="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/bin/macopt"
 fi
-if (( fixable > 0 && ! yes )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/null; then
+if (( fixable > 0 && ! yes && ! unread )) && [[ -x "$mbin" ]] && { : < /dev/tty; } 2>/dev/null; then
     if ask "Put them back first with macopt? (it lists them and asks again)" --yes; then
         "$mbin" --restore-all < /dev/tty > /dev/tty 2>&1
         inventory

@@ -310,7 +310,7 @@ tw_screen() {
         if [[ -n "$saved" ]]; then
             ui_item u "$(t K_tw_o_undo)"
         else
-            ui_item_off u "$(t K_tw_o_undo)" "$(t K_ds_no_undo)"
+            ui_item_off u "$(t K_tw_o_undo)" "$(undo_none)"
         fi
         [[ "$name" == anim ]] && ui_item s "$(t K_an_o_open)"
         ui_item 0 "$(t K_menu_back)"

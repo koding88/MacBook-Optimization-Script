@@ -153,9 +153,19 @@ saved_get() {
         SAVED_VAL="$v"
         printf '%s' "$v"
         return 0
-    done < "$STATE_SAVED"
+    done 2>/dev/null < "$STATE_SAVED"   # not readable: see saved_unread
     return 1
 }
+
+# saved_unread — 0 when what is kept cannot be read: a file or folder of
+# another owner, e.g. after a home folder was copied back as root. saved_get
+# finds nothing then, which is not the same as nothing kept.
+saved_unread() {
+    [[ -e "$STATE_SAVED" && ! -r "$STATE_SAVED" ]] || [[ -d "$STATE_DIR" && ! -x "$STATE_DIR" ]]
+}
+
+# undo_none — why an Undo row is greyed out
+undo_none() { if saved_unread; then t K_mf_unread; else t K_ds_no_undo; fi; }
 
 saved_set() ( # saved_set <key> <value>
     trap '' INT # see state_lock

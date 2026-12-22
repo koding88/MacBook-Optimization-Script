@@ -88,7 +88,7 @@ screen_fw() {
         if fw_saved; then
             ui_item 10 "$(t K_ds_opt_undo)"
         else
-            ui_item_off 10 "$(t K_ds_opt_undo)" "$(t K_ds_no_undo)"
+            ui_item_off 10 "$(t K_ds_opt_undo)" "$(undo_none)"
         fi
         ui_item 0 "$(t K_menu_back)"
         ui_prompt
