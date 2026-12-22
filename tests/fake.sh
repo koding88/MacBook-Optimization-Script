@@ -117,10 +117,10 @@ no "$cmd"'
 # chown — as the user it could only fail; files stay the user's
 fake chown 'exit 0'
 
-# pmset — `-g custom` from $CASE_OUT/pmset.custom ("Battery Power:" and "AC
-# Power:" sections), `-g cap` from pmset.cap, `-g batt` from pmset.batt,
-# `-g` from pmset.live; -a, -b and -c change pmset.custom, disablesleep
-# pmset.live.
+# pmset — `-g custom` from $CASE_OUT/pmset.custom ("Battery Power:", "AC
+# Power:" and "UPS Power:" sections), `-g cap` from pmset.cap, `-g batt` from
+# pmset.batt, `-g` from pmset.live; -a, -b and -c, also several in one call,
+# change pmset.custom (the UPS only with -a), disablesleep pmset.live.
 fake pmset '
 f="$CASE_OUT/pmset"
 case "${1:-}" in
@@ -132,14 +132,15 @@ case "${1:-}" in
             *)      echo "pmset: unhandled argument $2"; exit 1 ;;
         esac ;;
     -a|-b|-c)
-        s="$1"; shift
-        if [[ "$1" == disablesleep ]]; then
-            printf "System-wide power settings:\n SleepDisabled\t\t%s\n" "$2" > "$f.live"; exit
-        fi
         while (( $# >= 2 )); do
+            case "$1" in -a|-b|-c) s="$1"; shift ;; esac
+            if [[ "$1" == disablesleep ]]; then
+                printf "System-wide power settings:\n SleepDisabled\t\t%s\n" "$2" > "$f.live"; exit
+            fi
             awk -v s="$s" -v k="$1" -v v="$2" "
                 /^Battery Power:/ { in_s = (s != \"-c\"); print; next }
                 /^AC Power:/      { in_s = (s != \"-b\"); print; next }
+                /^UPS Power:/     { in_s = (s == \"-a\"); print; next }
                 /^[^ ]/           { in_s = 0 }
                 in_s && \$1 == k  { printf \" %-20s %s\\n\", k, v; next }
                 { print }" "$f.custom" > "$f.new" && mv "$f.new" "$f.custom" || exit 1

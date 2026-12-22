@@ -336,6 +336,16 @@ pm_saved() {
     return 1
 }
 
+# pm_write <key> <value> [<key> <value>…] — (sudo) for every power source of
+# PM_SECS, in one command. Never -a: with a UPS attached it changes the UPS
+# settings too, which macopt neither shows nor keeps for undo.
+pm_write() {
+    local s args=()
+    for s in $PM_SECS; do args+=("-$s" "$@"); done
+    (( ${#args[@]} > 0 )) || { printf '%s\n' "$(t K_ws_noread)"; return 1; }
+    sudo -n pmset "${args[@]}"
+}
+
 # pm_restore <key>... — write back the kept values (sudo), check them, forget them
 pm_restore() {
     local s k v name
