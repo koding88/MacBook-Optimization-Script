@@ -110,15 +110,15 @@ tw_line() {
 }
 
 # tw_steps <set|default|restore> <id>... — one step per switch, then each
-# restart once. Leaves TW_LATER (what the user still has to do) and
-# TW_FAILED (the ids that did not work); returns the first failure.
+# restart once. Leaves TW_LATER and TW_MANAGED (tw_pend) and TW_FAILED (the
+# ids that did not work); returns the first failure.
 # tw_steps to <id>=<value>... — the same with a value per switch (a settings
 # profile); each value is checked against the row's import range
 # (tw_valid_from), then by tw_set.
 tw_steps() {
     local mode="$1" id r rc=0 p to pre
     shift
-    TW_PENDING=""; TW_LATER=""; TW_FAILED=""
+    TW_PENDING=""; TW_LATER=""; TW_MANAGED=""; TW_FAILED=""
     for id in "$@"; do
         # Ctrl-C: no next switch; what changed still gets its restart below.
         task_stopped && { (( rc == 0 )) && rc=130; break; }
@@ -208,12 +208,14 @@ tw_kick_left() {
     return 1
 }
 
-# tw_after_text — what the user still has to do, for the result card
+# tw_after_text — what the user still has to do, and which switches may have
+# no effect, for the result card
 tw_after_text() {
     local w out=""
     for w in $TW_LATER; do
         out+="${out:+ }$(t "K_tw_n_$w")"
     done
+    [[ -n "$TW_MANAGED" ]] && out+="${out:+ }$(printf "$(t K_tw_managed)" "$TW_MANAGED")"
     printf '%s' "$out"
 }
 
@@ -224,7 +226,7 @@ tw_finish() {
         finding "$C_YELLOW" "$(t K_an_ua_fail)"
     fi
     # A Failed card leaves out what the switches that did change still need.
-    if (( $1 != 0 )) && [[ -n "$TW_LATER" ]]; then
+    if (( $1 != 0 )) && [[ -n "$TW_LATER$TW_MANAGED" ]]; then
         printf '\n'
         note "$(tw_after_text)"
     fi
@@ -360,7 +362,10 @@ tw_open_pane() {
 }
 
 tw_open_ua() {
-    tw_open_pane com.apple.Accessibility-Settings.extension com.apple.preference.universalaccess K_an_open_note
+    local note=K_an_open_note
+    # Reduce Motion moved from Display to a pane of its own, Motion.
+    (( PLAT_OS >= 2600 )) && note=K_an_open_note26
+    tw_open_pane com.apple.Accessibility-Settings.extension com.apple.preference.universalaccess "$note"
 }
 
 # ---------------------------------------------------------------- screens

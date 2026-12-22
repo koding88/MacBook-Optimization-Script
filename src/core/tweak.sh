@@ -19,7 +19,9 @@
 #                        what has to restart goes to TW_PENDING (killall
 #                        names), what the user has to do to TW_LATER
 #                        (apps: reopen them, logout, ua: may need a logout;
-#                        also window tiling, whose effect is not known)
+#                        also window tiling, whose effect is not known), and
+#                        the label of a switch a configuration profile sets
+#                        too to TW_MANAGED
 #   TW_REC               the recommended ids: Dock and animation speed-ups
 #   tw_ids <part>...     the ids of those parts, in screen order
 # Changes are run through screens/ui.sh: tw_steps <set|default|restore|to>
@@ -97,6 +99,11 @@ TW_ROWS=(
 
 TW_PENDING=""
 TW_LATER=""
+TW_MANAGED=""
+# What configuration profiles set: <domain>.plist for every user, and
+# <user>/<domain>.plist. Apps follow these files; `defaults` reads and writes
+# the user's own value and does not see them.
+TW_MANAGED_DIR="/Library/Managed Preferences"
 
 # tw_row <id> — sets TW_PART TW_DOM TW_KEY TW_TYPE TW_WANT TW_ALLOW TW_REQ
 # TW_AFTER TW_RECF TW_LABEL; 1 when there is no such switch
@@ -381,6 +388,18 @@ tw_restore() { # tw_restore <id>
     saved_del "tw.$id" || { printf "$(t K_state_warn)\n" "$(tilde "$STATE_DIR")"; return 1; }
 }
 
+# tw_managed <domain> <key> — 0 when a configuration profile sets this key too,
+# so a value written with `defaults` may have no effect
+tw_managed() {
+    local d="${1#host:}" f
+    [[ -d "$TW_MANAGED_DIR" ]] || return 1
+    [[ "$d" == NSGlobalDomain ]] && d=.GlobalPreferences
+    for f in "$TW_MANAGED_DIR/$d.plist" "$TW_MANAGED_DIR/$(id -un)/$d.plist"; do
+        [[ -f "$f" ]] && /usr/libexec/PlistBuddy -c "Print :$2" "$f" > /dev/null 2>&1 && return 0
+    done
+    return 1
+}
+
 tw_pend() { # tw_pend <id>
     tw_row "$1" || return 0
     case "$TW_AFTER" in
@@ -389,5 +408,6 @@ tw_pend() { # tw_pend <id>
         apps|logout|ua)
             [[ " $TW_LATER " == *" $TW_AFTER "* ]] || TW_LATER="${TW_LATER:+$TW_LATER }$TW_AFTER" ;;
     esac
+    tw_managed "$TW_DOM" "$TW_KEY" && TW_MANAGED+="${TW_MANAGED:+$(t K_tw_list_sep)}$(t "$TW_LABEL")"
     return 0
 }
