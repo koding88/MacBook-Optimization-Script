@@ -3,9 +3,11 @@
 # (tests/fake.sh): turn it on (sudo_local made from the template, read
 # back, one sudo through the new rules) and off (the file macopt made goes);
 # a sudo test that fails puts it back; a sudo_local of the user's keeps its
-# own lines; macOS 13's /etc/pam.d/sudo gets the line and loses it again;
-# the guard refuses a file it would break, and a rule macopt does not manage
-# is left alone. Every line that is not about pam_tid stays as it was.
+# own lines, and the rule goes after its pam_reattach rules; macOS 13's
+# /etc/pam.d/sudo gets the line and loses it again; the guard refuses a file
+# it would break, and a rule macopt does not manage is left alone. Every line
+# that is not about pam_tid stays as it was. The screen says when the rule
+# stands above pam_reattach, where macopt 2.1.1 put it.
 
 . tests/fake.sh
 PAM="$CASE_OUT/root/pam.d"
@@ -65,20 +67,50 @@ check "failed test: sudo_local gone again" eval '[[ ! -e "$PAM/sudo_local" ]]'
 check "failed test: nothing kept" eq "$(saved tid.created)" ""
 rm -f "$CASE_OUT/sudo-k.rc"
 
-# 3. The user's own sudo_local: their lines stay, the file stays.
+# 3. The user's own sudo_local: their lines stay, the file stays. Touch ID
+# works inside tmux only when the rule comes after pam_reattach: it goes
+# after the last one in use, not in place of the template's comment above.
 reset
 printf '%s\n' "$SUDO14" > "$PAM/sudo"
-mine="$TPL
-auth       optional       /opt/homebrew/lib/pam/pam_reattach.so"
+top="$TPL
+auth       optional       /opt/homebrew/lib/pam/pam_reattach.so
+auth       optional       /usr/local/lib/pam/pam_reattach.so ignore_ssh"
+end='#auth      optional       pam_reattach.so'
+mine="$top
+$end"
 printf '%s\n' "$mine" > "$PAM/sudo_local"
 out=$(tid tid_enable <<< $'y\n\n')
 check "theirs, on: rc 0" eq "$(last_rc K_it_touchid)" 0
 check "theirs, on: the rule once" eq "$(on_lines "$PAM/sudo_local")" 1
 check "theirs, on: their lines kept" eq "$(rest "$PAM/sudo_local")" "$(grep -v pam_tid <<< "$mine")"
+check "theirs, on: the rule after the last pam_reattach" eq "$(cat "$PAM/sudo_local")" "$top
+$ON
+$end"
 check "theirs, on: tid.created 0" eq "$(saved tid.created)" 0
 out=$(tid tid_disable <<< $'\n')
 check "theirs, off: rc 0" eq "$(last_rc K_it_touchid)" 0
 check "theirs, off: back to the file they had" eq "$(cat "$PAM/sudo_local")" "$mine"
+# A rule carried on to the next line is one rule for PAM: never cut in two.
+printf 'auth optional pam_reattach.so \\\n    ignore_ssh\n' > "$PAM/sudo_local"
+check "a rule on two lines stays whole" eq "$(tid 'tid_read; tid_text_on' < /dev/null)" "$(cat "$PAM/sudo_local")
+$ON"
+# Turned on by macopt 2.1.1 or older, which put the rule above pam_reattach:
+# the screen says so, in tmux or not, and what it says to do (off, then on)
+# puts the rule below.
+mux='auth       optional       /opt/homebrew/lib/pam/pam_reattach.so'
+late='pam_reattach runs only after the Touch ID rule'
+printf '%s\n' "$ON" "$mux" > "$PAM/sudo_local"
+out=$(tid screen_touchid <<< $'2\n\n1\ny\n\n0\n')
+check "on since 2.1.1: said that pam_reattach comes too late" eval '[[ "${out%%❯*}" == *"$late"* ]]'
+check "... off and on as told: the rule after pam_reattach" eq "$(grep -v '^#' "$PAM/sudo_local")" "$mux
+$ON"
+check "... and no longer said" eval '[[ "${out##*Right now}" == *"Turn off"* && "${out##*Right now}" != *"$late"* ]]'
+# Not said when one of two such rules comes first, or for a rule on two
+# lines, which macopt does not put its own after.
+out=$(tid "for f in '$mux|$ON|$mux' '$ON|auth optional pam_reattach.so \\|    ignore_ssh'; do
+    tr '|' '\n' <<< \"\$f\" > '$PAM/sudo_local'; tid_read; echo \"\$TID_ON\$(( TID_MUX == 2 ))\"; done" < /dev/null)
+check "an order that works or that macopt cannot change: not said" eq "$out" "10
+10"
 
 # 4. macOS 13 and earlier: the line goes into /etc/pam.d/sudo, before the
 # first rule, and comes out again.
@@ -93,6 +125,13 @@ check "13, on: no sudo_local made" eval '[[ ! -e "$PAM/sudo_local" ]]'
 out=$(tid tid_disable <<< $'\n')
 check "13, off: rc 0" eq "$(last_rc K_it_touchid)" 0
 check "13, off: the file as it was" eq "$(cat "$PAM/sudo")" "$SUDO13"
+# On already, below pam_reattach: off and on again keeps that order.
+mux="auth       optional       /usr/local/lib/pam/pam_reattach.so ignore_ssh
+$ON
+$SUDO13"
+printf '%s\n' "$mux" > "$PAM/sudo"
+out=$(tid "tid_read; tid_text_off > '$PAM/off'; mv '$PAM/off' '$PAM/sudo'; tid_text_on" < /dev/null)
+check "13, off and on: still after pam_reattach" eq "$out" "$mux"
 
 # 5. The guard: a /etc/pam.d/sudo without its account rules is not written.
 reset

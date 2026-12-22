@@ -363,7 +363,7 @@ Chi tiết, nguồn và mã thử: `docs/research/verification/aldente_tgpro.md`
 - **Preset "Mặc định Apple" của tường lửa:** giữ trạng thái bật/tắt, đặt lại phần còn lại (tắt chế độ ẩn và chặn mọi kết nối, bật hai mục cho phép app có chữ ký).
 - **Danh sách app của tường lửa:** hiện, chỉ đọc.
 - **Ghi chú triển khai (INFERENCE, không phải quyết định):**
-  - Hoàn tác Touch ID không chép lại bản sao nào, vì file trạng thái thuộc user, và một bản sao bị sửa có thể thành file PAM của root. Nó chỉ tắt các dòng `pam_tid`: comment lại trong `sudo_local`, xóa khỏi `sudo`. Nếu macopt tạo `sudo_local` và không còn quy tắc nào thì xóa file.
+  - Hoàn tác Touch ID không chép lại bản sao nào, vì file trạng thái thuộc user, và một bản sao bị sửa có thể thành file PAM của root. Nó chỉ tắt các dòng `pam_tid`: comment lại trong `sudo_local` (dòng macopt đặt ngay sau `pam_reattach` thì xóa), xóa khỏi `sudo`. Nếu macopt tạo `sudo_local` và không còn quy tắc nào thì xóa file.
   - Gia hạn DHCP dùng `scutil --renew <dev>`. **FACT:** lệnh này có trong mã nguồn configd từ bản cho 10.15 (`scutil.tproj/tests.c`, `do_renew` gọi `SCNetworkInterfaceForceConfigurationRefresh`), nhưng man page không ghi. Không dùng `ipconfig set <dev> DHCP`, vì man page nói đó là công cụ debug, tạo dịch vụ tạm và sẽ đè lên địa chỉ đặt tay. Xác nhận bằng `LeaseStartTime` trong `ipconfig getsummary`. **FACT:** lệnh này có từ bootp-441 (macOS 13); máy cũ hơn chỉ chờ có địa chỉ.
   - `delayed_ack` chỉ ghi bằng `sysctl -w`, nên mất khi khởi động lại. Không lưu giá trị cũ, vì hoàn tác chính là giá trị mặc định 3.
   - UNKNOWN: mã thoát của `socketfilterfw --set*` trên máy có MDM. macopt nhận ra câu "managed Mac computers" và luôn đọc lại sau khi ghi.
