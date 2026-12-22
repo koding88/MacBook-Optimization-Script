@@ -204,6 +204,21 @@ check "in the (fake) Trash" eval 'ls "$H"/.Trash/*/com.example.gone.plist > /dev
 check "History has the run, rc 0" eq "$(last_rc K_it_uninstall)" 0
 check "the list no longer has it" eval '! scan | grep -q "^com.example.gone|"'
 
+# ---- one ID in two spellings (Com.Example.Dup, com.example.dup): one row in
+# the list, and both files. On a case-sensitive disk each spelling is a file
+# of its own; played here by a un_try that sees only names written exactly so.
+rows() { sed -nE 's/^ +[0-9]+  (.*)$/\1/p' <<< "$1" | grep -E '^(~/|…)' | tr '[:upper:]' '[:lower:]' | sort -u; }
+two=$'~/library/caches/com.example.dup\n~/library/preferences/com.example.dup.plist'
+out=$(un 'un_gone_scan; un_gone_id 1; echo "case-sensitive:"
+    eval "$(declare -f un_try | sed "1s/un_try/un_try_any/")"
+    un_try() { [[ -z "$(find "${1%/*}" -maxdepth 1 -name "${1##*/}" 2>/dev/null)" ]] || un_try_any "$@"; }
+    un_gone_id 1' <<< $'0\na\ny\n\n')
+one="${out%%case-sensitive:*}"
+check "two spellings, this disk: two rows, none twice" eval \
+    '[[ "$(rows "$one")" == "$two" && "$(grep -ciF com.example.dup <<< "$one")" == 3 ]]'
+check "two spellings, case-sensitive disk: both listed" eq "$(rows "${out#*case-sensitive:}")" "$two"
+check "two spellings, case-sensitive disk: both moved" none_there "$L/Caches/Com.Example.Dup" "$L/Preferences/com.example.dup.plist"
+
 # ---- right before the move
 recheck() { # recheck <what changes> — scan, change, then pick 3 and say y
     seed
