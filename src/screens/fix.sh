@@ -96,10 +96,13 @@ el_draw() {
         done
         printf '\n'
         note "$(t K_el_fix)"
+    elif ia_scan_part; then
+        note "$(printf "$(t K_el_none)" "$EL_FIXED")"
     else
         ok "$(printf "$(t K_el_none)" "$EL_FIXED")"
     fi
     printf '\n'
+    ia_unread && printf '\n'
     note "$(t K_el_note)"
 }
 
