@@ -964,6 +964,12 @@ tr_run() {
     if [[ -n "$old_int" ]]; then eval "$old_int"; else trap - INT; fi
     [[ -n "$tty" ]] && stty "$tty" 2>/dev/null
     (( TR_INT == 1 && rc == 0 )) && rc=130
+    # A no to either question also exits 0. Only a yes to both sets this
+    # NVRAM variable, so without it nothing was changed.
+    if (( rc == 0 )) && [[ "$(nvram EnableTRIM 2>&1)" == *"not found"* ]]; then
+        act_cancel "$(t K_cancelled)"
+        return 0
+    fi
     act_result "$rc" K_act_run "$(t K_tr_ok)"
 }
 
