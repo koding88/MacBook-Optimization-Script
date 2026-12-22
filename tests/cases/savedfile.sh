@@ -3,8 +3,9 @@
 # a fake `defaults` (tests/fake.sh), with .DS_Store on network drives: a
 # garbled or unknown saved value is never written back; a deleted file
 # leaves nothing to undo; a state folder macopt cannot write (as after an
-# old `sudo macopt`) or a saved.tsv it cannot read stops Apply before it
-# changes anything. And a list screen with nothing in it says so.
+# old `sudo macopt`), a saved.tsv it cannot read or a folder of that name
+# stops Apply before it changes anything. And a list screen with nothing in
+# it says so.
 
 . tests/fake.sh
 D="$CASE_OUT/defaults/com.apple.desktopservices"
@@ -41,6 +42,14 @@ check "deleted: nothing to undo" eval 'grep -qF "$(txt K_ds_no_undo)" <<< "$out"
 check "deleted: value left as it is" eq "$(val)" 1
 check "deleted: nothing written" eval '! called "^defaults (write|delete)"'
 rm -f "$D/DSDontWriteNetworkStores"
+
+# A folder of that name would swallow what is kept: Apply stops too.
+mkdir "$S/saved.tsv"; : > "$CALLS"
+out=$(ds ds_apply <<< $'\n')
+check "a folder in its place: did not work, nothing written" \
+    eval 'grep -qF "$(txt K_failed)" <<< "$out" && ! called "^defaults write"'
+check "a folder in its place: nothing put into it" eval '[[ -z "$(ls -A "$S/saved.tsv")" ]]'
+rm -rf "$S/saved.tsv" "$D/DSDontWriteNetworkStores"
 
 if (( EUID == 0 )); then
     printf '     skip the folder and file modes: root writes anything\n'
