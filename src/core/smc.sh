@@ -3,8 +3,8 @@
 # Research and the local test: docs/research/verification/aldente_tgpro.md §1.
 
 SMC_JS="$MACOPT_ROOT/src/jxa/smc.js"
-SENS_LAST=""   # "KEY VALUE AGE …": the last good temperature per sensor
-SENS_HOLD=10   # refreshes a last good value may stand in for a bad reading
+SENS_LAST=""   # "KEY VALUE TIME …": the last good temperature per sensor
+SENS_HOLD=30   # seconds it may stand in for a bad reading
 
 # smc_read KEY... — fills SMC_OUT with "KEY TYPE VALUE" lines; keys that do not
 # exist on this Mac are simply missing.
@@ -23,8 +23,8 @@ smc_get() {
 # and keys follow Stats (MIT, Modules/Sensors/values.swift); TB0T is added
 # because this Mac family reports it next to TB1T/TB2T. A key not in the
 # table is not shown: its meaning is unknown. Groups: s super cores, p
-# performance cores, e efficiency cores, c CPU (Intel), g GPU, m memory,
-# b battery, a airflow, d SSD, w Wi-Fi.
+# performance cores, e efficiency cores, c CPU and k its cores (Intel),
+# g GPU, m memory, b battery, a airflow, d SSD, w Wi-Fi.
 sensor_table() { # sensor_table <family> <variant>
     local k g
     case "$1" in
@@ -46,7 +46,7 @@ sensor_table() { # sensor_table <family> <variant>
             printf 'g %s\n' Tg1e Tg0d Tg0c Tg0b Tg1c Tg1d Tg07 Tg1f Tg09 Tg0a Tg1g Tg1h ;;
         intel)
             printf 'c %s\n' TC0P TC0D TC0E TC0F TCAD
-            for k in 0 1 2 3 4 5 6 7 8 9; do printf 'p %s\n' "TC${k}c" "TC${k}C"; done
+            for k in 0 1 2 3 4 5 6 7 8 9; do printf 'k %s\n' "TC${k}c" "TC${k}C"; done
             printf 'g %s\n' TCGC TG0D TGDD TG0P
             printf 'b %s\n' TB0T TB1T TB2T; printf 'w %s\n' TW0P
             return 0 ;;
@@ -70,9 +70,10 @@ sensor_family() {
 # sensors_read — SENS_G[] group letters in display order, SENS_V[] their
 # values ("54.1 - 55.0 …"). On Apple silicon a sensor can read a fixed 6.7 or
 # 4.6 for a few seconds and then a real value again (LOCAL, M2 Pro 13.2): a
-# reading outside 10–130 °C is replaced by the last good one from up to
-# SENS_HOLD refreshes ago (SENS_LAST), or "-", so groups stay on screen instead
-# of coming and going. FAN_AC[] FAN_MN[] FAN_MX[] per fan (whole rpm).
+# reading outside 10–130 °C is replaced by the last good one (SENS_LAST) when
+# that is at most SENS_HOLD seconds old, or "-", so groups stay on screen
+# instead of coming and going. By the clock (SECONDS), not by refreshes: the
+# Mac may have slept in between. FAN_AC[] FAN_MN[] FAN_MX[] per fan (whole rpm).
 # One osascript call per refresh.
 sensors_read() {
     local fam var table g v i n keys=""
@@ -87,19 +88,19 @@ sensors_read() {
     while read -r g v; do
         [[ -n "$v" ]] || continue
         SENS_G[${#SENS_G[@]}]="$g"; SENS_V[${#SENS_V[@]}]="$v"
-    done < <(awk -v last="$SENS_LAST" -v hold="$SENS_HOLD" 'BEGIN {
-            k = split(last, a, " "); for (i = 1; i + 2 <= k; i += 3) if (a[i + 2] < hold) prev[a[i]] = a[i + 1] }
+    done < <(awk -v last="$SENS_LAST" -v since=$(( SECONDS - SENS_HOLD )) 'BEGIN {
+            k = split(last, a, " "); for (i = 1; i + 2 <= k; i += 3) if (a[i + 2] >= since) prev[a[i]] = a[i + 1] }
         NR == FNR { if ($3 ~ /^[0-9.]+$/ && $3 >= 10 && $3 <= 130) t[$1] = $3
                     else t[$1] = ($1 in prev) ? prev[$1] : "-"
                     next }
         ($2 in t) { if (!($1 in vals)) order[++n] = $1; vals[$1] = vals[$1] " " t[$2] }
         END { for (i = 1; i <= n; i++) print order[i], substr(vals[order[i]], 2) }' \
         <(printf '%s\n' "$SMC_OUT") <(printf '%s\n' "$table"))
-    # Every stored value ages by one refresh; a good reading resets it.
-    SENS_LAST=$(awk -v last="$SENS_LAST" 'BEGIN {
-            k = split(last, a, " "); for (i = 1; i + 2 <= k; i += 3) { v[a[i]] = a[i + 1]; age[a[i]] = a[i + 2] + 1 } }
-        $1 ~ /^T/ && $3 ~ /^[0-9.]+$/ && $3 >= 10 && $3 <= 130 { v[$1] = $3; age[$1] = 0 }
-        END { for (x in v) printf "%s %s %d ", x, v[x], age[x] }' <<< "$SMC_OUT")
+    # A good reading takes the place of the stored one, with the time now.
+    SENS_LAST=$(awk -v last="$SENS_LAST" -v now="$SECONDS" 'BEGIN {
+            k = split(last, a, " "); for (i = 1; i + 2 <= k; i += 3) { v[a[i]] = a[i + 1]; at[a[i]] = a[i + 2] } }
+        $1 ~ /^T/ && $3 ~ /^[0-9.]+$/ && $3 >= 10 && $3 <= 130 { v[$1] = $3; at[$1] = now }
+        END { for (x in v) printf "%s %s %d ", x, v[x], at[x] }' <<< "$SMC_OUT")
 
     n=$(smc_get FNum)
     [[ "$n" =~ ^[0-9]+$ ]] || return 0

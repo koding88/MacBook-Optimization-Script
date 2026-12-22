@@ -6,6 +6,8 @@
 # Moderate is shown but is not a slowdown; a value macopt does not know is
 # shown as such; the highest level seen survives the redraw, which runs in a
 # subshell. Research: docs/research/verification/thermal_pressure.md.
+# The sensors: how long an old temperature stands in, and what the cores of an
+# Intel Mac are called.
 
 . tests/fake.sh
 
@@ -36,7 +38,7 @@ printf '%s\n' '2026-01-01 10:00:00 +0000 ' '  combined level = OK' '  - user lev
 COL='C_GREEN="<g>"; C_YELLOW="<y>"; C_RED="<r>"; C_MUTED="<m>"; C_RESET=""'
 # temp — the Temperature screen's rows (no sensors), drawn in a subshell as mon_live does
 temp() { app "$COL; SENS_G=(); FAN_AC=(); BATT_TEMP=''; CUR_G=6; CUR_ITEM=K_it_therm; therm_read; ${1:-:}; printf '%s\n' \"\$(mon_therm_draw)\"; echo \"OK=\$THERM_OK\"" < /dev/null; }
-level() { if [[ -n "$1" ]]; then printf '%s\n' "$1" > "$CASE_OUT/press"; else rm -f "$CASE_OUT/press"; fi; }
+level() { if [[ -n "$1" ]]; then printf '%s\n' "$1" > "$CASE_OUT/press"; else rm -f "${CASE_OUT:?}/press"; fi; }
 
 level 0
 out=$(temp)
@@ -81,7 +83,7 @@ check "not a number: no heat level, muted" eval 'grep -qE "Heat +<m>. macOS repo
 level 0
 printf '%s\n' 'com.apple.system.other 3' > "$CASE_OUT/pre"
 out=$(temp)
-rm -f "$CASE_OUT/pre"
+rm -f "${CASE_OUT:?}/pre"
 check "another key's line first: the level of the asked key" eval 'grep -qE "Heat pressure +<m>. macOS reports Nominal" <<< "$out" && grep -qx "OK=2" <<< "$out"'
 level ""
 out=$(temp)
@@ -133,6 +135,21 @@ out=$(qc)
 check "Quick check Heavy: yellow row and advice" eval 'grep -qE "Heat pressure +<y>. macOS reports Heavy" <<< "$out" && grep -qF "slowed down by heat" <<< "$out"'
 check "slow or hot Heavy: heat finding" eval 'slow | grep -qF "slowed down by heat"'
 
+# ---- sensors, from the fake SMC reader (tests/fake.sh)
+# The last good value stands in for a bad reading (6.7) for 30 seconds by the
+# clock, which also runs while the Mac sleeps; not from an earlier visit.
+printf 'Tp01 flt 91.2\nTp05 flt 90.1\n' > "$CASE_OUT/smc"
+out=$(app "sensor_family() { printf 'm2 base'; }; sensors_read; echo \"\$SENS_V\"
+    printf 'Tp01 flt 6.7\nTp05 flt 45.0\n' > '$CASE_OUT/smc'
+    for i in 1 2; do SECONDS=\$(( SECONDS + 20 )); sensors_read; echo \"\$SENS_V\"; done
+    mon_live() { echo \"kept [\$SENS_LAST]\"; MON_KEY=''; }; screen_mon_therm" < /dev/null)
+check "bad reading: the last good one for 30 s, then none" eq "$(sed '$d' <<< "$out" | tr '\n' '|')" "91.2 90.1|91.2 45.0|- 45.0|"
+check "screen opened again: nothing kept from before" eq "$(tail -1 <<< "$out")" "kept []"
+# An Intel Mac has one kind of core.
+printf 'TC0P sp78 48.0\nTC0c sp78 55.0\nTC1c sp78 57.0\n' > "$CASE_OUT/smc"
+out=$(temp 'PLAT_ARCH=intel; sensors_read')
+check "Intel: the cores are CPU cores, beside the CPU" eval 'grep -qE "CPU +48 .C$" <<< "$out" && grep -qE "CPU cores +max 57 .C . avg 56 .C$" <<< "$out" && ! grep -qF "Performance" <<< "$out"'
+
 # Every row fits at 50 columns in the three languages, uncut.
 for lang in en vi zh; do
     for lv in 0 2 7; do
@@ -144,4 +161,4 @@ for lang in en vi zh; do
     done
 done
 
-check "nothing but reads" eval '! grep -vE "^(notifyutil -g |pmset -g (therm|sysload)$)" "$CALLS"'
+check "nothing but reads" eval '! grep -vE "^(notifyutil -g |pmset -g (therm|sysload)$|osascript -l JavaScript [^ ]*/smc\.js read )" "$CALLS"'
