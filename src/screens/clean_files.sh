@@ -1314,12 +1314,27 @@ un_tail() {
     note "$(t K_un_sys_note)"
 }
 
+# un_runs — 0 when the chosen app or a helper of it (<its ID>.something) runs.
+# Call cl_run_read first. Another app of the list is no helper, whatever its
+# ID starts with: a beta (com.example.app.beta) and its own helpers do not
+# count as the app (com.example.app).
+un_runs() {
+    local CL_RUN="$CL_RUN"
+    CL_RUN=$( { printf '%s\n' "$UN_CUR_ID" "${UN_ID[@]}" ""; printf '%s\n' "$CL_RUN"; } \
+        | tr '[:upper:]' '[:lower:]' | awk '
+        NR == 1 { me = $0 "."; next }
+        !runs   { if ($0 == "") runs = 1; else if (index($0, me) == 1) other[$0] = 1; next }
+        { for (o in other) if ($0 == o || index($0, o ".") == 1) next; print }')
+    # Nothing else left is not "could not be read" (cl_running).
+    [[ -n "$CL_RUN" ]] && cl_running "$UN_CUR_ID"
+}
+
 un_recheck() { # right before the Trash: still not running
     if ! cl_run_read; then
         act_cancel "$(t K_un_run_unk)"
         return 1
     fi
-    if cl_running "$UN_CUR_ID"; then
+    if un_runs; then
         act_cancel "$(printf "$(t K_un_runs)" "$UN_CUR_NAME")"
         return 1
     fi
@@ -1334,12 +1349,23 @@ un_app() { # un_app <index in UN_P>
         act_cancel "$(t K_un_run_unk)"
         return 0
     fi
-    if cl_running "$UN_CUR_ID"; then
+    if un_runs; then
         act_cancel "$(printf "$(t K_un_runs)" "$UN_CUR_NAME")"
         return 0
     fi
     cf_wait
     un_collect "${UN_P[$1]}" "$UN_CUR_NAME" "$UN_CUR_ID"
+    # An app named "<this name> something" may keep its files in the folders
+    # with only this name: Firefox Developer Edition has its profiles there.
+    for j in "${!UN_N[@]}"; do
+        if [[ "${UN_N[j]}" == "$UN_CUR_NAME "* ]]; then
+            m="$(printf "$(t K_un_maybe)" "${UN_N[j]}")"
+            for (( k = 1; k < ${#CF_P[@]}; k++ )); do
+                [[ "${CF_P[k]##*/}" == "$UN_CUR_NAME" ]] && CF_M[k]="$m"
+            done
+            break
+        fi
+    done
     # Another copy with the same bundle ID keeps using these files: mark them.
     for j in "${!UN_ID[@]}"; do
         if (( j != $1 )) && [[ "${UN_ID[j]}" == "$UN_CUR_ID" ]]; then

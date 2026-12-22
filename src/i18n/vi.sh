@@ -1352,6 +1352,7 @@ K_un_pick_body="Dòng 1 là chính app. Chọn những gì sẽ vào Thùng rác
 K_un_found="%s · %s"
 K_un_app="chính app"
 K_un_shared="một bản khác của app vẫn dùng"
+K_un_maybe="có thể dùng chung với %s"
 K_un_noleft="Không thấy file nào khác mang đúng tên của nó."
 K_un_q_note="? = không đo: macOS sẽ hỏi trước khi terminal đọc bên trong container của app khác."
 K_un_sys="Xóa tay, cần quyền admin"
