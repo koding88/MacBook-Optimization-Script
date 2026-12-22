@@ -13,7 +13,8 @@
 # the app, a Library folder itself or "remove by hand" advice; nothing is
 # picked until typed; the warning comes before the question; a "no" moves
 # nothing. Right before the move an app installed or
-# started since, or anything macopt cannot read, stops it.
+# started since, or anything macopt cannot read, stops it. The end is about
+# an installed app, alone and next to another edition of it.
 
 . tests/fake.sh
 H="$HOME/Ngô's 文件 x"
@@ -239,3 +240,18 @@ $L/Caches/net.kept.main
 $L/Caches/Kept"
 mkdir -p "$L/Containers/net.kept.main"
 check "installed app: its container is still listed" eval 'un '\''un_apps_read; un_collect "${UN_P[0]}" "${UN_N[0]}" "${UN_ID[0]}"; printf "%s\n" "${CF_P[@]}"'\'' < /dev/null | grep -qx "$L/Containers/net.kept.main"'
+
+# ---- an installed app next to one whose name and ID extend its own
+# (Kept and Kept Beta): that one running, with its helper, is not this app
+# running; the folders named only after the app may be used by both.
+mk_app "$A/Kept Beta.app" net.kept.main.beta
+for d in "Application Support" Logs; do f "$L/$d/Kept/x"; done
+printf '%s\n' net.kept.main.beta net.kept.main.helper > "$CASE_OUT/lsapp.run"
+out=$(un 'un_apps_read; un_app 0' <<< $'\n')
+check "installed app: its own helper runs, refused" eval 'has "$out" "$(pf K_un_runs Kept)" && [[ -e "$A/Kept.app" ]]'
+printf '%s\n' net.kept.main.beta net.kept.main.beta.helper > "$CASE_OUT/lsapp.run"
+out=$(un 'un_apps_read; un_app 0' <<< $'a\ny\n\n')
+check "installed app: only the other app runs, moved" eval '[[ ! -e "$A/Kept.app" && -e "$A/Kept Beta.app" ]] && ! has "$out" "$(pf K_un_runs Kept)"'
+m=$(pf K_un_maybe "Kept Beta")
+check "installed app: its three name folders are marked, twice, and no other row" \
+    eq "$(grep -A1 '/Kept$' <<< "$out" | grep -c "$m") $(grep -c "$m" <<< "$out")" "6 6"
