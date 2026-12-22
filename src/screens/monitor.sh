@@ -564,6 +564,7 @@ mon_therm_detail() {
 }
 
 screen_mon_therm() {
+    SENS_LAST=""   # nothing kept from an earlier visit
     while :; do
         mon_live mon_therm_collect mon_therm_draw 3 K_mon_opt
         case "$MON_KEY" in
