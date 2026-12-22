@@ -5,7 +5,9 @@
 # with --app-dir and then updated to the second by its own copy (the
 # functions key U runs). The old copy's install.sh is replaced by one that
 # fails: the update must run the new release's own install.sh. On CI, key U
-# also does it in the real screen.
+# also does it in the real screen. Last, an account that may not write the
+# command: the app is installed all the same, and a command that is there
+# already is kept.
 # Nothing goes to /Applications or /usr/local/bin. Releases are built from
 # HEAD: commit first.
 
@@ -51,7 +53,9 @@ for x in "\$@"; do
 done
 exec /usr/bin/curl "\${a[@]}"
 EOF
-chmod 755 "$CASE_OUT/shim/curl"
+# sudo as a standard account meets it; the real one never runs here.
+printf '#!/bin/bash\necho "tester is not in the sudoers file." >&2\nexit 1\n' > "$CASE_OUT/shim/sudo"
+chmod 755 "$CASE_OUT/shim/curl" "$CASE_OUT/shim/sudo"
 export PATH="$CASE_OUT/shim:$PATH"
 
 # upd <version> <code> — run code in the installed copy, with its own update.sh
@@ -67,7 +71,7 @@ install_v1() {
 }
 # update <version> — the steps key U runs, in the installed copy
 update() {
-    rm -rf "$CASE_OUT/dl" && mkdir "$CASE_OUT/dl" \
+    rm -rf "${CASE_OUT:?}/dl" && mkdir "$CASE_OUT/dl" \
         && upd "$V1" "upd_kind; upd_download $1 '$CASE_OUT/dl' && upd_sum '$CASE_OUT/dl' && upd_install '$CASE_OUT/dl'"
 }
 
@@ -103,9 +107,29 @@ check "the command was left alone" eval '[[ "$(cat "$BIN/macopt")" == "$cmd_befo
 check "and runs $V2" eq "$("$BIN/macopt" --version 2>&1)" "macopt $V2"
 check "nothing newer for $V2" eq "$(upd "$V2" 'upd_check 5; upd_known; printf %s "$UPD_NEW"')" ""
 
+# The command's folder is not there and cannot be made without admin rights.
+# HOME is not set either: nothing of it is needed with these folders.
+mkdir -p "$CASE_OUT/std" "$CASE_OUT/ro"; chmod 555 "$CASE_OUT/ro"
+out=$(unset HOME; "$CASE_OUT/r1/install.sh" --from "$CASE_OUT/r1/macopt.tar.gz" --app-dir "$CASE_OUT/std" --bin-dir "$CASE_OUT/ro/bin" 2>&1; echo "rc=$?")
+chmod 755 "$CASE_OUT/ro"
+printf '%s\n' "$out" | sed 's/^/     /'
+check "no rights for the command: installed, exit status 0" eval \
+    'grep -qx "rc=0" <<< "$out" && [[ "$("$CASE_OUT/std/macopt.app/Contents/Resources/macopt/bin/macopt" --version 2>&1)" == "macopt $V1" ]]'
+check "... it says that the command was not made, and names only the app" eval \
+    'grep -q "^The macopt command was not made" <<< "$out" && ! grep -q "type: macopt" <<< "$out"'
+# Installed again where the command is there and stays the same: it is kept,
+# and no password is asked for it.
+chmod 555 "$BIN"
+out=$("$CASE_OUT/r1/install.sh" --from "$CASE_OUT/r1/macopt.tar.gz" --app-dir "$APPS" --bin-dir "$BIN" 2>&1)
+chmod 755 "$BIN"
+printf '%s\n' "$out" | sed 's/^/     /'
+check "command there already, folder not writable: no password asked" eval '! grep -qE "password|sudoers" <<< "$out"'
+check "... it says to type: macopt, and that runs the new app" eval \
+    'grep -q "type: macopt" <<< "$out" && ! grep -q "not made" <<< "$out" && [[ "$("$BIN/macopt" --version 2>&1)" == "macopt $V1" ]]'
+
 # Key U in the real screen: drive.py types into macopt, so on CI only.
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-    rm -f "$MACOPT_STATE_DIR/update.tsv"
+    rm -f "${CASE_OUT:?}/state/update.tsv"
     check "install $V1 again" install_v1
     export DRIVE_BIN="$R/bin/macopt"
     check "key U updates the app and closes macopt" drive en 78 < <(printf '%s\n' \

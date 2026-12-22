@@ -21,12 +21,12 @@ has() { [[ "$(printf '%s' "$1" | tr '\n' ' ' | tr -s ' ')" == *"$(printf '%s' "$
 blob() { mkdir -p "${1%/*}" && dd if=/dev/zero of="$1" bs=1048576 count="$2" 2>/dev/null; }
 mark() { [[ -e "$1/.fake-tm-excluded" ]]; }
 id() { stat -f '%d:%i' "$1"; }
-L="$MACOPT_STATE_DIR/tm-excluded.txt"
+L="${CASE_OUT:?}/state/tm-excluded.txt"
 last_act() { awk -F '\t' '$2 == "K_jk_tx_ra" { a = $3 } END { print a }' "$MACOPT_STATE_DIR/history.tsv" 2>/dev/null; }
 
 # ~/dev is a usual project folder. Real paths, as macopt finds them.
-mkdir -p "$HOME/dev"
-DEV=$(cd -P "$HOME/dev" && pwd -P)
+mkdir -p "${CASE_OUT:?}/home/dev"
+DEV=$(cd -P "$CASE_OUT/home/dev" && pwd -P)
 A="$DEV/app one/node_modules"            # 3 MB: 1
 B="$DEV/it's ệ 中/target"                # 2 MB: 2
 C="$DEV/swift/.build"                    # 1 MB: 3
@@ -99,10 +99,17 @@ check "uninstall.sh lists it" eval 'has "$out" "Build folders left out of Time M
 # fails, so nothing is deleted; with one it would wait for an answer.
 if ! { : < /dev/tty; } 2>/dev/null; then
     q() { local s="'"; printf '%s' "$s${1//$s/$s\\$s$s}$s"; }
+    # C was made again (another inode) and a link stands in for a fourth one:
+    # a mark on those is not macopt's.
+    cp "$L" "$CASE_OUT/list"; ln -s "$C" "$CASE_OUT/a link"
+    printf '%s\t%s\n' 1:1 "$C" "$(id "$C")" "$CASE_OUT/a link" >> "$L"
     out=$(bash uninstall.sh --yes --purge --app-dir "$CASE_OUT/none" --bin-dir "$CASE_OUT/none" < /dev/null 2>&1)
     check "uninstall.sh --purge: each folder named, with tmutil removeexclusion" eval \
         'has "$out" "tmutil removeexclusion $(q "$A")" && has "$out" "tmutil removeexclusion $(q "$B")"'
+    check "uninstall.sh --purge: only named when made again or a link now" eval \
+        '[[ "$(grep -c "tmutil removeexclusion ./" <<< "$out")" == 2 ]] && has "$out" "• $C" && has "$out" "• $CASE_OUT/a link"'
     check "uninstall.sh --purge: stopped at the question, the list kept" eval '[[ -s "$L" ]]'
+    mv "$CASE_OUT/list" "$L"
 else
     printf 'skip uninstall.sh --purge: it would ask on this terminal\n'
 fi
