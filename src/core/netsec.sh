@@ -203,12 +203,16 @@ TID_LINE='auth       sufficient     pam_tid.so'
 TID_RE_ON='^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+([^[:space:]]*/)?pam_tid\.so'
 TID_RE_ANY='^[[:space:]]*auth[[:space:]]+[^[:space:]]+[[:space:]]+([^[:space:]]*/)?pam_tid\.so'
 TID_RE_TPL='^#[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so[[:space:]]*$'
+# pam_reattach lets Touch ID work inside tmux and screen, when it runs before
+# pam_tid.
+TID_RE_MUX='^[[:space:]]*auth[[:space:]]+[^[:space:]]+[[:space:]]+([^[:space:]]*/)?pam_reattach\.so([[:space:]]|$)'
 
 # tid_read — TID_MODERN (1: sudo_local), TID_FILE, TID_ON, TID_ODD (1: a
 # pam_tid rule macopt does not manage), TID_FINGERS (enrolled for this user,
-# "" unknown), TID_MUX (inside tmux or screen)
+# "" unknown), TID_MUX (1: inside tmux or screen; 2: pam_reattach is in use
+# but comes too late, as macopt 2.1.1 and older left it)
 tid_read() {
-    local out
+    local out on mux
     TID_MODERN=0; TID_FILE="$TID_DIR/sudo"
     if grep -Eq '^[[:space:]]*auth[[:space:]]+include[[:space:]]+sudo_local([[:space:]]|$)' "$TID_DIR/sudo" 2>/dev/null; then
         TID_MODERN=1; TID_FILE="$TID_DIR/sudo_local"
@@ -225,8 +229,17 @@ tid_read() {
     fi
     TID_MUX=0
     [[ -n "${TMUX:-}${STY:-}" ]] && TID_MUX=1
+    if (( TID_ODD == 0 )); then
+        on=$(grep -nE "$TID_RE_ON" "$TID_FILE" 2>/dev/null | tail -n 1)
+        mux=$(tid_mux "$TID_FILE" | head -n 1)
+        [[ -n "$on" && -n "$mux" ]] && (( ${on%%:*} < mux )) && TID_MUX=2
+    fi
     return 0
 }
+
+# tid_mux <file> — the line numbers of its pam_reattach rules. Not of one
+# with a "\": PAM reads the next line as part of it.
+tid_mux() { grep -nE "$TID_RE_MUX" "$1" 2>/dev/null | grep -v '\\' | cut -d: -f1; }
 
 tid_is() {
     tid_read
@@ -235,11 +248,12 @@ tid_is() {
     return 1
 }
 
-# tid_text_on — the file with Touch ID on, on stdout. sudo_local: the
-# template's commented line is turned on, else the line is added at the end.
-# /etc/pam.d/sudo: the line goes before the first rule.
+# tid_text_on — the file with Touch ID on, on stdout. The line goes after the
+# last pam_reattach rule. Without one, sudo_local: the template's commented
+# line is turned on, else the line is added at the end; /etc/pam.d/sudo: the
+# line goes before the first rule.
 tid_text_on() {
-    local src="$TID_FILE" line put=0
+    local src="$TID_FILE" line put=0 n=0 mux
     if [[ ! -e "$src" ]]; then
         # /etc/pam.d/sudo is never built from nothing: it holds the password rules.
         (( TID_MODERN == 1 )) || return 1
@@ -251,8 +265,10 @@ tid_text_on() {
         fi
     fi
     [[ -r "$src" ]] || return 1
+    mux=$(tid_mux "$src" | tail -n 1)
     while IFS= read -r line || [[ -n "$line" ]]; do
-        if (( put == 0 )); then
+        n=$(( n + 1 ))
+        if [[ -z "$mux" ]] && (( put == 0 )); then
             if (( TID_MODERN == 1 )) && [[ "$line" =~ $TID_RE_TPL ]]; then
                 printf '%s\n' "$TID_LINE"; put=1; continue
             fi
@@ -261,21 +277,24 @@ tid_text_on() {
             fi
         fi
         printf '%s\n' "$line"
+        [[ "$n" == "$mux" ]] && { printf '%s\n' "$TID_LINE"; put=1; }
     done < "$src"
     (( put == 1 )) || printf '%s\n' "$TID_LINE"
 }
 
 # tid_text_off — the file with every pam_tid rule off: commented out in
-# sudo_local (the template's shape), removed from /etc/pam.d/sudo.
+# sudo_local (the template's shape), removed from /etc/pam.d/sudo. The line
+# tid_text_on puts after a pam_reattach rule is removed from both.
 tid_text_off() {
-    local line
+    local line prev=""
     [[ -r "$TID_FILE" ]] || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
-        if [[ "$line" =~ $TID_RE_ON ]]; then
-            (( TID_MODERN == 1 )) && printf '#%s\n' "$line"
-            continue
+        if ! [[ "$line" =~ $TID_RE_ON ]]; then
+            printf '%s\n' "$line"
+        elif (( TID_MODERN == 1 )) && ! [[ "$line" == "$TID_LINE" && "$prev" =~ $TID_RE_MUX ]]; then
+            printf '#%s\n' "$line"
         fi
-        printf '%s\n' "$line"
+        prev="$line"
     done < "$TID_FILE"
 }
 
