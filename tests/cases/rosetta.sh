@@ -94,7 +94,7 @@ check "nothing needs it: greyed" eval 'has "$out" "$(txt K_ia_inst_none)"'
 mkdir -p "${R}/oah"; : > "$R/oah/libRosettaRuntime"
 out=$(ia 'screen_intelapps' <<< $'\n')
 check "installed: no install row" eval '! has "$out" "$(txt K_ia_inst)" && has "$out" "$(txt K_ia_ros_yes)"'
-rm -f "$R/oah/libRosettaRuntime"
+rm -f "${CASE_OUT:?}/root/oah/libRosettaRuntime"
 
 # ---- install: the user says no
 fake softwareupdate 'mkdir -p "$CASE_OUT/root/oah" && : > "$CASE_OUT/root/oah/libRosettaRuntime"'
@@ -119,7 +119,7 @@ check "yes: History rc 0, as Install" \
     eq "$(awk -F '\t' '$2 == "K_it_intelapps" { a = $3 "/" $4 } END { print a }' "$MACOPT_STATE_DIR/history.tsv")" "K_act_install/0"
 check "yes: read back as installed" eval 'has "$out" "$(txt K_ia_ros_yes)"'
 check "no refused sudo" eval '! called "fake sudo: refused"'
-rm -f "$R/oah/libRosettaRuntime"
+rm -f "${CASE_OUT:?}/root/oah/libRosettaRuntime"
 
 # ---- install: exit 0 but nothing installed -> failed; exit 1 -> failed
 fake softwareupdate 'exit 0'
@@ -138,7 +138,8 @@ check "no admin rights: said, softwareupdate not run" \
     eval 'has "$out" "$(txt K_auth_fail)" && ! called "^softwareupdate"'
 
 # ---- a folder that cannot be read: said, and no all-clear
-rm -rf "$R/Applications" "$HOME/Applications" "$R/Library/Audio" "$HOME/Library/QuickLook" "$R/usr/local/bin"/*
+rm -rf "${CASE_OUT:?}/root/Applications" "${CASE_OUT:?}/home/Applications" "${CASE_OUT:?}/root/Library/Audio" \
+    "${CASE_OUT:?}/home/Library/QuickLook" "${CASE_OUT:?}/root/usr/local/bin"/*
 mkdir -p "$HOME/Library/Audio/Plug-Ins/VST"; chmod 000 "$HOME/Library/Audio/Plug-Ins/VST"
 out=$(ia 'screen_intelapps' <<< $'\n')
 chmod 755 "$HOME/Library/Audio/Plug-Ins/VST"
@@ -162,7 +163,7 @@ check "cut: said, and no all-clear" \
 
 # ---- `file` prints nothing (it failed) for an app's, a plug-in's and a
 # tool's program: each one counted, said, no all-clear
-rm -f "$R/usr/local/bin"/*
+rm -f "${CASE_OUT:?}/root/usr/local/bin"/*
 bundle "$R/Applications/Mute.app" arm
 bundle "$R/Library/Audio/Plug-Ins/Components/Mute.component" arm
 mach "$R/usr/local/bin/mute" arm
@@ -170,14 +171,14 @@ fake file 'exit 1'
 check "file failed: the app, the plug-in and the tool counted" \
     eq "$(ia 'ia_collect; printf "%s" "$SCAN_NOREAD"' < /dev/null)" 3
 out=$(ia 'screen_intelapps' <<< $'\n')
-rm -f "$FAKE/file"
+rm -f "${CASE_OUT:?}/fake/file"
 check "file failed: said, and no all-clear" \
     eval 'has "$out" "$(txt K_ia_noread | cut -c1-20)" && ! has "$out" "$(txt K_ia_none)"'
-rm -rf "$R/Applications/Mute.app" "$R/Library/Audio" "$R/usr/local/bin/mute"
+rm -rf "${CASE_OUT:?}/root/Applications/Mute.app" "${CASE_OUT:?}/root/Library/Audio" "${CASE_OUT:?}/root/usr/local/bin/mute"
 
 # ---- links and a maker's sub-folder: a linked plug-in folder, a linked
 # bundle, VST3/<maker>/x.vst3
-rm -rf "$HOME/Library/Audio"
+rm -rf "${CASE_OUT:?}/home/Library/Audio"
 bundle "$CASE_OUT/ext/VST3/Linked.vst3" intel
 mkdir -p "$HOME/Library/Audio/Plug-Ins" "$R/Library/Audio/Plug-Ins/VST"
 ln -s "$CASE_OUT/ext/VST3" "$HOME/Library/Audio/Plug-Ins/VST3"
@@ -187,16 +188,80 @@ bundle "$R/Library/Audio/Plug-Ins/VST3/Maker/Deep.vst3" intel
 out=$(ia 'ia_collect; printf "%s\n" "${PLUG_INTEL[@]##*/}" | sort | tr "\n" " "; printf "|%s|%s" "$PLUG_N" "${#SCAN_DENIED[@]}"' < /dev/null)
 check "linked folder, linked bundle, maker's folder: all found" \
     eq "$out" "Deep.vst3 Linked.vst3 Single.vst |3|0"
-rm -rf "$HOME/Library/Audio" "$R/Library/Audio" "$CASE_OUT/ext"
+rm -rf "${CASE_OUT:?}/home/Library/Audio" "${CASE_OUT:?}/root/Library/Audio" "${CASE_OUT:?}/ext"
 
 # ---- /usr/local/bin that is itself a link; an app folder that cannot be read
-rm -rf "$R/usr/local/bin"
+rm -rf "${CASE_OUT:?}/root/usr/local/bin"
 mach "$CASE_OUT/ext/bin/linked tool" intel
 ln -s "$CASE_OUT/ext/bin" "$R/usr/local/bin"
 check "a linked /usr/local/bin is read" \
     eq "$(ia 'ia_collect; printf "%s" "${TOOL_INTEL[*]##*/}"' < /dev/null)" "linked tool"
-rm -rf "$R/usr/local/bin" "$CASE_OUT/ext"
+rm -rf "${CASE_OUT:?}/root/usr/local/bin" "${CASE_OUT:?}/ext"
 mkdir -p "$R/Applications"; chmod 000 "$R/Applications"
 out=$(ia 'ia_collect; printf "%s\n" "${SCAN_DENIED[@]}"' < /dev/null)
 chmod 755 "$R/Applications"
 check "an unreadable app folder is named" eq "$out" "$R/Applications"
+
+# ---- app folders: a linked app, a linked ~/Applications, an app three
+# sub-folders down, a folder linked twice (its app counts once), links in a
+# loop, a link whose target is gone (nothing is behind it)
+E="$CASE_OUT/ext"
+bundle "$E/Linked.app" intel; ln -s "$E/Linked.app" "$R/Applications/Linked.app"
+bundle "$E/home/Home.app" intel; ln -s "$E/home" "$HOME/Applications"
+bundle "$E/Suite/Suite.app" intel; ln -s "$E/Suite" "$R/Applications/Suite"; ln -s "$E/Suite" "$R/Applications/Again"
+bundle "$R/Applications/a/b/c/Deep.app" intel
+ln -s ../Applications "$R/Applications/loop"; ln -s self "$R/Applications/self"
+ln -s ../gone "$R/Applications/Gone.app"
+# names <path...> — their last parts, sorted, then "|"; unread: what the scan
+# could not read. W: wide, so that no long path is split when it is drawn.
+names='W=400; names() { (( $# == 0 )) || printf "%s\n" "${@##*/}" | sort | tr "\n" " "; printf "|"; }
+    unread() { names ${SCAN_DENIED[@]+"${SCAN_DENIED[@]}"}; printf "%s\n" "$SCAN_NOREAD"; }'
+check "apps: links followed, three sub-folders down, each once" \
+    eq "$(ia "$names"'; ia_collect; names ${APP_INTEL[@]+"${APP_INTEL[@]}"}; unread' < /dev/null)" \
+    "Deep.app Home.app Linked.app Suite.app ||0"
+
+# ---- everything the user cannot read, or whose disk is not attached, counts
+# as not checked: each kind once
+rm -rf "${CASE_OUT:?}/root/Applications" "${CASE_OUT:?}/home/Applications" "${CASE_OUT:?}/ext"
+mkdir -p "$HOME/Library/Audio/Plug-Ins"
+bundle "$R/Applications/Locked.app" intel; chmod 311 "$R/Applications/Locked.app/Contents/MacOS/bin intel"
+mach "$R/usr/local/bin/locked" intel; chmod 311 "$R/usr/local/bin/locked"
+bundle "$R/Applications/Plist.app" intel; chmod 000 "$R/Applications/Plist.app/Contents/Info.plist"
+bundle "$R/Applications/Shut.app" intel
+bundle "$R/Applications/Maker/Inside.app" intel
+bundle "$R/Library/Audio/Plug-Ins/VST3/Shut.vst3" intel
+bundle "$R/Library/Audio/Plug-Ins/VST3/Plist.vst3" intel; chmod 000 "$R/Library/Audio/Plug-Ins/VST3/Plist.vst3/Contents/Info.plist"
+rm -rf "${CASE_OUT:?}/root/usr/local/Cellar"; ln -s ../Cellar/away/1.0/bin/away "$R/usr/local/bin/away"
+for p in "$R/Applications/Away" "$HOME/Library/Audio/Plug-Ins/VST" \
+    "$R/Library/Audio/Plug-Ins/VST3/Away.vst3" "$R/usr/local/Cellar"; do
+    ln -s /Volumes/macopt-no-such-disk/x "$p"
+done
+shut=("$R/Applications/Shut.app/Contents" "$R/Applications/Maker" "$R/Library/Audio/Plug-Ins/VST3/Shut.vst3/Contents/MacOS")
+chmod 000 "${shut[@]}"
+out=$(ia "$names"'; ia_collect; unread; ia_draw' < /dev/null)
+chmod 755 "${shut[@]}" "$R/usr/local/bin/locked" \
+    "$R/Library/Audio/Plug-Ins/VST3/Plist.vst3/Contents/Info.plist"   # CI cannot upload what it cannot read
+check "not checked: folders, bundles and links to a missing disk named, 2 programs counted" \
+    eq "$(head -1 <<< "$out")" "Away Away.vst3 Maker Plist.app Plist.vst3 Shut.app Shut.vst3 VST away |2"
+check "not checked: no all-clear" eval 'has "$out" "/Applications/Maker" && ! has "$out" "$(txt K_ia_none)"'
+
+# ---- the Electron scan reads the app folders the same way, and does not keep
+# what the Intel apps' scan left behind
+rm -rf "${CASE_OUT:?}/root/Applications"
+elapp() { # elapp <app> <text in its framework>
+    mkdir -p "$1/Contents/Frameworks/Electron Framework.framework" "$R/Applications"
+    printf '%s\n' "$2" > "$1/Contents/Frameworks/Electron Framework.framework/Electron Framework"
+}
+el() { app "CUR_G=7; $names; "'SCAN_DENIED=(old); SCAN_NOREAD=9; el_scan "$IA_ROOT/Applications"; '"$1" < /dev/null; }
+elapp "$E/Laggy.app" _cornerMask; ln -s "$E/Laggy.app" "$R/Applications/Laggy.app"
+elapp "$R/Applications/Fine.app" x
+check "Electron: a linked app is found" \
+    eq "$(el 'printf "%s, %s fine|" "${EL_BAD[*]:-}" "$EL_FIXED"; unread')" "Laggy|, 1 fine||0"
+rm -f "${CASE_OUT:?}/root/Applications/Laggy.app"
+elapp "$R/Applications/Shut.app" _cornerMask; chmod 000 "$R/Applications/Shut.app/Contents"
+chmod 000 "$R/Applications/Fine.app/Contents/Frameworks/Electron Framework.framework/Electron Framework"
+out=$(el 'printf "%s fine|" "$EL_FIXED"; unread; el_draw')
+chmod 755 "$R/Applications/Shut.app/Contents"
+check "Electron: an app and a framework that cannot be read are not called fine" \
+    eval 'eq "$(head -1 <<< "$out")" "0 fine|Shut.app |1" && has "$out" "/Applications/Shut.app" && ! has "$out" "✓"'
+rm -rf "${CASE_OUT:?}/root/Applications" "${CASE_OUT:?}/ext"
