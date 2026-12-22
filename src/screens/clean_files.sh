@@ -476,15 +476,24 @@ jk_bd_roots() {
 }
 
 # jk_bd_custom_ok <typed> — JK_CUSTOM: the real folder when it is an existing
-# folder inside the home folder, not a link and not the home folder itself
+# folder inside the home folder, not a link and not the home folder itself.
+# The text counts as typed first; when that is no folder, as a terminal
+# writes one dragged into it (My\ Projects), or in quotes.
 jk_bd_custom_ok() {
-    local p="$1" home real
+    local p bare home real
     JK_CUSTOM=""
-    case "$p" in
-        "~")   p="$HOME" ;;
-        "~/"*) p="$HOME/${p#"~/"}" ;;
+    case "$1" in
+        \'*\'|\"*\") bare="${1:1:${#1}-2}" ;;
+        *) bare=$(printf '%s' "$1" | LC_ALL=C sed 's/\\\(.\)/\1/g') ;;
     esac
-    while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
+    for p in "$1" "$bare"; do
+        case "$p" in
+            "~")   p="$HOME" ;;
+            "~/"*) p="$HOME/${p#"~/"}" ;;
+        esac
+        while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
+        [[ -d "$p" ]] && break
+    done
     [[ "$p" == /* && "$p" != *$'\n'* ]] || return 1
     case "$p/" in */../*|*/./*) return 1 ;; esac
     [[ -d "$p" && ! -L "$p" ]] || return 1
