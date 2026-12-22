@@ -744,7 +744,7 @@ mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
 }
 
 mf_apply() {
-    local rc=0 changed=0 boot="" s="$MF_S" h="$MF_H"
+    local rc=0 changed=0 boot="" new="" s="$MF_S" h="$MF_H"
     act_open ""
     # Higher than macOS gives this Mac (set by hand?): the daemon does not keep it.
     if (( s > MF_ES || h > MF_EH )); then
@@ -756,17 +756,22 @@ mf_apply() {
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
-    task_run "$(t K_ds_s_save)" mf_save || { act_result 1 K_act_apply ""; return 0; }
+    # The undo records this run adds, dropped again when nothing changed.
+    saved_get mf.rt.soft > /dev/null || new="rt.soft rt.hard"
+    [[ -z "$MF_REPL" ]] || new+=" f.name f.label f.soft f.hard f.prog"
+    task_run "$(t K_ds_s_save)" mf_save
+    rc=$?
     # An undo kept the limits for this boot only (mf.rt.boot): with the files
     # changed again, they are needed after a restart too. Forgotten before
     # the files change: left behind, a restart would drop the limits to undo.
-    boot=$(saved_get mf.rt.boot) && {
-        task_run "$(t K_ds_s_save)" saved_del mf.rt.boot || { act_result 1 K_act_apply ""; return 0; }
-    }
-    if [[ -n "$MF_REPL" ]]; then
+    if (( rc == 0 )) && boot=$(saved_get mf.rt.boot); then
+        task_run "$(t K_ds_s_save)" saved_del mf.rt.boot
+        rc=$?
+    fi
+    if (( rc == 0 )) && [[ -n "$MF_REPL" ]]; then
         task_run "$(printf "$(t K_mf_s_rm)" "$MF_REPL")" mf_rm "$MF_REPL"
         rc=$?
-        (( rc == 0 )) && changed=1
+        [[ -e "$MF_DAEMONS/$MF_REPL" ]] || changed=1   # gone, even if the step failed
     fi
     if (( rc == 0 )); then
         task_run "$(t K_mf_s_install)" mf_install_ours
@@ -782,9 +787,14 @@ mf_apply() {
         rc=$?
     fi
     # A failed step does not take back the ones before it: say so. With
-    # nothing changed, the undo still ends at a restart.
+    # nothing changed, the undo still ends at a restart, and the records this
+    # run added go.
     (( rc != 0 && changed == 1 )) && note "$(t K_mf_e_left)"
-    (( rc != 0 && changed == 0 )) && [[ -n "$boot" ]] && { saved_set mf.rt.boot "$boot" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"; }
+    if (( rc != 0 && changed == 0 )); then
+        [[ -z "$boot" ]] || saved_set mf.rt.boot "$boot" || note "$(printf "$(t K_state_warn)" "$(tilde "$STATE_DIR")")"
+        # shellcheck disable=SC2086
+        mf_forget $new
+    fi
     act_result "$rc" K_act_apply "$(t K_mf_ok)"
 }
 
