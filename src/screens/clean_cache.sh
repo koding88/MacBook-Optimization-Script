@@ -167,8 +167,8 @@ cc_kept_kb() {
 
 # cc_owner <name> — the bundle ID of the app that owns the entry. Plain names
 # of command-line tools (pip, go-build, pnpm…) belong to no app. Google's
-# folder is shared (Chrome, Android Studio): any com.google.* app holds it,
-# and no app has that ID, so Quick optimize leaves it alone.
+# folder is shared by several apps, and no app has the ID given here, so
+# Quick optimize leaves it alone.
 cc_owner() {
     case "$1" in
         Google)           printf com.google ;;
@@ -195,6 +195,7 @@ cc_procs() {
         claude-cli-nodejs) printf 'claude' ;;
         copilot)           printf 'copilot' ;;
         ms-playwright)     printf 'playwright' ;;
+        rclone)            printf 'rclone' ;;
         node-gyp)          printf 'node-gyp' ;;
         JNA)               printf 'java' ;;
         CocoaPods)         printf 'pod' ;;
@@ -229,13 +230,46 @@ cc_busy() {
 # cc_row_busy <row> — its app or tool runs; a row with neither is not
 # checked (cc_unchecked says so before deleting)
 cc_row_busy() {
+    local id ids=("${CC_ID[$1]}")
+    case "${CC_N[$1]}" in
+        # Only those that keep something in Google's folder: its other apps
+        # (Drive, the updater, the remote desktop host) run all day.
+        Google)  ids=(com.google.Chrome com.google.android.studio com.google.android.studio-EAP
+                      com.google.android.performance.analyzer) ;;
+        # Its other editions use the same folder.
+        Firefox) ids+=(org.mozilla.firefoxdeveloperedition org.mozilla.nightly) ;;
+    esac
     if [[ -n "${CC_ID[$1]}" ]]; then
-        cc_busy "${CC_ID[$1]}"
+        for id in "${ids[@]}"; do cc_busy "$id" && return 0; done
+        return 1
     elif [[ -n "${CC_PR[$1]}" ]]; then
         cc_procs_busy "${CC_PR[$1]}"
     else
         return 1
     fi
+}
+
+# cc_unchecked <row>... — how many of them nothing could be checked for: a
+# plain name of no known tool, or a dotted name that is not the bundle ID of
+# an installed app, nor of a helper of one (com.x.App.ShipIt)
+cc_unchecked() {
+    local r id have n=0 ids=()
+    for r in "$@"; do
+        id="${CC_ID[r]}"
+        [[ "$id" == "${CC_N[r]}" ]] || continue
+        while [[ "$id" == *.* ]]; do ids[${#ids[@]}]="$id"; id="${id%.*}"; done
+    done
+    have=$'\n'"$(cl_apps_exist ${ids[@]+"${ids[@]}"})"$'\n'
+    for r in "$@"; do
+        id="${CC_ID[r]}"
+        if [[ -z "$id" ]]; then
+            [[ -n "${CC_PR[r]}" ]] || n=$(( n + 1 ))
+        elif [[ "$id" == "${CC_N[r]}" ]]; then
+            while [[ "$id" == *.* && "$have" != *$'\n'"$id"$'\n'* ]]; do id="${id%.*}"; done
+            [[ "$id" == *.* ]] || n=$(( n + 1 ))
+        fi
+    done
+    printf '%s' "$n"
 }
 
 cc_scan() {
@@ -348,7 +382,7 @@ screen_cache() {
 }
 
 cc_delete() {
-    local i r n kb=0 pt=0 rc=0 before=0 after=0 b a left=() unk stay="" back why
+    local i r n kb=0 pt=0 rc=0 before=0 after=0 b a rows=() left=() unk stay="" back why
     back=$(t K_cc_back)
     act_open ""
     section "$(t K_cc_will)" "${C_HUE[CUR_G]}"
@@ -358,6 +392,7 @@ cc_delete() {
         n=$(cc_disp "${CC_N[r]}")
         printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" \
             "$(trunc_text "$(( W - 4 ))" "$n $G_SEP $(cc_kb_size "${CC_K[r]}" "${CC_PT[r]}")")"
+        rows[${#rows[@]}]=$r
         kb=$(( kb + CC_K[r] ))
         (( CC_PT[r] == 1 )) && pt=1
         [[ -n "${CC_KP[r]}" ]] && stay+="${stay:+, }$n/${CC_KP[r]// /, $n/}"
@@ -366,11 +401,7 @@ cc_delete() {
     printf '\n'
     note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cc_kb_size "$kb" "$pt")")"
     [[ -n "$stay" ]] && note "$(printf "$(t K_cc_kept)" "$stay")"
-    unk=0
-    for i in "${CL_PICK[@]}"; do
-        r=${CC_SEL[i]}
-        [[ -z "${CC_ID[r]}${CC_PR[r]}" ]] && unk=$(( unk + 1 ))
-    done
+    unk=$(cc_unchecked "${rows[@]}")
     (( unk > 0 )) && finding "$C_YELLOW" "$(printf "$(t K_cc_unchecked)" "$unk")"
     note "$back"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
