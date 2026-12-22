@@ -560,6 +560,10 @@ chg_rollback() {
     chg_unfiles
 }
 
+# chg_back <limit> — the limit an install that failed had replaced, in force
+# again and checked like any install.
+chg_back() { chg_copy "$1" && chg_start && chg_check "$1"; }
+
 # chg_stop — unload the job; not loaded is fine. Like chg_start: launchd can
 # still be busy with it right after the bootout, so it is checked a few times.
 chg_stop() {
