@@ -46,7 +46,7 @@ spa_disk_rows() {
     fi
     used=$(( size - avail ))
     mon_row "$(t K_spa_size)" "$(fmt_bytes "$(( size * 1024 ))" 1000)"
-    mon_row "$(t K_spa_used)" "$(fmt_bytes "$(( used * 1024 ))" 1000) $C_MUTED($(( used * 100 / size ))%)$C_RESET"
+    mon_row "$(t K_spa_used)" "$(fmt_bytes "$(( used * 1024 ))" 1000) $C_MUTED($(pct_of "$used" "$size")%)$C_RESET"
     mon_row "$(t K_spa_free)" "$(fmt_bytes "$(( avail * 1024 ))" 1000)"
     purg=$(spa_purg "$avail")
     if [[ -n "$purg" ]]; then
