@@ -854,10 +854,11 @@ chg_forget() {
 }
 
 chg_install() { # chg_install <limit>
-    local limit="$1" rc copied=0 had="" k
+    local limit="$1" old="" rc copied=0 had="" k full
     act_open "$(t K_cl_install)"
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
 
+    (( CHG_SVC == 1 )) && old="$CHG_SVC_LIMIT"
     for k in BCLM BFCL; do saved_get "chg.$k" > /dev/null && had+=" $k"; done
     task_run "$(t K_ds_s_save)" chg_save || { chg_forget "$had"; act_result 1 K_act_apply ""; return 0; }
     task_run "$(t K_cl_s_copy)" chg_copy "$limit"
@@ -871,13 +872,22 @@ chg_install() { # chg_install <limit>
         task_run "$(t K_ds_s_verify)" chg_check "$limit"
         rc=$?
     fi
-    # Once files were copied, a failure leaves nothing half-installed (a
-    # failure before that leaves an earlier limit as it was).
+    # Once files were copied, a failure puts the earlier limit back, or, when
+    # there was none or it fails too, leaves nothing half-installed (a failure
+    # before that has not stopped an earlier limit). The card shows the first
+    # failure; what became of the earlier limit is added to it.
     if (( rc != 0 && copied == 1 )); then
-        # The card shows the first failure; this one is added to it.
         # shellcheck disable=SC2046
-        if task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args); then
+        if [[ -n "$old" ]] && task_run "$(printf "$(t K_cl_s_old)" "$old")" chg_back "$old"; then
             copied=0
+            printf "$(t K_cl_e_back)\n" "$old" >> "$TASK_ERR"
+        elif task_run "$(t K_cl_s_undo)" chg_rollback $(chg_normal_args); then
+            copied=0
+            if [[ -n "$old" ]]; then
+                full=$(chg_normal_args); full="${full%% *}"
+                printf "$(t K_cl_e_gone)\n" "$old" "${full:-100}" >> "$TASK_ERR"
+                had=""   # no limit left to undo: its record goes too
+            fi
         else
             printf '%s\n' "$(t K_cl_e_normal)" >> "$TASK_ERR"
         fi
