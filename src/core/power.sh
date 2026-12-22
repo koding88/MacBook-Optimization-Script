@@ -135,14 +135,23 @@ chg_read() {
 # aw_read — what keeps the Mac (or its display) awake, from `pmset -g
 # assertions` (no sudo). AW_KIND[] sys|disp, AW_PROC[], AW_DUR[], AW_WHAT[],
 # AW_FOR[] (the app coreaudiod holds it for, when named). powerd's own
-# "display is on" assertion and UserIsActive are normal and left out.
+# "display is on" assertion and UserIsActive are normal and left out. AW_OK is
+# 0 when pmset could not be read. Any app names its own assertion: control
+# characters are taken out before a name reaches the screen.
+AW_OK=0
 aw_read() {
-    local line kind proc dur what n pid name kept=0
-    AW_KIND=(); AW_PROC=(); AW_DUR=(); AW_WHAT=(); AW_FOR=()
+    local out line kind proc dur what n pid name kept=0
+    AW_OK=0; AW_KIND=(); AW_PROC=(); AW_DUR=(); AW_WHAT=(); AW_FOR=()
+    out=$(pmset -g assertions 2>/dev/null) && [[ -n "$out" ]] && AW_OK=1
+    # pmset prints an assertion's name in MacRoman, and a program's name may be
+    # cut inside a letter: such a line is no text to bash, and no pattern
+    # matches it. Read here as bytes.
+    local LC_ALL=C
     while IFS= read -r line; do
         if [[ "$line" =~ ^[[:space:]]*pid\ [0-9]+\((.+)\):\ \[[^]]*\]\ ([0-9:]+)\ ([A-Za-z]+)\ named:\ \"(.*)\" ]]; then
-            proc="${BASH_REMATCH[1]}"; dur="${BASH_REMATCH[2]}"
-            kind="${BASH_REMATCH[3]}"; what="${BASH_REMATCH[4]}"
+            # U+0080 to U+009F are control characters too, of two bytes.
+            proc="${BASH_REMATCH[1]//$'\302'[$'\200'-$'\237']/?}"; dur="${BASH_REMATCH[2]}"
+            kind="${BASH_REMATCH[3]}"; what="${BASH_REMATCH[4]//[! -~]/?}"
             case "$kind" in
                 PreventUserIdleSystemSleep|PreventSystemSleep|NoIdleSleepAssertion) kind=sys ;;
                 PreventUserIdleDisplaySleep|NoDisplaySleepAssertion)                kind=disp ;;
@@ -157,10 +166,10 @@ aw_read() {
             AW_WHAT[n]="$what"; AW_FOR[n]=""
         elif [[ "$line" =~ Created\ for\ PID:\ ([0-9]+) ]] && (( kept == 1 )); then
             pid="${BASH_REMATCH[1]}"
-            name=$(ps -o comm= -p "$pid" 2>/dev/null)
+            name=$(ps -o comm= -p "$pid" 2>/dev/null | LC_ALL=C tr -d '\000-\037\177')
             AW_FOR[${#AW_PROC[@]} - 1]="${name##*/}"
         fi
-    done < <(pmset -g assertions 2>/dev/null)
+    done < <(printf '%s\n' "$out" | LC_ALL=C tr -d '\000-\011\013-\037\177')
 
     # The last wake, straight from the kernel (no log search).
     WAKE_REASON=$(sysctl -n kern.wakereason 2>/dev/null)
