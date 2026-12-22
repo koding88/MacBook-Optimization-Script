@@ -3,7 +3,8 @@
 # delayed_ack record when only the boot time can be read (the UUID read
 # failed), and the .DS_Store record when the write went through but the
 # check could not read the value back, also after an Undo that cannot read
-# it either. Also: trunc_text never gives a row wider than asked, an emoji
+# it either. A firewall switch that cannot be read right before its change is
+# not changed. Also: trunc_text never gives a row wider than asked, an emoji
 # with its variation selector included.
 . tests/fake.sh
 
@@ -66,3 +67,15 @@ fake defaults '
 exec "$FAKE/defaults.base" "$@"'
 out=$(app 'CUR_G=4; CUR_ITEM=K_it_ds; ds_apply' <<< $'y\n\n')
 check ".DS_Store: a refused write keeps no record" eq "$(app 'saved_get ds.network || echo none' < /dev/null)" none
+
+# Firewall: the value read after the password is the one kept for undo. When
+# that read fails (it works once here), the switch is left as it is.
+fake socketfilterfw '
+case "$1" in
+    --getglobalstate) echo "Firewall is enabled. (State = 1)" ;;
+    --getstealthmode) rm "${CASE_OUT:?}/fw.once" 2>/dev/null && echo "Firewall stealth mode is on" ;;
+esac'
+: > "$CASE_OUT/fw.once"
+out=$(app 'FW_BIN="$FAKE/socketfilterfw"; CUR_G=3; CUR_ITEM=K_it_fw; fw_read; fw_toggle stealth' <<< '')
+check "firewall, unreadable after the password: not changed" eval '[[ ! -e "$CASE_OUT/fw.once" ]] && ! called "setstealthmode"'
+check "firewall, unreadable after the password: says so" eval 'grep -qF "The current value of \"Stealth mode\" could not be read" <<< "$out"'
