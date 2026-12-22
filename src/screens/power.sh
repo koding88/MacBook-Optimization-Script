@@ -425,20 +425,23 @@ slg_run() {
     pause "$(t K_press_enter)"
 }
 
-# slg_sched — `pmset -g sched` (no sudo): "<event>|<when and by whom>"
+# slg_sched — `pmset -g sched` (no sudo): "<event>|<when and by whom>", as it
+# prints them, but for the date: month first there, day first in macopt.
 slg_sched() {
-    local line
+    local line v d='[0123456789][0123456789]'
     SLG_SCH=()
     while IFS= read -r line; do
         line=$(LC_ALL=C tr -d '\000-\037\177' <<< "$line")
         [[ "$line" =~ ^[[:space:]]*(\[[0123456789]+\][[:space:]]+)?([A-Za-z]+)\ at\ (.+)$ ]] || continue
-        SLG_SCH[${#SLG_SCH[@]}]="${BASH_REMATCH[2]}|${BASH_REMATCH[3]}"
+        line="${BASH_REMATCH[2]}"; v="${BASH_REMATCH[3]}"
+        [[ "$v" =~ ^($d)/($d)/(.*)$ ]] && v="${BASH_REMATCH[2]}/${BASH_REMATCH[1]}/${BASH_REMATCH[3]}"
+        SLG_SCH[${#SLG_SCH[@]}]="$line|$v"
     done < <(pmset -g sched 2>/dev/null)
     return 0
 }
 
 screen_sleeplog() {
-    local k e s v
+    local k e s v i lines=()
     while :; do
         pm_read
         slg_sched
@@ -455,7 +458,12 @@ screen_sleeplog() {
         section "$(t K_slg_sched)" "${C_HUE[CUR_G]}"
         printf '\n'
         for e in ${SLG_SCH[@]+"${SLG_SCH[@]}"}; do
-            kv "${e%%|*}" "${e#*|}"
+            # Wrapped here: for an owner longer than its column (they are
+            # one long word) kv would move the date to the margin too.
+            wrap_text "$(( W - 18 ))" "${e#*|}"
+            lines=("${WRAPPED[@]}")
+            kv "${e%%|*}" "${lines[0]}"
+            for (( i = 1; i < ${#lines[@]}; i++ )); do printf '%18s%s\n' '' "${lines[i]}"; done
         done
         (( ${#SLG_SCH[@]} == 0 )) && note "$(t K_slg_sch_none)"
         printf '\n'
