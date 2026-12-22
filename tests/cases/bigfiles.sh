@@ -2,7 +2,8 @@
 # Cleanup › Trash, large and old files › Large files and Old downloads, on a
 # fake home folder and fake Finder, lsof and hdiutil (tests/fake.sh): what
 # is listed and what is never entered, the size is the space on disk (a
-# sparse file sorts last and is marked), ages are creation dates, nothing
+# sparse file sorts last and is marked), ages are creation dates (a file
+# that came to Downloads this week is no old download), nothing
 # is picked until typed, the warnings come before the question, and only
 # the picked file goes to the (fake) Trash. Refused: a file opened or
 # changed since the scan, an attached image, lsof missing or failing, a
@@ -20,7 +21,8 @@ old() { touch -t 202301011200 "$@"; }   # an earlier time also moves the creatio
 oldbirth() { old "$@" && touch -m "$@"; }
 junk() { app "CUR_G=4; CUR_ITEM=K_it_junk; $1"; }
 txt() { app "t $1" < /dev/null; }
-has() { grep -qF -- "$2" <<< "$1"; }
+# has <output> <text> — the text is there, lines of a wrapped note joined
+has() { [[ "$(printf '%s' "$1" | tr '\n' ' ' | tr -s ' ')" == *"$(printf '%s' "$2" | tr -s ' ')"* ]]; }
 
 # Finder: moves the absolute paths it is given into ~/.Trash, empties it and
 # iCloud Drive's, or refuses like macOS does without Automation access when
@@ -135,11 +137,25 @@ out=$(junk screen_junk <<< $'4\n2\n100\n0\n0\n0\n')
 out2=$(junk screen_junk <<< $'4\n2\n10000\n\n0\n0\n')
 chmod 755 "$HOME/Documents"
 check "large, Documents unreadable: named above the list" \
-    eval 'has "$out" "Could not read ~/Documents" && has "$out" "${I##*/}"'
+    eval 'has "$out" "Could not read ~/Documents" && has "$out" "${I##*/}" && ! has "$out" "folder(s)"'
 check "large, Documents unreadable, nothing found: not called none" \
     eval 'has "$out2" "Could not read ~/Documents" && has "$out2" "$(txt K_jk_f_none_part)" && ! has "$out2" "No files over 10000 MB"'
 
 # 2. Old downloads: created over 90 days ago, two deep, no installers.
+#    A file unpacked or copied here keeps an old creation date, and only its
+#    status change says it came today: left out. These files are such ones,
+#    and no tool sets that date back, so from here on find does as a week
+#    later: it runs without the test for it. It also meets a file deleted
+#    while it searches, which is not a folder it could not read.
+check "old downloads: files that came here today are left out, however old" \
+    eq "$(app 'jk_od_scan; echo "rows ${#CF_P[@]}"' < /dev/null)" "rows 0"
+fake find '
+a=()
+while (( $# > 0 )); do
+    if [[ "$1 ${2:-}" == "-ctime +7d" ]]; then shift 2; else a[${#a[@]}]="$1"; shift; fi
+done
+echo "find: $HOME/gone.txt: No such file or directory" >&2
+exec /usr/bin/find "${a[@]}"'
 #    Born 100 days ago: listed; born 80 days ago: not (both modified now).
 born() { touch -t "$(date -v-"$1"d +%Y%m%d%H%M)" "$2" && touch -m "$2"; }
 D100="$HOME/Downloads/born 100.txt"; dd if=/dev/urandom of="$D100" bs=1024 count=100 2>/dev/null; born 100 "$D100"
@@ -223,6 +239,43 @@ out=$(junk screen_junk <<< $'5\n\n0\n')
 chmod 755 "$HOME/Downloads"
 check "Downloads unreadable: named, not called empty" \
     eval 'has "$out" "Could not read ~/Downloads" && has "$out" "$(txt K_jk_f_none_part)" && ! has "$out" "$(txt K_jk_od_none)"'
+# 7b. A folder inside that cannot be read, with the only match in it: named
+#     instead of "none", on every list here, and above a list that has rows.
+mkdir -p "$HOME/dev/locked/app/node_modules" "$HOME/Movies/locked" && touch "$HOME/dev/locked/app/package.json"
+LK=("$HOME/Downloads/sub" "$HOME/Movies/locked" "$HOME/dev/locked")
+: > "$HOME/Downloads/sub/tool.dmg"
+unread() { # unread <code> — its screens with the three folders locked, Enter for each
+    chmod 000 "${LK[@]}"
+    junk "$1" <<< $'\n\n'
+    chmod 755 "${LK[@]}"
+}
+NP=$(txt K_jk_f_none_part)
+named() { # named <screen> <folder>... — just these, and "none" only for the folders searched
+    local o="$1" f
+    shift
+    has "$o" "$NP" && has "$o" "Could not read $# folder(s)" || return 1
+    for f in "$@"; do has "$o" "$f" || return 1; done
+}
+out=$(unread jk_old)
+check "old downloads, a subfolder unreadable: named, not called none" \
+    eval 'named "$out" "~/Downloads/sub" && ! has "$out" "$(txt K_jk_od_none)"'
+out=$(unread 'jk_lg_run 10000')
+check "large files, folders unreadable: named, not called none" \
+    eval 'named "$out" "~/Movies/locked" "~/Downloads/sub" "~/dev/locked" && ! has "$out" "No files over 10000 MB"'
+out=$(unread jk_inst)
+check "old installers, a subfolder unreadable: named above the list" eval \
+    'a=${out%%"Could not read 1 folder(s)"*}; b=${out%%"Installers: 1 "*}; has "$out" "not listed: ~/Downloads/sub " && (( ${#a} < ${#b} && ${#b} < ${#out} ))'
+out=$(unread 'jk_bd_run "$HOME/dev"; jk_tx_run "$HOME/dev"')
+check "build folders, a project unreadable: named, not called none, also for Time Machine" \
+    eval 'named "$out" "~/dev/locked" && ! has "$out" "$(txt K_jk_bd_none)" && [[ "$(grep -c "Could not read 1 folder(s)" <<< "$out")" == 2 ]]'
+#     The same with a project that can be read, before and after it is out of
+#     Time Machine.
+mkdir -p "$HOME/dev/open/node_modules" && touch "$HOME/dev/open/package.json"
+out=$(unread 'jk_bd_run "$HOME/dev"; jk_tx_run "$HOME/dev"; touch "$HOME/dev/open/node_modules/.fake-tm-excluded"; jk_tx_run "$HOME/dev"')
+check "build folders, one listed and a project unreadable: named above each list" eq \
+    "$(grep -oE "Could not read 1 folder\(s\)|[1-]  ~/dev/open$" <<< "$out" | tr '\n' '|')" \
+    "Could not read 1 folder(s)|1  ~/dev/open|Could not read 1 folder(s)|1  ~/dev/open|Could not read 1 folder(s)|-  ~/dev/open|"
+rm -rf "${CASE_OUT:?}/home/"{dev,Movies/locked,Downloads/sub/tool.dmg}
 # 8. Nothing old: said so.
 rm -f "${CASE_OUT:?}/home/Downloads/sub/older notes.txt"
 out=$(junk screen_junk <<< $'5\n\n0\n')
@@ -231,9 +284,12 @@ check "no old downloads: said so" eval 'has "$out" "$(txt K_jk_od_none)"'
 mv "$HOME/Downloads" "$HOME/dl-real" && ln -s "$HOME/dl-real" "$HOME/Downloads"
 blob "$HOME/dl-real/old link.bin" 1; old "$HOME/dl-real/old link.bin"
 out=$(junk screen_junk <<< $'5\n\n0\n')
+out2=$(junk jk_inst <<< $'\n')
 rm -f "${CASE_OUT:?}/home/Downloads"; mv "$HOME/dl-real" "$HOME/Downloads"
 check "Downloads a link: named, not called empty" \
     eval 'has "$out" "~/Downloads is a link" && has "$out" "$(txt K_jk_f_none_part)" && ! has "$out" "$(txt K_jk_od_none)"'
+check "Downloads a link, old installers: named, not called empty" \
+    eval 'has "$out2" "~/Downloads is a link" && has "$out2" "$NP" && ! has "$out2" "$(txt K_jk_in_none)"'
 # 10. The default size, 500 MB (row 1): a file of 500000001 bytes is listed,
 #     one of exactly 500000000 is not (both sparse: nothing on disk).
 S1="$HOME/Movies/over 500.img"; dd if=/dev/zero of="$S1" bs=1 count=1 seek=500000000 2>/dev/null
