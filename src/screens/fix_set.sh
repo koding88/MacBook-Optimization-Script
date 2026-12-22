@@ -513,8 +513,9 @@ mf_is_ours() {
 # (MF_NREPL how many there are); MF_SC[] kern.maxfiles* lines of sysctl.conf;
 # MF_UNREAD the names of those it cannot read.
 mf_scan() {
-    local f name kind
-    MF_F=(); MF_SC=(); MF_REPL=""; MF_NREPL=0; MF_UNREAD=""
+    local f="$MF_DAEMONS/$MF_LABEL.plist" name kind
+    MF_F=(); MF_SC=(); MF_NREPL=0; MF_UNREAD=""
+    MF_REPL=""; MF_RLABEL=""; MF_RPROG=""; MF_RS=""; MF_RH=""
     MF_OURS=0
     if [[ -e "$f" ]]; then MF_OURS=2; [[ -r "$f" ]] || MF_OURS=3; fi
     mf_is_ours "$f" && MF_OURS=1
@@ -744,7 +745,7 @@ mf_check() { # mf_check <soft> <hard> — launchd and the kernel hold them
 }
 
 mf_apply() {
-    local rc=0 changed=0 boot="" new="" s="$MF_S" h="$MF_H"
+    local rc=0 changed=0 boot="" new="" s="$MF_S" h="$MF_H" shown
     act_open ""
     # Higher than macOS gives this Mac (set by hand?): the daemon does not keep it.
     if (( s > MF_ES || h > MF_EH )); then
@@ -755,6 +756,14 @@ mf_apply() {
     [[ -n "$MF_REPL" ]] && note "$(printf "$(t K_mf_what_repl)" "$MF_REPL")"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
     auth_sudo || { act_cancel "$(t K_auth_fail)"; return 0; }
+    # The questions can take minutes: only the file that was shown goes, with
+    # the values undo will write back.
+    shown="$MF_REPL|$MF_RLABEL|$MF_RPROG|$MF_RS|$MF_RH"
+    mf_scan
+    if [[ "$MF_REPL|$MF_RLABEL|$MF_RPROG|$MF_RS|$MF_RH" != "$shown" ]]; then
+        act_cancel "$(printf "$(t K_jk_tx_changed)" "${MF_REPL:-${shown%%|*}}")"
+        return 0
+    fi
 
     # The undo records this run adds, dropped again when nothing changed.
     saved_get mf.rt.soft > /dev/null || new="rt.soft rt.hard"
