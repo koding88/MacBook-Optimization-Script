@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # clean_cache.sh — Cleanup group: app caches, developer caches, old logs.
-# Caches and logs are deleted for good: apps and macOS make them again. The
-# stores of developer tools are cleaned by each tool's own command, as the
-# user. The only sudo here is the age-limited find in these two folders.
+# Caches and logs are deleted for good: apps and macOS make them again. What
+# does not come back stays (cc_state, cc_keep). The stores of developer tools
+# are cleaned by each tool's own command, as the user. The only sudo here is
+# the age-limited find in these two folders.
 
 LG_SYSLOG=/private/var/log
 LG_SYSDIAG=/Library/Logs/DiagnosticReports
@@ -55,8 +56,38 @@ cc_result() {
 }
 
 # ---------------------------------------------------------------- app caches
-# cc_state <name> <path> — why an entry is left alone (Mole's hard list);
-# empty when it may go
+# cc_holds <folder> <find tests>... — something there matches; what cannot be
+# read counts too
+cc_holds() {
+    local out
+    out=$(find -P "$@" 2>/dev/null) || return 0
+    [[ -n "$out" ]]
+}
+
+# cc_rclone <path> — for cc_state: files written to a mount and not uploaded
+# yet (vfsMeta marks them), or the lists bisync needs at its next run
+cc_rclone() {
+    local rc=1
+    if [[ -d "$1/vfsMeta" ]]; then
+        LC_ALL=C grep -Erqs '"Dirty": *true' "$1/vfsMeta"
+        rc=$?
+    fi
+    if (( rc == 0 )); then printf upload
+    elif (( rc != 1 )); then printf work
+    elif [[ -d "$1/bisync" ]] && cc_holds "$1/bisync" -type f; then printf sync
+    fi
+}
+
+# cc_ide <path> — an IDE's folder from before 2020.1, or that of a maker with
+# such a folder in it: IDEs on JetBrains' platform keep a LocalHistory there
+cc_ide() {
+    local d
+    for d in "$1/LocalHistory" "$1"/*/LocalHistory; do [[ -d "$d" ]] && return 0; done
+    return 1
+}
+
+# cc_state <name> <path> — why an entry is left alone (Mole's hard list, and
+# folders that hold more than caches); empty when it may go
 cc_state() {
     local lc
     lc=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
@@ -73,6 +104,21 @@ cc_state() {
     elif [[ "$lc" == org.r-project.r && -d "$2/R/renv" ]]; then printf renv
     # Poetry keeps its projects' virtual environments here by default
     elif [[ "$lc" == pypoetry && -d "$2/virtualenvs" ]]; then printf venv
+    # InDesign saves the changes of open documents here, for after a crash;
+    # InCopy has the same recovery
+    elif [[ "$lc" == "adobe indesign"* || "$lc" == "adobe incopy"* ]]; then printf work
+    # A folder for each open document, with its recovery file:
+    # FreeCAD/[<version>/]Cache/FreeCAD_Doc_…; it goes when the document closes
+    elif [[ "$lc" == freecad ]] && cc_holds "$2" -maxdepth 3 -type d -name '*_Doc_*'; then printf work
+    elif [[ "$lc" == "aquamacs emacs" && -d "$2/AutoSave" ]] && cc_holds "$2/AutoSave" -mindepth 1; then printf work
+    elif [[ "$lc" == rclone ]]; then cc_rclone "$2"
+    # The browser profiles of Playwright MCP
+    elif [[ "$lc" == ms-playwright-mcp ]]; then printf login
+    # More than caches, and each version adds to it: Local History (with the
+    # old files in "caches"), Git worktrees of reviews and of JetBrains Air's
+    # tasks, installed skills. The IDE knows what may go: Invalidate Caches.
+    # Android Studio is in Google's folder, see cc_keep.
+    elif [[ "$lc" == jetbrains ]] || { [[ "$lc" != google ]] && cc_ide "$2"; }; then printf ide
     fi
 }
 
@@ -86,8 +132,37 @@ cc_why() {
         brew)   t K_cc_r_brew ;;
         renv)   t K_cc_r_renv ;;
         venv)   t K_cc_r_venv ;;
+        work)   t K_cc_r_work ;;
+        upload) t K_cc_r_upload ;;
+        sync)   t K_cc_r_sync ;;
+        login)  t K_cc_r_login ;;
+        ide)    t K_cc_r_ide ;;
         run)    t K_cc_r_run ;;
     esac
+}
+
+# cc_keep <name> — what stays when the entry is emptied, because it does not
+# come back (<names> of cl_rm_inside); nothing for most
+cc_keep() (
+    shopt -s nocasematch
+    case "$1" in
+        # Android Studio, see "ide" in cc_state
+        Google)        printf 'AndroidStudio*' ;;
+        # localStorage and Deno KV, and what was typed in the REPL
+        deno)          printf 'location_data deno_history.txt' ;;
+        # Inputs found by go test -fuzz; go clean -cache keeps them too
+        go-build)      printf 'fuzz' ;;
+        # Browser profiles of Playwright's CLI, and of older versions of its MCP
+        # server (mcp-<browser>…)
+        ms-playwright) printf 'mcp-* daemon' ;;
+    esac
+)
+
+# cc_kept_kb <path> <names> — the size of what cc_keep names, in KB; empty
+# when there is none
+cc_kept_kb() {
+    find -P "$1" -mindepth 1 -maxdepth 1 \( -iname "${2%% *}" -o -iname "${2##* }" \) -print0 2>/dev/null \
+        | xargs -0 du -skPc 2>/dev/null | tail -n 1 | cut -f 1
 }
 
 # cc_owner <name> — the bundle ID of the app that owns the entry. Plain names
@@ -164,8 +239,8 @@ cc_row_busy() {
 }
 
 cc_scan() {
-    local root="$HOME/Library/Caches" p n kb i pt
-    CC_P=(); CC_N=(); CC_K=(); CC_PT=(); CC_S=(); CC_ID=(); CC_PR=(); CC_ORD=()
+    local root="$HOME/Library/Caches" p n kb i pt kept
+    CC_P=(); CC_N=(); CC_K=(); CC_PT=(); CC_S=(); CC_ID=(); CC_PR=(); CC_KP=(); CC_ORD=()
     CC_TOTAL=0; CC_TOTPT=0; CC_ROOT=0; CC_RUNOK=1
     [[ -d "$root" && ! -L "$root" ]] || return 0
     CC_ROOT=1
@@ -185,6 +260,12 @@ cc_scan() {
         if [[ -z "${CC_S[i]}" ]] && cc_row_busy "$i"; then
             CC_S[i]=run
         fi
+        # The row counts only what it would free, not what stays in it.
+        CC_KP[i]=$(cc_keep "$n")
+        [[ -n "${CC_KP[i]}" && -n "$kb" ]] || continue
+        kept=$(cc_kept_kb "$p" "${CC_KP[i]}")
+        [[ -n "$kept" ]] || { CC_KP[i]=""; continue; }
+        CC_K[i]=$(( kb > kept ? kb - kept : 0 ))
     done < <(find -P "$root" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
     # Biggest first; unreadable ones last.
     while read -r _ i; do
@@ -196,7 +277,7 @@ cc_scan() {
 
 # cc_draw — the list; CC_SEL[] maps the numbers shown to scan rows
 cc_draw() {
-    local i n kb shown=0 rest=0 restkb=0 restpt=0 unk=0 nw label ge
+    local i n kb shown=0 rest=0 restkb=0 restpt=0 unk=0 nw label ge ide=0
     CC_SEL=()
     act_open "$(t K_cc_body)"
     if (( CC_ROOT == 0 )); then
@@ -231,6 +312,7 @@ cc_draw() {
         else
             label="$(cc_pad "$(( nw - ge ))" "$(cc_disp "${CC_N[i]}")")"
             ui_item_off "$G_SEP" "$label  $(cc_pad "$(( 8 + ge ))" "$(cc_kb_size "$kb" "${CC_PT[i]}")")" "$(cc_why "${CC_S[i]}")"
+            [[ "${CC_S[i]}" == ide ]] && ide=1
         fi
     done
     (( shown == 0 )) && note "$(t K_cc_empty)"
@@ -238,6 +320,7 @@ cc_draw() {
     (( unk > 0 )) && note "$(printf "$(t K_cc_unk)" "$unk")"
     printf '\n'
     note "$(t K_cc_apple)"
+    (( ide == 1 )) && note "$(t K_cc_ide)"
     (( CC_RUNOK == 0 )) && finding "$C_YELLOW" "$(t K_cc_norun)"
     return 0
 }
@@ -265,39 +348,49 @@ screen_cache() {
 }
 
 cc_delete() {
-    local i r kb=0 pt=0 rc=0 before=0 after=0 b a left=() unk
+    local i r n kb=0 pt=0 rc=0 before=0 after=0 b a left=() unk stay="" back why
+    back=$(t K_cc_back)
     act_open ""
     section "$(t K_cc_will)" "${C_HUE[CUR_G]}"
     printf '\n'
     for i in "${CL_PICK[@]}"; do
         r=${CC_SEL[i]}
+        n=$(cc_disp "${CC_N[r]}")
         printf '  %s%s%s %s\n' "$C_MUTED" "$G_DOT" "$C_RESET" \
-            "$(trunc_text "$(( W - 4 ))" "$(cc_disp "${CC_N[r]}") $G_SEP $(cc_kb_size "${CC_K[r]}" "${CC_PT[r]}")")"
+            "$(trunc_text "$(( W - 4 ))" "$n $G_SEP $(cc_kb_size "${CC_K[r]}" "${CC_PT[r]}")")"
         kb=$(( kb + CC_K[r] ))
         (( CC_PT[r] == 1 )) && pt=1
+        [[ -n "${CC_KP[r]}" ]] && stay+="${stay:+, }$n/${CC_KP[r]// /, $n/}"
+        case "${CC_N[r]}" in ms-playwright|Cypress|Coursier) back="$(t K_cc_back) $(t K_cc_again)" ;; esac
     done
     printf '\n'
     note "$(printf "$(t K_cc_sel)" "${#CL_PICK[@]}" "$(cc_kb_size "$kb" "$pt")")"
+    [[ -n "$stay" ]] && note "$(printf "$(t K_cc_kept)" "$stay")"
     unk=0
     for i in "${CL_PICK[@]}"; do
         r=${CC_SEL[i]}
         [[ -z "${CC_ID[r]}${CC_PR[r]}" ]] && unk=$(( unk + 1 ))
     done
     (( unk > 0 )) && finding "$C_YELLOW" "$(printf "$(t K_cc_unchecked)" "$unk")"
-    note "$(t K_cc_back)"
+    note "$back"
     ui_confirm || { act_cancel "$(t K_cancelled)"; return 0; }
 
-    # Apps may have opened since the scan.
+    # Since the scan an app or a document may have opened, or a file may wait
+    # for its upload.
     printf '\n'
     cl_run_read || true
     for i in "${CL_PICK[@]}"; do
         r=${CC_SEL[i]}
+        why=$(cc_state "${CC_N[r]}" "${CC_P[r]}")
         if cc_row_busy "$r"; then
             finding "$C_YELLOW" "$(printf "$(t K_cc_now_run)" "$(cc_disp "${CC_N[r]}")")"
-            ACT_LEFT=$(( ACT_LEFT + 1 ))
+        elif [[ -n "$why" ]]; then
+            finding "$C_YELLOW" "$(printf "$(t K_cc_now_left)" "$(cc_why "$why")" "$(cc_disp "${CC_N[r]}")")"
+        else
+            left[${#left[@]}]=$r
             continue
         fi
-        left[${#left[@]}]=$r
+        ACT_LEFT=$(( ACT_LEFT + 1 ))
     done
     (( ${#left[@]} > 0 )) || { act_cancel "$(t K_cc_none_left)"; return 0; }
 
@@ -308,15 +401,17 @@ cc_delete() {
         task_stopped && { (( rc == 0 )) && rc=130; break; }
         before=$(( before + ${b:-${CC_K[r]}} ))
         if [[ -d "${CC_P[r]}" && ! -L "${CC_P[r]}" ]]; then
-            task_run "$(cc_disp "${CC_N[r]}")" cl_rm_inside "${CC_P[r]}" || rc=$?
+            task_run "$(cc_disp "${CC_N[r]}")" cl_rm_inside "${CC_P[r]}" "$(cc_keep "${CC_N[r]}")" || rc=$?
         else
             task_run "$(cc_disp "${CC_N[r]}")" cl_rm "${CC_P[r]}" || rc=$?
         fi
         a=$(cl_kb "${CC_P[r]}")
+        # Still there but not readable any more: that frees nothing.
+        [[ -z "$a" && -e "${CC_P[r]}" ]] && a="${b:-${CC_K[r]}}"
         after=$(( after + ${a:-0} ))
     done
     (( before > after )) || after=$before
-    cc_result "$rc" K_cc_act "$(cl_size "$(( before - after ))")" "$(t K_cc_back)"
+    cc_result "$rc" K_cc_act "$(cl_size "$(( before - after ))")" "$back"
 }
 
 # ---------------------------------------------------------------- developer caches
