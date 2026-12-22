@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # log.sh — the visual vocabulary: rules, sections, boxes, tasks, key/value, states.
 # Every line starts with two spaces so the UI breathes inside a terminal.
+# A width goes into a variable first and is used as ${w:-0}: in an action a
+# Ctrl-C ends the $( ) that measures it, and an empty term in $(( )) would end
+# macopt with bash's own error.
 
 rule() {
     local ch="${1:-$G_H}"
@@ -8,10 +11,11 @@ rule() {
 }
 
 section() { # section <title> [color] — a blank line, then a titled rule
-    local title color="${2:-$C_ACCENT}" pad
+    local title color="${2:-$C_ACCENT}" pad w
     # Long titles (a disk's model name) are cut to leave room for the rule.
     title="$(trunc_text "$(( W - 7 ))" "$1")"
-    pad=$(( W - 5 - $(disp_width "$title") ))
+    w=$(disp_width "$title")
+    pad=$(( W - 5 - ${w:-0} ))
     (( pad < 2 )) && pad=2
     printf '\n  %s%s%s %s%s%s %s%s%s\n' \
         "$color" "$G_DOT" "$C_RESET" \
@@ -54,12 +58,13 @@ bar() {
 # ---------------------------------------------------------------- boxes
 # A box spans the full width. Rows take colored text; width ignores SGR codes.
 box_top() { # box_top [title] [color]
-    local title="${1:-}" color="${2:-$C_BORDER}" fill=$(( W - 4 ))
+    local title="${1:-}" color="${2:-$C_BORDER}" fill=$(( W - 4 )) w
     if [[ -z "$title" ]]; then
         printf '  %s%s%s%s%s\n' "$C_BORDER" "$G_TL" "$(repeat_utf "$fill" "$G_H")" "$G_TR" "$C_RESET"
         return 0
     fi
-    fill=$(( fill - 3 - $(vis_width "$title") ))
+    w=$(vis_width "$title")
+    fill=$(( fill - 3 - ${w:-0} ))
     (( fill < 1 )) && fill=1
     printf '  %s%s%s%s %s%s%s %s%s%s%s\n' \
         "$C_BORDER" "$G_TL" "$G_H" "$C_RESET" \
@@ -68,8 +73,9 @@ box_top() { # box_top [title] [color]
 }
 
 box_row() { # box_row [left] [right]
-    local left="${1:-}" right="${2:-}"
-    local gap=$(( W - 8 - $(vis_width "$left") - $(vis_width "$right") ))
+    local left="${1:-}" right="${2:-}" l r gap
+    l=$(vis_width "$left"); r=$(vis_width "$right")
+    gap=$(( W - 8 - ${l:-0} - ${r:-0} ))
     (( gap < 0 )) && gap=0
     printf '  %s%s%s  %s%*s%s  %s%s%s\n' \
         "$C_BORDER" "$G_V" "$C_RESET" "$left" "$gap" '' "$right" "$C_BORDER" "$G_V" "$C_RESET"
@@ -120,8 +126,9 @@ wrap_text() {
 # kv <key> <value> — the value sits in a column 18 cells in and wraps there.
 # A value with a word too long for that column moves under its key instead.
 kv() {
-    local key="$1" value="$2" col=18 i
-    local pad=$(( col - 2 - $(disp_width "$key") ))
+    local key="$1" value="$2" col=18 i w pad
+    w=$(disp_width "$key")
+    pad=$(( col - 2 - ${w:-0} ))
     (( pad < 1 )) && pad=1
 
     if wrap_text "$(( W - col ))" "$value"; then
