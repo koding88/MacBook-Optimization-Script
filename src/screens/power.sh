@@ -90,7 +90,8 @@ pw_batt_draw() {
 screen_batt() { mon_live pw_batt_collect pw_batt_draw 3; }
 
 # ---------------------------------------------------------------- why it stays awake
-aw_collect() { aw_read; top_read power; }
+AW_SD=""   # sleep_disabled: no assertion shows the switch of the whole system
+aw_collect() { aw_read; AW_SD=$(sleep_disabled); top_read power; }
 
 # aw_line <index> — one assertion: the process, how long, and why
 aw_line() {
@@ -112,12 +113,25 @@ aw_draw() {
         section "$(t "K_aw_$kind")" "${C_HUE[CUR_G]}"
         printf '\n'
         n=0
+        if [[ "$kind" == sys && "$AW_SD" != 0 ]]; then
+            n=1
+            if [[ "$AW_SD" == 1 ]]; then
+                finding "$C_YELLOW" "$(t K_caff_sd_on)"
+                note "$(t K_aw_sd_fix)"
+            else
+                note "$(t K_caff_sd_unread)"
+            fi
+        fi
         for (( i = 0; i < ${#AW_PROC[@]}; i++ )); do
             [[ "${AW_KIND[i]}" == "$kind" ]] || continue
             aw_line "$i"
             n=$(( n + 1 ))
         done
-        (( n == 0 )) && ok "$(t K_aw_none)"
+        if (( AW_OK == 0 )); then
+            note "$(t K_st_unknown)"
+        elif (( n == 0 )); then
+            ok "$(t K_aw_none)"
+        fi
     done
 
     section "$(t K_aw_wake)" "${C_HUE[CUR_G]}"
