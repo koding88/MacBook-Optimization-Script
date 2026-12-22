@@ -557,7 +557,7 @@ K_sec_boot="Khởi động an toàn"
 K_fix_boot="Bảo mật khởi động không ở mức “Bảo mật đầy đủ” (Full Security) nên phần mềm hệ thống cũ hoặc chưa ký có thể nạp. Nếu không cố ý, hãy chọn mức này trong Recovery › Startup Security Utility."
 
 # ---------------------------------------------------------------- network
-K_it_netq_d="Tốc độ và độ phản hồi, khoảng 20 giây"
+K_it_netq_d="~20 s, tốn dữ liệu"
 K_it_netinfo_d="DNS đang dùng, cổng mạng, VPN, proxy"
 K_nq_body="Chạy bài đo networkQuality của Apple: khoảng 20 giây, tải xuống và tải lên vài trăm MB nếu mạng nhanh."
 K_nq_run="Đang đo kết nối"
