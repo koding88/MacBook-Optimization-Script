@@ -56,6 +56,8 @@ case "$*" in
         # after the list and before y
         [[ -f "$S/dk.next" ]] && mv "$S/dk.next" "$S/dk.ctx"
         [[ -f "$S/dk.host.next" ]] && mv "$S/dk.host.next" "$S/dk.host"
+        # dk.busy: no answer to "system df" from then until the prune is done
+        [[ -f "$S/dk.busy" ]] && rm -f "${CASE_OUT:?}/st/"{dk.busy,dk.df}
         exit 0 ;;
     "builder prune -f --filter until=168h")
         [[ -f "$S/dk.lost" ]] && { rm -f "${CASE_OUT:?}/st/dk.df"; exit 0; }
@@ -88,6 +90,13 @@ flat() { tr '\n' ' ' <<< "$1" | tr -s ' '; }
 no() { sed -nE "s/^ +\[?([0-9]+)\]? +$1( .*)?\$/\1/p" <<< "$2" | head -n 1; }
 # row <row name> <screen> — that row's line (numbered or greyed out)
 row() { grep -E "^ +[^ ]+ +$1  " <<< "$2" | head -n 1; }
+# pick <row id>... — opens the list, picks those rows (if offered), says y
+pick() {
+    dev "dc_read; dc_draw; CL_PICK=()
+        for i in \"\${!DC_SEL[@]}\"; do
+            [[ ' $* ' == *\" \${DC_IDS[DC_SEL[i]]} \"* ]] && CL_PICK[\${#CL_PICK[@]}]=\$i
+        done; (( \${#CL_PICK[@]} == 0 )) || dc_clean" <<< $'y\n\n'
+}
 
 # 1. Opening the screen asks, and removes nothing.
 seed
@@ -178,6 +187,13 @@ seed; : > "$S/dk.lost"
 out=$(dev screen_devcache <<< "$n_dk"$'\ny\n\n0\n')
 check "Docker not measured after: shown as ?, not claimed, said" \
     eval 'grep -qF "7.0 GB → ?" <<< "$out" && ! grep -qF "Freed 7.0 GB" <<< "$out" && grep -qF "could not be measured" <<< "$out"'
+# Measured only after: what is left there does not eat up what uv freed. uv
+# fails here, and what could not be measured is said all the same.
+seed; : > "$S/dk.busy"; printf 2 > "$S/uv.rc"
+out=$(pick uv docker)
+check "Docker not measured before: shown as ?, only uv's part counted" \
+    eval 'grep -qF "? → 3.3 GB" <<< "$out" && grep -F "Freed 307.2 KB." <<< "$out" || { grep -F Freed <<< "$out"; false; }'
+check "a failed run too says what could not be measured" eval 'grep -qF "could not be measured" <<< "$out"'
 
 # 4. A failing prune is reported, not hidden.
 seed; printf 2 > "$S/uv.rc"
@@ -241,8 +257,8 @@ esac'
 # 5b. Homebrew. Since 4.3.0 "brew cleanup" also uninstalls the formulae that
 # nothing needs any more, unless HOMEBREW_NO_AUTOREMOVE is set: set for Quick
 # optimize's dry run and for the cleanup, so only what the texts say goes.
-BRD="$HOME/Library/Caches/Homebrew"
-export BRD
+BRD="$HOME/Library/Caches/Homebrew"; BRC="$HOME/homebrew/Cellar"
+export BRD BRC
 fake brew '
 printf "%s\n" "brew-env HOMEBREW_NO_AUTOREMOVE=${HOMEBREW_NO_AUTOREMOVE:-}" >> "$CALLS"
 case "$*" in
@@ -250,25 +266,21 @@ case "$*" in
     "cleanup --prune=30 --dry-run")
         printf "Would remove: /opt/homebrew/Cellar/wget/1.0 (3 files, 4MB)\n"
         printf "==> This operation would free approximately 4MB of disk space.\n" ;;
-    "cleanup --prune=30") ;;
+    "cleanup --prune=30") rm -rf "${CASE_OUT:?}/home/homebrew/Cellar/wget/1.0" ;;
     *) exit 2 ;;
 esac'
-# pick <row id>... — opens the list, picks those rows (if offered), says y
-pick() {
-    dev "dc_read; dc_draw; CL_PICK=()
-        for i in \"\${!DC_SEL[@]}\"; do
-            [[ ' $* ' == *\" \${DC_IDS[DC_SEL[i]]} \"* ]] && CL_PICK[\${#CL_PICK[@]}]=\$i
-        done; (( \${#CL_PICK[@]} == 0 )) || dc_clean" <<< $'y\n\n'
-}
 # noauto <brew arguments> — brew was called so, with autoremove off
 noauto() { eq "$(grep -A1 -x "brew $1" "$CALLS" | grep "^brew-env")" "brew-env HOMEBREW_NO_AUTOREMOVE=1"; }
-seed; blob "$BRD/wget--1.1.tar.gz" 100
+seed; blob "$BRD/wget--1.1.tar.gz" 100; blob "$BRC/wget/1.0/bin/wget" 4000; blob "$BRC/wget/1.1/bin/wget" 4000
 check "Quick optimize: brew's dry run read" eq "$(app qo_brew_free < /dev/null)" "about 4MB"
 check "Quick optimize: brew's dry run without autoremove" noauto "cleanup --prune=30 --dry-run"
 out=$(pick brew)
 check "brew cleanup: run without autoremove" noauto "cleanup --prune=30"
 check "brew cleanup: the command shown says so" \
     eval 'grep -qF "\$ HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --prune=30" <<< "$out"'
+# Old versions go from the Cellar; only the download cache is measured.
+check "brew cleanup: the card says the Cellar is not measured" \
+    eval '[[ ! -e "$BRC/wget/1.0" ]] && grep -qF "Freed 0 B. $(txt K_dc_cellar | cut -c1-30)" <<< "$out" || { grep -A2 -F Freed <<< "$out"; false; }'
 
 # 5c. pnpm 9, 10 and 11 make a temp file in the folder they work in, so from
 # "/" they fail (226); pnpm 10 may also download the version a package.json
