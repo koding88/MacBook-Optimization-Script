@@ -9,8 +9,11 @@
 # stable releases on main; develop reaches main by rebase, so a stable tag is
 # not in develop's history. Hence:
 #   - the new commits are those since the newest release tag in HEAD's own
-#     history (on develop the last beta, on main the last stable release);
-#     with none among them a feat, fix or perf, there is nothing to release;
+#     history (on develop the last beta, on main the last stable release),
+#     without those whose change the last stable release already has (a
+#     stable release cut without a beta before it leaves no tag on develop);
+#     with none among them a feat, fix or perf, there is nothing to release
+#     (the ci scope does not count: release-notes.sh does not list it);
 #   - their Conventional Commits pick the step from the last stable version:
 #     a "!" or a "BREAKING CHANGE:" footer → major, feat → minor, fix or
 #     perf → patch; a beta already further along (2.0.0-beta.2 after 1.6)
@@ -61,6 +64,11 @@ while read -r t; do
     if [[ -z "$since_key" || "$P_KEY" > "$since_key" ]]; then since=$t since_key=$P_KEY; fi
 done < <(git tag -l 'v*' --merged HEAD)
 
+# Where the notes start: there too, or at a newer stable release that is not
+# in HEAD's history, unless that tag is a beta of it.
+previous=$since
+[[ -n "$since" && "$s_key" > "$since_key" && "${since%%-beta.*}" != "$last_stable" ]] && previous=$last_stable
+
 # betas_of <X.Y.Z> — the highest N among vX.Y.Z-beta.N (0 when none)
 betas_of() {
     local t n=0
@@ -87,18 +95,19 @@ if [[ -n "$want" ]]; then
     version=$want
 else
     [[ -n "$last_stable" ]] || die "no stable release tag yet: give the first version by hand"
-    range=HEAD
-    [[ -n "$since" ]] && range="$since..HEAD"
-    subjects=$(git log --no-merges --format='%s' "$range")
-    bodies=$(git log --no-merges --format='%b' "$range")
+    range=(--cherry-pick --right-only "$last_stable...HEAD")
+    [[ -n "$since" ]] && range[${#range[@]}]="^$since"
+    subjects=$(git log --no-merges --format='%s' "${range[@]}")
+    bodies=$(git log --no-merges --format='%b' "${range[@]}")
+    listed=$(grep -vE '^[a-z]+\(ci\):' <<< "$subjects")
     if grep -qE '^[a-z]+(\([a-z0-9-]+\))?!:' <<< "$subjects" || grep -q '^BREAKING CHANGE:' <<< "$bodies"; then
         t_ma=$(( s_ma + 1 )) t_mi=0 t_pa=0
-    elif grep -qE '^feat(\([a-z0-9-]+\))?:' <<< "$subjects"; then
+    elif grep -qE '^feat(\([a-z0-9-]+\))?:' <<< "$listed"; then
         t_ma=$s_ma t_mi=$(( s_mi + 1 )) t_pa=0
-    elif grep -qE '^(fix|perf)(\([a-z0-9-]+\))?:' <<< "$subjects"; then
+    elif grep -qE '^(fix|perf)(\([a-z0-9-]+\))?:' <<< "$listed"; then
         t_ma=$s_ma t_mi=$s_mi t_pa=$(( s_pa + 1 ))
     else
-        die "no feat, fix or perf commit since ${since:-the start}: nothing to release"
+        die "no feat, fix or perf commit since ${previous:-the start}: nothing to release"
     fi
     if [[ -n "$beta_base" ]]; then
         IFS=. read -r b_ma b_mi b_pa <<< "$beta_base"
@@ -117,4 +126,4 @@ fi
 
 # Notes start where the new commits start (for a stable release on main,
 # the last stable release: it lists everything the betas brought).
-printf 'version=%s\nprevious=%s\n' "$version" "$since"
+printf 'version=%s\nprevious=%s\n' "$version" "$previous"
