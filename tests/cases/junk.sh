@@ -41,6 +41,7 @@ if [[ ! -e "$TR" && ! -L "$TR" ]]; then
 else
     trash_clean
     trash0=$?
+    ls -A "$TR" > "$CASE_OUT/trash.before" 2>/dev/null
 fi
 
 # Whatever happens below, the seeds and the attached image go at the end.
@@ -50,8 +51,14 @@ junk_cleanup() {
     rm -rf "$D"/macopttest-* "$DT"/macopttest-* "$MV"/macopttest-* "$BD" "$TXD"
     rm -f macopttest-ran "$HOME/macopttest-ran"
     # A Trash that was not empty is not emptied (step 3 skipped): the seeds
-    # moved into it go by name.
-    (( ${trash0:-0} == 0 )) || rm -rf "$TR"/macopttest-*
+    # moved into it go by name, the two build folders by what is new there.
+    (( ${trash0:-0} == 0 )) && return
+    rm -rf "$TR"/macopttest-*
+    (( trash0 == 1 )) || return
+    local f
+    for f in "$TR"/node_modules* "$TR"/target*; do
+        [[ -e "$f" ]] && ! grep -qxF "${f##*/}" "$CASE_OUT/trash.before" && rm -rf "$f"
+    done
 }
 trap junk_cleanup EXIT
 
