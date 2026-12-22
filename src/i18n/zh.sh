@@ -297,7 +297,7 @@ K_th_measure="正在测量一秒"
 
 K_slow_found="当前值得注意的情况"
 K_slow_p_kernel="这不是原因：macOS 会从应用那里收回 CPU 时间来给 Mac 降温（Apple 支持 102172）。请找出让它发热的原因。"
-K_slow_p_ws="负责绘制屏幕上的一切。窗口多、显示器大或应用不停重绘时会升高；在 macOS 26 上，旧版 Electron 应用是已知原因。"
+K_slow_p_ws="负责绘制屏幕上的一切。窗口多、显示器大或应用不停重绘时会升高；在 macOS 26.0 和 26.1 上，旧版 Electron 应用是已知原因。"
 K_slow_p_spot="聚焦正在建立索引。更新 macOS 或拷贝大量文件后常会持续数小时，之后自行停止。"
 K_slow_p_photos="照片正在分析图库，通常发生在更新之后，会自行结束。"
 K_slow_p_cloud="iCloud 或其他云服务正在同步。"
@@ -635,11 +635,12 @@ K_fo_as="关机。按住电源按钮直到出现“正在载入启动选项”�
 K_fo_intel="开机或重新启动后立即按住 Shift，直到出现登录窗口。设置了固件密码的 Mac 无法进入安全模式。"
 K_fo_after="从苹果菜单正常重新启动。如果问题消失，原因是缓存。如果问题再次出现，通常是某个登录项或你安装的字体；在字体册中移除最近安装的字体后再试。"
 
-K_it_electron_d="导致 macOS 26 卡顿的应用"
-K_el_bad="仍受影响"
-K_el_fix="请更新这些应用：Electron 36.9.2、37.6.0、38.2.0、39.0.0 及更高版本已修复。如果应用还没有更新，不用时退出即可消除卡顿。"
+K_it_electron_d="导致 macOS 26.0 和 26.1 卡顿的应用"
+K_el_bad="仍含旧版 Electron 代码的应用"
+K_el_fix="请更新这些应用：Electron 36.9.2、37.6.0、38.2.0、39.0.0 及更高版本已修复。如果应用还没有更新，在 macOS 26.0 和 26.1 上不用时退出即可消除卡顿。"
+K_el_262="据报道，macOS 26.2 已在系统中修复这种卡顿，因此在这台 Mac 上此列表仅供参考。如果 Mac 仍然很慢，请也查找其他原因。"
 K_el_none="未发现受影响的 Electron 应用（已检查 %s 个 Electron 应用）。"
-K_el_note="覆盖了 macOS 私有函数的 Electron 应用会让 WindowServer 在 macOS 26 上大量占用 GPU，使整个系统变慢（electron#48311）。已按框架内容检查 /Applications 和 ~/Applications。"
+K_el_note="覆盖了 macOS 私有函数的 Electron 应用会让 WindowServer 在 macOS 26.0 和 26.1 上大量占用 GPU，使整个系统变慢（electron#48311）。已按框架内容检查 /Applications 和 ~/Applications。"
 
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="当前模式及所有尺寸，含 HiDPI"

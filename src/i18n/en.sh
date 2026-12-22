@@ -297,7 +297,7 @@ K_th_measure="Measuring for one second"
 
 K_slow_found="What stands out now"
 K_slow_p_kernel="Not the cause: macOS takes CPU time away from apps to cool the Mac down (Apple support 102172). Look for what is making it hot."
-K_slow_p_ws="Draws everything on screen. It rises with many windows, large displays, or apps that redraw constantly; on macOS 26 older Electron apps are a known cause."
+K_slow_p_ws="Draws everything on screen. It rises with many windows, large displays, or apps that redraw constantly; on macOS 26.0 and 26.1 older Electron apps are a known cause."
 K_slow_p_spot="Spotlight is indexing. This often runs for hours after a macOS update or after copying many files, then stops."
 K_slow_p_photos="Photos is analysing the library, usually after an update. It stops on its own."
 K_slow_p_cloud="iCloud or another cloud service is syncing."
@@ -635,11 +635,12 @@ K_fo_as="Shut down. Press and hold the power button until \"Loading startup opti
 K_fo_intel="Turn on or restart the Mac and immediately hold Shift until the login window appears. A Mac with a firmware password cannot start in safe mode."
 K_fo_after="Restart normally from the Apple menu. If the problem is gone, the caches were the cause. If it comes back, a login item or a font you installed is likely; remove recent fonts in Font Book and try again."
 
-K_it_electron_d="Apps that make macOS 26 lag"
-K_el_bad="Still affected"
-K_el_fix="Update these apps: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 and later no longer cause it. If an app has no update yet, quitting it while you do not need it stops the lag."
+K_it_electron_d="Apps that slow down macOS 26.0 and 26.1"
+K_el_bad="Apps with the old Electron code"
+K_el_fix="Update these apps: Electron 36.9.2, 37.6.0, 38.2.0, 39.0.0 and later no longer cause it. If an app has no update yet, on macOS 26.0 and 26.1 quitting it while you do not need it stops the lag."
+K_el_262="macOS 26.2 is reported to have fixed this lag in the system, so on this Mac the list is for reference. If the Mac is slow, look for another cause too."
 K_el_none="No affected Electron app found (%s Electron apps checked)."
-K_el_note="Electron apps that override a private macOS function make WindowServer use the GPU heavily on macOS 26, so the whole system feels slow (electron#48311). Checked: /Applications and ~/Applications, by the framework's content."
+K_el_note="Electron apps that override a private macOS function make WindowServer use the GPU heavily on macOS 26.0 and 26.1, so the whole system feels slow (electron#48311). Checked: /Applications and ~/Applications, by the framework's content."
 
 # ---------------------------------------------------------------- displays
 K_it_dispinfo_d="Current mode and every size, HiDPI included"
