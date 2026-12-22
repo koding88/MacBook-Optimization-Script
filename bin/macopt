@@ -136,6 +136,10 @@ theme_init
 plat_init
 TASK_LOG="$(mktemp -t macopt)" || exit 1
 TASK_ERR="$TASK_LOG.err"
+# This one comes first: once an EXIT trap is set, bash 3.2 catches SIGPIPE
+# itself unless it has a trap already, and a printf whose reader leaves early
+# (awk that exits) then prints "write error: Broken pipe" on the screen.
+trap 'exit 141' PIPE
 # The spinner hides the cursor; always give it back, even on Ctrl-C.
 # Keep awake must not outlive macopt: caff_end runs before sudo is forgotten.
 trap 'ui_restore_tty; caff_end; auth_end; rm -f "$TASK_LOG" "$TASK_ERR"; [[ -z "$UPD_TMP" ]] || rm -rf "$UPD_TMP"; [[ -z "$RZ_DIR" ]] || rm -rf "$RZ_DIR"; [[ -z "$PL_TMP" ]] || rm -f "$PL_TMP"' EXIT
