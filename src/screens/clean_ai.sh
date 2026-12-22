@@ -47,10 +47,12 @@ ai_ol_dir() {
 }
 
 # ai_ol_url — the server's address from OLLAMA_HOST, read as Ollama reads
-# it (no scheme: http and port 11434; http:// 80; https:// 443; a path is
-# dropped), but only for this Mac: 127.0.0.1, localhost, [::1], 0.0.0.0 or
-# no host. 1 for any other host or a form macopt does not know, so a model
-# on another computer is never deleted while a folder here is measured.
+# it (no scheme: http and port 11434; http:// 80; https:// 443), but only for
+# this Mac: 127.0.0.1, localhost, [::1], 0.0.0.0 or no host. 1 for any other
+# host, for a path (what answers there may pass it on to another computer) or
+# a form macopt does not know, so a model on another computer is never
+# deleted while a folder here is measured. The ollama commands are given this
+# address too: a proxy variable would send 0.0.0.0 elsewhere.
 ai_ol_url() {
     local h="${OLLAMA_HOST:-}" sch=http port=11434 host
     case "$h" in
@@ -58,7 +60,7 @@ ai_ol_url() {
         https://*) h=${h#https://}; sch=https; port=443 ;;
         *://*)     return 1 ;;
     esac
-    h=${h%%/*}
+    h=${h%/}
     [[ "$h" =~ ^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])?(:([0123456789]{1,5}))?$ ]] || return 1
     host=${BASH_REMATCH[1]}
     [[ -n "${BASH_REMATCH[3]}" ]] && port=$(( 10#${BASH_REMATCH[3]} ))
@@ -107,7 +109,7 @@ ai_ol_parse() {
 ai_ol_gone() {
     local out n
     ai_ol_up || { t K_ai_ol_stopped; printf '\n'; return 1; }
-    out=$(dc_in_limit 60 ollama ls 2>/dev/null) || return 1
+    out=$(dc_in_limit 60 env OLLAMA_HOST="$(ai_ol_url)" ollama ls 2>/dev/null) || return 1
     ai_ol_parse "$out" || { printf "$(t K_ai_odd)\n" "ollama ls"; return 1; }
     for n in ${AI_ID[@]+"${AI_ID[@]}"}; do
         [[ "$n" == "$1" ]] && { printf "$(t K_ai_still)\n" "$1"; return 1; }
@@ -125,16 +127,18 @@ ai_hf_ok() {
 }
 
 # ai_hf_parse <hf cache ls output> — AI_ID[] repo IDs (model/org/name),
-# AI_SZ[] hf's sizes: the rows between the dashes under the header and the
-# first blank or "Found" line. 1 when there is no header or a row is not an
-# ID macopt knows. An empty folder is hf's "No results found." alone (2.6).
+# AI_SZ[] hf's sizes: the rows from the header (and the dashes under it,
+# which the "agent" list does not have) to the first blank or "Found" line.
+# 1 when there is no header or a row is not an ID macopt knows. For an empty
+# folder hf prints one sentence alone, another one before 1.11.
 ai_hf_parse() {
     local l id sz rest st=0
     AI_ID=(); AI_SZ=()
-    [[ "${1%%$'\n'*}" == "No results found." ]] && return 0
+    case "${1%%$'\n'*}" in "No results found."|"No cached repositories found.") return 0 ;; esac
     while IFS= read -r l; do
         case $st in
-            0) [[ "$l" =~ ^ID[[:space:]]+SIZE ]] && st=1 ;;
+            0) [[ "$l" =~ ^ID[[:space:]]+SIZE ]] && st=1
+               [[ "$l" == id$'\t'size* ]] && st=2 ;;
             1) [[ "$l" =~ ^-+[-[:space:]]*$ ]] || return 1
                st=2 ;;
             2) [[ -z "${l//[[:space:]]/}" || "$l" == Found* ]] && break
@@ -148,9 +152,16 @@ ai_hf_parse() {
 }
 
 # ai_hf_ls <folder> — hf cache ls of that folder; never its update check.
-# Into a pipe hf takes the terminal as 80 columns and cuts a long ID
-# ("...8B-In..."): wide enough here for any ID.
-ai_hf_ls() { dc_in_limit 120 env COLUMNS=10000 HF_HUB_DISABLE_UPDATE_CHECK=1 hf cache ls --cache-dir "$1" 2>/dev/null; }
+# Its "agent" list has tabs between the columns and no ID cut; the one for
+# people cuts a long ID ("...8B-In..."). hf before 1.11 refuses that option
+# (exit code 2) and has only the one for people, not cut there but with
+# colour codes, even into a pipe, unless NO_COLOR is set.
+ai_hf_ls() {
+    local c=(env NO_COLOR=1 HF_HUB_DISABLE_UPDATE_CHECK=1 hf cache ls --cache-dir "$1") rc=0
+    dc_in_limit 120 "${c[@]}" --format agent 2>/dev/null || rc=$?
+    (( rc == 2 )) || return "$rc"
+    dc_in_limit 120 "${c[@]}" 2>/dev/null
+}
 
 # ai_hf_gone <folder> <id>... — read back: hf no longer lists them. hf cache
 # rm passes over an ID it does not find without an error.
@@ -381,7 +392,7 @@ ai_ol() {
     local out rc r=0 k n b a pb pa
     cc_wait
     ai_ol_up || { ai_stop "$(t K_ai_ol_off)"; return 0; }
-    out=$(dc_in_limit 60 ollama ls 2>/dev/null)
+    out=$(dc_in_limit 60 env OLLAMA_HOST="$(ai_ol_url)" ollama ls 2>/dev/null)
     rc=$?
     (( rc == 0 )) || { ai_stop "$(printf "$(t K_ai_list_fail)" "ollama ls")"; return 0; }
     ai_ol_parse "$out" || { ai_stop "$(printf "$(t K_ai_odd)" "ollama ls")"; return 0; }
@@ -401,7 +412,7 @@ ai_ol() {
             r=1
             break
         fi
-        task_run "ollama rm $n" dc_in ollama rm "$n" || { k=$?; (( r == 0 )) && r=$k; continue; }
+        task_run "ollama rm $n" dc_in env OLLAMA_HOST="$(ai_ol_url)" ollama rm "$n" || { k=$?; (( r == 0 )) && r=$k; continue; }
         task_run "$(t K_ai_s_check)" ai_ol_gone "$n" || { (( r == 0 )) && r=1; }
     done
     a=$(ai_kb "$AI_OD"); pa=$?
@@ -419,7 +430,7 @@ ai_hf() {
     ai_pick "$(printf "$(t K_ai_hf_body)" "$(cc_disp "$(tilde "$AI_HD")")")" || return 0
     ai_will
     # hf's own preview of what goes; when it fails, nothing is asked.
-    out=$(dc_in_limit 120 env HF_HUB_DISABLE_UPDATE_CHECK=1 \
+    out=$(dc_in_limit 120 env NO_COLOR=1 HF_HUB_DISABLE_UPDATE_CHECK=1 \
         hf cache rm "${AI_PICKED[@]}" --dry-run --cache-dir "$AI_HD" 2>&1)
     rc=$?
     (( rc == 0 )) || { act_cancel "$(t K_ai_hf_prev_fail)"; return 0; }
@@ -438,12 +449,13 @@ ai_hf() {
     ai_ask || return 0
     printf '\n'
     b=$(ai_kb "$AI_HD"); pb=$?
-    task_run "hf cache rm --yes" dc_in env HF_HUB_DISABLE_UPDATE_CHECK=1 \
+    task_run "hf cache rm --yes" dc_in env NO_COLOR=1 HF_HUB_DISABLE_UPDATE_CHECK=1 \
         hf cache rm "${AI_PICKED[@]}" --yes --cache-dir "$AI_HD" || r=$?
     if (( r == 0 )); then
-        # hf's own figure ("Deleted … freed 1.9G."), shown next to du's,
-        # never added to it (ai_models.md §2)
-        said=$(grep -E '^Deleted .*freed' "$TASK_LOG" 2>/dev/null | tail -n 1)
+        # hf's own figure ("✓ Deleted … freed 1.9G.", no ✓ before hf 1.11),
+        # shown next to du's, never added to it (ai_models.md §2)
+        said=$(grep -E '^(✓ )?Deleted .*freed' "$TASK_LOG" 2>/dev/null | tail -n 1)
+        said=${said#✓ }
         task_run "$(t K_ai_s_check)" ai_hf_gone "$AI_HD" "${AI_PICKED[@]}" || r=1
     fi
     a=$(ai_kb "$AI_HD"); pa=$?
