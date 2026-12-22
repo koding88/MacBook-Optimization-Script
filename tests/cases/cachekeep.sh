@@ -232,6 +232,25 @@ check "macOS 12.2: emptied, what stays fails" eq "$(left | tr '\n' ' ') $(grep -
 check "macOS 12.2: a link's target stays" test -f "$CASE_OUT/elsewhere/x"
 check "macOS 12.3: rm -rfx" called "^PLAT_OS=1203 rm -rfx -- .*/com\.example\.new/a$"
 
+# A volume mounted right in an app's folder (a disk image) is not its cache:
+# it stays, on both, and is named. Here "disk" is on another device than the
+# folder it is in. A stat that comes first in PATH (GNU's) is not asked.
+empty
+blob com.example.app/disk/Photos/x 4; blob com.example.app/a/x 4
+fake stat 'echo "  File: x"; echo "    ID: 1"'
+out=$(app '
+    /usr/bin/stat() {
+        local p
+        for p in "${@:3}"; do if [[ "$p" == */disk ]]; then echo 1; else command /usr/bin/stat "$1" "$2" "$p"; fi; done
+    }
+    for PLAT_OS in 1202 1203; do
+        cl_rm_inside "${CASE_OUT:?}/home/Library/Caches/com.example.app"; echo "$PLAT_OS $?"
+    done' < /dev/null 2>&1)
+/bin/rm -f "${CASE_OUT:?}/fake/stat"
+check "a volume mounted in the folder: stays, and is named" \
+    eq "$(left | tr '\n' ' ')$(sed 's/^.*: .*Caches/refused /' <<< "$out" | tr '\n' ' ')" \
+    "com.example.app com.example.app/disk com.example.app/disk/Photos com.example.app/disk/Photos/x refused /com.example.app/disk 1202 1 refused /com.example.app/disk 1203 1 "
+
 # 8. A folder that can no longer be read after y: the step fails, and its size
 # is not called freed.
 empty
