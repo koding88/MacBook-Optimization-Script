@@ -4,22 +4,26 @@
 # some minutes: macopt keeps that ticket fresh while it runs and forgets it
 # at the end, also one the user had before; when the refresh has ended (the
 # Mac slept for longer than the ticket lasts) the next action starts it
-# again; when the password is refused, no step runs.
+# again; when sudo remembers nothing (timestamp_timeout=0), or the password
+# is refused, no step runs, and the first says why.
 
 . tests/fake.sh
 S="$CASE_OUT/st"
 mkdir -p "$S"
 export S
+# $S/zero: timestamp_timeout=0; $S/always: verifypw=always (-n -v is refused,
+# commands are not); $S/some: a rule for some commands, not `true`;
 # $S/refuse: a wrong password.
 fake sudo '
 case " $* " in
     *" -k "*) rm -f "$S/ticket"; exit 0 ;;
     *" -n "*)
-        [[ -f "$S/ticket" ]] && exit 0
+        [[ -f "$S/ticket" ]] && ! [[ -f "$S/always" && "$*" == "-n -v" ]] \
+            && ! [[ -f "$S/some" && "$*" == "-n true" ]] && exit 0
         echo "sudo: a password is required" >&2; exit 1 ;;
     *" -v "*)
         [[ -f "$S/refuse" ]] && { echo "sudo: 3 incorrect password attempts" >&2; exit 1; }
-        : > "$S/ticket" ;;
+        [[ -f "$S/zero" ]] || : > "$S/ticket" ;;
 esac
 exit 0'
 txt() { app "t $1" < /dev/null; }
@@ -52,9 +56,24 @@ app 'auth_sudo; auth_end' < /dev/null > /dev/null 2>&1
 check "own ticket: no question" eval '! called "^sudo -v -p"'
 check "own ticket: forgotten at the end" eval 'called "^sudo -k" && [[ ! -e "$S/ticket" ]]'
 
-# 3. The password is refused: hard drive protection as the example.
+# 3. sudo remembers nothing, or refuses the password: Allow sleep again as
+# the example of an action.
+sleep_on() { app 'CUR_G=1; CUR_ITEM=K_it_caff; caff_allow; printf "\nACT_RC=%s\n" "$ACT_RC"; auth_end' <<< $'\n' 2>&1; }
+none() { # none <what> — no step ran and History has no row
+    check "$1: nothing runs" eval '! called "^sudo -n pmset"'
+    check "$1: cancelled, not failed" eval 'grep -qx "ACT_RC=cancel" <<< "$out" && [[ -z "$(last_rc K_it_caff)" ]]'
+    check "$1: says that nothing was run" grep -qF "$(txt K_auth_fail)" <<< "$out"
+}
+clean; : > "$S/zero"
+out=$(sleep_on)
+none "sudo remembers nothing"
+check "sudo remembers nothing: names the setting" grep -qF "timestamp_timeout=0" <<< "$out"
 clean; : > "$S/refuse"
-out=$(app 'CUR_G=1; CUR_ITEM=K_it_sms; sms_on; printf "\nACT_RC=%s\n" "$ACT_RC"; auth_end' <<< $'\n' 2>&1)
-check "password refused: nothing runs" eval '! called "^sudo -n pmset"'
-check "password refused: cancelled, not failed" eval 'grep -qx "ACT_RC=cancel" <<< "$out" && [[ -z "$(last_rc K_it_sms)" ]]'
-check "password refused: says that nothing was run" grep -qF "$(txt K_auth_fail)" <<< "$out"
+out=$(sleep_on)
+none "password refused"
+check "password refused: no word of that setting" eval '! grep -qF "timestamp_timeout" <<< "$out"'
+for how in always some; do
+    clean; : > "$S/$how"
+    sleep_on > /dev/null
+    check "a sudo that keeps the ticket yet refuses one of the two tests ($how) works" called '^sudo -n pmset -a disablesleep 0$'
+done
