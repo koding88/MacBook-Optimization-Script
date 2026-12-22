@@ -75,7 +75,7 @@ screen_pmode() {
     done
 }
 
-# pm_mode_apply <0|1|2> — always both power sources (-a), as decided.
+# pm_mode_apply <0|1|2> — always both power sources, as decided.
 pm_mode_apply() {
     local want="$1" rc text="" bad had
     act_open ""
@@ -95,7 +95,7 @@ pm_mode_apply() {
     if (( want == 2 )); then
         task_run "$(t K_pm_s_write)" pm_set_high
     else
-        task_run "$(t K_pm_s_write)" sudo -n pmset -a "$PM_KEY" "$want"
+        task_run "$(t K_pm_s_write)" pm_write "$PM_KEY" "$want"
     fi
     rc=$?
     if (( rc == 0 )); then
@@ -111,10 +111,10 @@ pm_mode_apply() {
     act_result "$rc" K_act_apply "$text"
 }
 
-# pm_set_high — pmset refuses -a as a whole when a Mac has High Power on the
-# adapter only; then it is set for the adapter.
+# pm_set_high — pmset refuses the whole command when a Mac has High Power on
+# the adapter only; then it is set for the adapter.
 pm_set_high() {
-    sudo -n pmset -a "$PM_KEY" 2 > /dev/null 2>&1
+    pm_write "$PM_KEY" 2 > /dev/null 2>&1
     pm_are mode 2 && return 0
     sudo -n pmset -c "$PM_KEY" 2
 }
@@ -263,7 +263,7 @@ sl_apply() {
     task_run "$(t K_ds_s_save)" pm_save hibernatemode standby autopoweroff \
         || { pm_forget "$had" hibernatemode standby autopoweroff; act_result 1 K_act_apply ""; return 0; }
     # shellcheck disable=SC2086
-    task_run "$(t K_ds_s_write)" sudo -n pmset -a $pairs
+    task_run "$(t K_ds_s_write)" pm_write $pairs
     rc=$?
     if (( rc == 0 )); then
         # shellcheck disable=SC2086
@@ -389,9 +389,9 @@ sms_on() {
     act_result "$rc" K_act_apply ""
 }
 
-sms_write() { # sms_write <0|1> — every power source, read back
+sms_write() { # sms_write <0|1> — battery and adapter, read back
     local rc
-    task_run "$(t K_ds_s_write)" sudo -n pmset -a sms "$1"
+    task_run "$(t K_ds_s_write)" pm_write sms "$1"
     rc=$?
     if (( rc == 0 )); then
         task_run "$(t K_ds_s_verify)" pm_are sms "$1"

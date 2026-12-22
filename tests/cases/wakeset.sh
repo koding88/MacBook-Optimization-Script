@@ -8,7 +8,8 @@
 # value macopt does not know is neither offered nor written back; Energy
 # mode › Reset forgets the records and turns sleep back on; uninstall.sh
 # names them; refused admin rights and a pmset that cannot be read change
-# nothing and drop nothing.
+# nothing and drop nothing; Sleep mode, Energy mode and Hard drive protection
+# leave the settings of a UPS alone.
 
 . tests/fake.sh
 P="$CASE_OUT/pmset"
@@ -229,6 +230,10 @@ out=$(ws screen_wakeset <<< $'6\n\n0\n')
 check "pmset fails: Undo fails and keeps the record" \
     eval '[[ "$(last_rc K_it_wakeset)" == 1 && "$(keys)" == "pm.c.womp " ]]'
 
+: > "$CALLS"
+ws 'sl_apply hibernate' <<< $'y\n\n' > /dev/null
+check "pmset fails: Sleep mode writes nothing" eval '! called "pmset -[abc]"'
+
 # Undo records and a read that fails once (pmset works again here).
 fake pmset 'exec "$FAKE/pmset-stock" "$@"'
 # a) The value to change cannot be read: no write without an undo record.
@@ -247,3 +252,15 @@ exec "$FAKE/pmset-ws" "$@"'
 check "blind read after Undo: not called done" eq "$(ws 'pm_read; pm_restore womp; echo $?' < /dev/null | tail -n 1)" 1
 check "blind read after Undo: the record kept" eq "$(cat "$S")" $'pm.b.womp\t1'
 mv "$FAKE/pmset-ws" "$FAKE/pmset"; rm -f "${CASE_OUT:?}/pmset.blind"
+
+# 15. A UPS attached to a laptop. macopt neither shows nor keeps its settings,
+# so it does not change them (pmset -a would).
+ups() { # ups <powermode> <sms> <hibernatemode> — for battery and adapter; the UPS has 0 0 3
+    printf '%s Power:\n powermode            %s\n sms                  %s\n hibernatemode        %s\n' \
+        Battery "$1" "$2" "$3" AC "$1" "$2" "$3" UPS 0 0 3
+}
+ups 0 0 3 > "$P.custom"; rm -f "${CASE_OUT:?}/state/saved.tsv"
+ws 'sl_apply hibernate; sms_on; pm_mode_apply 1' <<< $'y\n\n\n\n' > /dev/null
+check "UPS attached: written for battery and adapter only" eq "$(cat "$P.custom")" "$(ups 1 1 25)"
+ws 'pm_mode_apply 2; pm_undo_run hibernatemode' <<< $'\n\n' > /dev/null
+check "UPS attached: High Power and Put back too" eq "$(cat "$P.custom")" "$(ups 2 1 3)"
