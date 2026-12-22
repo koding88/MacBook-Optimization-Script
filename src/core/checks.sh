@@ -134,6 +134,8 @@ sec_read() {
 # MDM_DEP MDM_ENROLLED   yes | no | "" ; MDM_APPROVED 1 when "User Approved"
 # MDM_TRACE[]            marker files found in ConfigurationProfiles/Settings
 # MDM_HOSTS              /etc/hosts lines pointing Apple's enrollment hosts away
+#                        (gdmf.apple.com is not one: it lists software updates,
+#                        Apple 101555)
 # MDM_USER_PROFILES      configuration profiles of this user
 mdm_read() {
     local out f dir=/var/db/ConfigurationProfiles/Settings
@@ -157,7 +159,7 @@ mdm_read() {
         [[ -e "$dir/$f" ]] && MDM_TRACE[${#MDM_TRACE[@]}]="$f"
     done
 
-    MDM_HOSTS=$(grep -ciE '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|::1?)[[:space:]]+([^#]*[[:space:]])?(deviceenrollment|mdmenrollment|iprofiles|gdmf|acmdm)\.apple\.com([[:space:]#]|$)' /etc/hosts 2>/dev/null)
+    MDM_HOSTS=$(grep -ciE '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|::1?)[[:space:]]+([^#]*[[:space:]])?(deviceenrollment|mdmenrollment|iprofiles|acmdm)\.apple\.com([[:space:]#]|$)' /etc/hosts 2>/dev/null)
     [[ "$MDM_HOSTS" =~ ^[0-9]+$ ]] || MDM_HOSTS=0
 
     out=$(profiles list 2>/dev/null)
