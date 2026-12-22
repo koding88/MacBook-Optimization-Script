@@ -58,9 +58,10 @@ Các dạng câu thấy trong 48 giờ (số đã thay bằng N, lý do chỉ gh
 ## 3. Luật ghép kỳ ngủ (quyết định)
 
 - Kỳ ngủ bắt đầu ở dòng `Entering … state` đầu tiên khi đang thức; kết thúc ở dòng thức thật (`[CDNVA]`) **không** có `Entering … state` theo sau trong vòng 60 giây. Thức thật mà ngủ lại trong 60 giây (thông báo làm sáng màn rồi tắt) được đếm là một lần thức ngắn với lý do của nó.
-- Log bắt đầu giữa một kỳ ngủ (dòng ngủ/thức đầu tiên là DarkWake, hoặc `Entering … 'Maintenance Sleep'` / `'… Back to Sleep'`, chỉ xảy ra khi máy đã ngủ): kỳ đó không có giờ bắt đầu thật, nên bị bỏ đến lần thức thật của nó, và màn hình nói ra. Lý do: dòng cũ trôi khỏi log theo giờ, nên mốc cắt thường rơi vào giữa đêm; nếu coi `Maintenance Sleep` đầu log là giờ ngủ thì kỳ đó sẽ có giờ bắt đầu, thời lượng và % đầu sai.
+- Log bắt đầu giữa một kỳ ngủ (dòng ngủ/thức đầu tiên là DarkWake, là `Entering … 'Maintenance Sleep'` / `'… Back to Sleep'`, hoặc là một lần thức thật mà máy ngủ lại trong 60 giây; hai loại đầu chỉ xảy ra khi máy đã ngủ): kỳ đó không có giờ bắt đầu thật, nên bị bỏ đến lần thức thật của nó, và màn hình nói ra. Lý do: dòng cũ trôi khỏi log theo giờ, nên mốc cắt thường rơi vào giữa đêm; nếu coi `Maintenance Sleep` đầu log là giờ ngủ thì kỳ đó sẽ có giờ bắt đầu, thời lượng và % đầu sai.
 - Dòng thức thật khi không có kỳ ngủ mở (log bắt đầu lúc máy đang thức) bị bỏ qua.
 - Kỳ ngủ dưới 5 phút không liệt kê, chỉ đếm (dữ liệu thật có các cặp Idle Sleep/Wake cách nhau vài giây đến khoảng một phút rưỡi).
+- Máy khởi động lại giữa kỳ ngủ (khởi động lại, sập, mất điện): kỳ đó không có dòng thức, nên không liệt kê, chỉ đếm; dòng ngủ sau đó bắt đầu một kỳ mới. FACT (mã nguồn PowerManagement của Apple, `PMConnection.m`): powerd chỉ ghi dòng thức cho kỳ ngủ mà chính tiến trình đó đã ghi lúc bắt đầu. Dấu của một lần khởi động: trong `pmset -g log` là dòng loại `Start` (`powerd process is started`), powerd ghi mỗi lần chạy, cùng dạng từ 10.15 đến 26; trong unified log là số tiến trình của powerd đổi (có thể trùng lại), và riêng lần cuối là `kern.boottime`. Không thêm `eventType == timesyncEvent` vào truy vấn để lấy dấu khởi động của chính log: FACT (máy local) tìm kèm dấu đó mất 112 giây thay vì 11–15 giây. Chưa thấy một lần khởi động lại thật nào trong log thật.
 - Kỳ ngủ cuối không có dòng thức: không liệt kê, màn nói rõ.
 - Liệt kê tối đa 12 kỳ, mới nhất trước; số kỳ cũ hơn bị bỏ được nói ra.
 - Thời lượng tính bằng `date -j` trên giờ địa phương của dòng đầu và cuối (đúng cả khi đổi giờ mùa hè); so khoảng 60 giây và 10 phút dùng phép tính lịch không fork (sai tối đa 1 giờ đúng đêm đổi giờ, chỉ ảnh hưởng luật ghép).
@@ -69,7 +70,7 @@ Các dạng câu thấy trong 48 giờ (số đã thay bằng N, lý do chỉ gh
 
 ## 4. Phần trăm pin (quyết định)
 
-- powerd đăng mức pin (số nguyên) khi nó đổi và khi đổi nguồn điện (FACT: có dòng `Source:AC` cùng giây với DarkWake do `USB-C_plug`). Đầu kỳ = dòng pin cuối trước khi ngủ. Cuối kỳ = dòng đầu tiên trong 10 phút sau khi thức nếu nó là `Source:Batt`; nếu không, dòng cuối cùng được đăng trong lúc ngủ (trong một DarkWake, hoặc lúc cắm sạc).
+- powerd đăng mức pin (số nguyên) khi nó đổi và khi đổi nguồn điện (FACT: có dòng `Source:AC` cùng giây với DarkWake do `USB-C_plug`). Đầu kỳ = dòng pin cuối trước khi ngủ. Cuối kỳ = dòng đầu tiên trong 10 phút sau khi thức nếu nó là `Source:Batt`, hoặc cùng giây với dòng thức và là dòng AC đầu tiên (sạc được cắm đúng lúc mở nắp); nếu không, dòng cuối cùng được đăng trong lúc ngủ (trong một DarkWake, hoặc lúc cắm sạc).
 - Dòng đầu kỳ là AC, hoặc có dòng AC giữa hai dòng: hiện "có cắm sạc", không hiện %. Dòng cuối kỳ là AC (sạc được cắm trong lúc ngủ, ví dụ cắm sạc làm máy thức): hiện "90% → 85%, rồi cắm sạc", vì con số dừng ở lúc cắm, không phải lúc thức. Thiếu một trong hai dòng: hiện "?".
 - Không hiện %/giờ (một bước 1% trên 15 giờ không phải tốc độ chính xác). Bảng %/giờ theo ngày (candidates[4]) hoãn theo spec.
 - Mac không có pin (PLAT_BATT=0): không có cột % và không có dòng "Dữ liệu pin từ".
@@ -88,8 +89,8 @@ Sửa sau review: `UserActivity` ban đầu ghi "Bạn dùng máy". INFERENCE: m
 - Không có gì để hoàn tác: chỉ đọc, không lưu, không gửi. Không đụng restore.sh, Quick optimize, uninstall.sh.
 - Mở màn hình chỉ đọc `pmset -g custom` và `pmset -g sched` (tức thì). Đọc lịch sử nằm sau lựa chọn `1` ghi "khoảng 15 giây", qua `task_run` (có spinner), rồi phân tích `$TASK_LOG` trong shell chính (task_run chạy bước ở tiến trình con nền).
 - Gọi `log` theo tên như các lệnh khác của macopt (pmset, sysctl…), để fake của test chặn được. INFERENCE: nếu PATH của user có một `log` khác đứng trước `/usr/bin`, đầu ra sẽ không khớp và màn nói không thấy dòng nào.
-- Mỗi chuỗi lý do chỉ được `wake_explain` giải thích một lần (bộ nhớ đệm), và nguồn điện của mỗi dòng pin được đặt vào biến (`slg_src` gán `SLG_SRC`, không in ra), nên phân tích không fork theo dòng.
-- FACT (máy local, trên dữ liệu bịa): một `pmset -g log` bịa 16.912 dòng (56 đêm, mỗi đêm 150 DarkWake, theo dạng thread 787549): `slg_parse` 2,95 s và `slg_sessions` 2,1 s; trước khi bỏ fork theo dòng pin, `slg_parse` mất 10,9 s. Việc phân tích chạy sau khi spinner của `task_run` đã dừng, nên với log dài như vậy màn hình đứng yên khoảng 5 giây. Một `pmset -g log` thật dài cỡ đó trên máy nào: UNKNOWN.
+- Mỗi chuỗi lý do chỉ được `wake_explain` giải thích một lần (bộ nhớ đệm), và cả log được đọc trong một lượt awk, nên phân tích không fork theo dòng.
+- FACT (máy local, trên dữ liệu bịa): một `pmset -g log` bịa 16.912 dòng (56 đêm, mỗi đêm 150 DarkWake, theo dạng thread 787549): `slg_parse` 0,3 s. Bản trước đọc bằng mảng của bash, mất hơn 5 s, và thời gian tăng nhanh hơn số dòng (bash 3.2 đi từ đầu mảng đến phần tử cần đọc). Một `pmset -g log` thật dài cỡ đó trên máy nào: UNKNOWN.
 - Bộ lọc dòng dùng `grep -a`: FACT (man grep, macOS 13.2) BSD grep gặp byte nhị phân thì chỉ in "Binary file ... matches"; trước khi sửa, một byte NUL bất kỳ trong log làm màn hình nói không thấy dòng nào. Test có một dòng chứa NUL.
 - Đọc thành công không ghi History (giống Network quality khi thành công); lỗi `log show` ghi History với mã lỗi qua `act_result`.
 - Không token cho mục: mọi Mac đều có hai log này; nơi không có dòng nào hiểu được, màn hình nói thẳng.
