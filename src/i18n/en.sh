@@ -303,6 +303,7 @@ K_slow_p_photos="Photos is analysing the library, usually after an update. It st
 K_slow_p_cloud="iCloud or another cloud service is syncing."
 K_slow_p_tm="Time Machine is backing up."
 K_slow_p_update="macOS is downloading or preparing an update."
+K_slow_p_sys="A part of macOS or a background tool. It usually stops when it is done; one you started in a terminal can be stopped there."
 K_slow_p_app="An app is using a lot of CPU. If you do not expect that, quit and reopen it."
 K_slow_mem="Memory is short: macOS is compressing and swapping. Close apps or browser tabs you do not need."
 K_slow_disk="The disk is almost full (%s free). macOS needs free space for swap and updates."

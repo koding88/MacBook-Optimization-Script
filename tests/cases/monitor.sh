@@ -2,7 +2,8 @@
 # Monitoring, on fake commands: the name of each GPU. Apple silicon has it in
 # the accelerator. On an Intel Mac it is that of the PCI device whose ID the
 # driver lists, or else the maker of the driver; text cut from public ioreg
-# dumps of Intel Macs.
+# dumps of Intel Macs. Mac slow or hot: "quit and open it again" is said of an
+# app, not of a part of macOS or a background tool.
 
 . tests/fake.sh
 
@@ -60,3 +61,29 @@ check "no ID fits: the maker, and ? for a driver of nobody known" \
 check "Apple silicon: the accelerator's own name" \
     eq "$(gpus apple)" "Apple M9|7%|"
 check "Apple silicon: no second search" eq "$(grep -c IOPCIDevice "$CALLS")" 3
+
+# ---- Mac slow or hot, from top's second sample and the paths ps gives
+fake top 'cat "$CASE_OUT/top"'
+fake ps 'cat "$CASE_OUT/ps.$PS"'
+{ printf 'Load Avg: 9.00, 8.00, 7.00 \nCPU usage: 80.0%% user, 10.0%% sys, 10.0%% idle \nPID    %%CPU COMMAND\n'
+  printf '%-6s %-4s %-16s\n' 101 97.0 syspolicyd 102 90.0 loginwindow 103 80.0 node 104 70.0 "Chat Box Helper" 105 60.0 com.apple.WebKit; } > "$CASE_OUT/top"
+cat > "$CASE_OUT/ps.known" <<'PS'
+  101 /usr/libexec/syspolicyd
+  102 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow
+  103 /usr/local/bin/node
+  104 /Applications/Chat Box.app/Contents/Frameworks/Chat Box Helper.app/Contents/MacOS/Chat Box Helper
+  105 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
+PS
+: > "$CASE_OUT/ps.gone"
+out=$(app 'CUR_G=6; MEM_PRESSURE=1; DISK_FREE=""; DISK_TOTAL=0; THERM_OK=2; sys_uptime() { echo 0 0 0; }
+    for PS in known gone; do export PS; echo "== $PS"; top_read cpu; mon_slow_draw; done
+    slow_explain XProtect /Library/Apple/System/Library/CoreServices/XProtect.app/Contents/MacOS/XProtect' < /dev/null | tr '\n' ' ' | tr -s ' ')
+known="${out%%== gone*}" gone="${out#*== gone}"
+TOOL="i A part of macOS or a background tool." APP="i An app is using a lot of CPU."
+check "busy daemon: a part of macOS or a background tool" has "$known" "syspolicyd 97.0% $TOOL"
+check "busy part of macOS inside an app bundle: the same" has "$known" "loginwindow 90.0% $TOOL"
+check "busy part of macOS that is updated on its own: the same" eq "${out##* }" K_slow_p_sys
+check "busy program outside an app: the same" has "$known" "node 80.0% $TOOL"
+check "busy app, or its helper: quit and open it again" has "$known" "Chat Box Helper 70.0% $APP"
+check "busy web page: an app's, though its program is a part of macOS" has "$known" "com.apple.WebKit.WebContent 60.0% $APP"
+check "a process ps no longer knows: no advice to quit it" has "$gone" "Chat Box Helper 70.0% $TOOL"

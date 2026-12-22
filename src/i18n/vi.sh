@@ -303,6 +303,7 @@ K_slow_p_photos="Ảnh đang phân tích thư viện, thường sau khi cập nh
 K_slow_p_cloud="iCloud hoặc dịch vụ đám mây khác đang đồng bộ."
 K_slow_p_tm="Time Machine đang sao lưu."
 K_slow_p_update="macOS đang tải hoặc chuẩn bị bản cập nhật."
+K_slow_p_sys="Một phần của macOS hoặc công cụ chạy nền. Thường tự dừng khi xong việc; nếu bạn tự chạy nó trong terminal thì có thể dừng ở đó."
 K_slow_p_app="Một app đang dùng nhiều CPU. Nếu máy không đang chạy việc gì nặng, hãy thoát rồi mở lại app đó."
 K_slow_mem="Bộ nhớ đang thiếu: macOS phải nén và dùng swap. Đóng bớt app hoặc tab trình duyệt không cần."
 K_slow_disk="Ổ gần đầy (còn %s). macOS cần chỗ trống cho swap và bản cập nhật."
