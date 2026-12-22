@@ -4,6 +4,8 @@
 # Security status: the startup security level is judged in every language; a
 # managed Mac is told that the update rows are its own settings only; the
 # advice names a switch this macOS has.
+# MDM check: only a block of the enrollment servers in /etc/hosts counts, not
+# one of the server for software updates.
 # Login and background items: a job that runs as root while a user account can
 # change its program is marked and explained; one on a disk that is not
 # connected is not called gone; a file that is no plist is counted; and the
@@ -70,6 +72,14 @@ out=$(cat "$P.14")
 check "status: macOS 14 has the switch \"Check for updates\"" says 'Turn on "Check for updates"'
 out=$(cat "$P.15")
 check "status: macOS 15 has not" eval '! says "\"Check for updates\"" && says "\"Download new updates when available\""'
+
+# ---- MDM check. /etc/hosts is $CASE_OUT/hosts here.
+printf '%s\n' '127.0.0.1 localhost' '0.0.0.0 mesu.apple.com swscan.apple.com' '0.0.0.0 gdmf.apple.com' > "$CASE_OUT/hosts"
+out=$(app "$SEC; grep() { if [[ \"\${*: -1}\" == /etc/hosts ]]; then command grep \"\${@:1:\$#-1}\" '$CASE_OUT/hosts'; else command grep \"\$@\"; fi; }
+    mdm_read; echo \"= \$MDM_HOSTS\"; mdm_draw
+    echo '0.0.0.0 gdmf.apple.com iprofiles.apple.com' >> '$CASE_OUT/hosts'; mdm_read; echo \"= \$MDM_HOSTS\"" < /dev/null)
+check "MDM: a blocked update server is no block of the enrollment" says "/etc/hosts No blocking lines"
+check "MDM: a blocked enrollment server is" eq "$(sed -n 's/^= //p' <<< "$out" | tr '\n' ' ')" "0 1 "
 
 # ---- Login and background items
 LB="$CASE_OUT/lb"
