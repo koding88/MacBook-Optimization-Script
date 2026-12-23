@@ -130,8 +130,10 @@ with one admin prompt when a step needs it.
   deletes and remakes the folder (`npm ci`) brings it back into the backup.
   App caches leaves a folder alone, and says why, where it knows of more than
   a cache in it: the folders of JetBrains IDEs and Android Studio (Local
-  History), unsaved work, files not uploaded yet, browser logins. Of the
-  caches of Deno, Go and Playwright, the part that does not come back stays.
+  History), unsaved work, files not uploaded yet, browser logins. The caches
+  of Deno, Go and Playwright are emptied except for what these tools would not
+  make again: data and typed history kept by Deno, inputs found by
+  `go test -fuzz`, browser profiles of Playwright's own tools.
   The stores of developer tools (npm, pnpm, Go, Homebrew, uv, bun, Hugging
   Face) are cleaned only by each tool's own command; for Docker that is its
   build cache unused for 7 days and untagged images, never containers,

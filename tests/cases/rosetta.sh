@@ -214,7 +214,7 @@ ln -s ../Applications "$R/Applications/loop"; ln -s self "$R/Applications/self"
 ln -s ../gone "$R/Applications/Gone.app"
 # names <path...> — their last parts, sorted, then "|"; unread: what the scan
 # could not read. W: wide, so that no long path is split when it is drawn.
-names='W=400; names() { (( $# == 0 )) || printf "%s\n" "${@##*/}" | sort | tr "\n" " "; printf "|"; }
+names='W=400; names() { (( $# == 0 )) || printf "%s\n" "${@##*/}" | LC_ALL=C sort | tr "\n" " "; printf "|"; }
     unread() { names ${SCAN_DENIED[@]+"${SCAN_DENIED[@]}"}; printf "%s\n" "$SCAN_NOREAD"; }'
 check "apps: links followed, three sub-folders down, each once" \
     eq "$(ia "$names"'; ia_collect; names ${APP_INTEL[@]+"${APP_INTEL[@]}"}; unread' < /dev/null)" \
