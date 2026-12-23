@@ -43,7 +43,7 @@ echo x > "$S/odd/Long title"$'\n'"second line.mov"
 echo x > "$S/mix/a"$'\n'"b"; mkdir "$S/mix/c"$'\t'"d"; echo x > "$S/mix/ok.txt"
 out=$(list links gone locked none odd mix | tee "$CASE_OUT/lists.txt")
 chmod 700 "$S/locked/closed" "$S/locked/part/closed"
-rows() { part "$1" "$out" | sed -n 's/^  \[[ 1-9][0-9]\] *//p' | sort | tr '\n' '|'; }
+rows() { part "$1" "$out" | sed -n 's/^  \[[ 1-9][0-9]\] *//p' | LC_ALL=C sort | tr '\n' '|'; }
 check "second names: 0 B, no permission asked for" eval '
     eq "$(rows links)" "0 B  b.bin|0 B  zlink|102.4 KB  a.bin|49.2 KB  sub/|" && ! grep -q "$T_FDA" <<< "$(part links "$out")"'
 check "deleted meanwhile: not listed, no permission asked for" eval '

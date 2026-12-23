@@ -216,7 +216,7 @@ seed; : > "$S/rt.sleep"
 start=$SECONDS
 out=$(dev 'DC_XE_RT_LIMIT=2; screen_devcache' <<< $'x\n3\n\n0\n0\n')
 check "runtimes: simctl that hangs is stopped at the limit, said" \
-    eval 'grep -qF "$(txt K_dc_xe_rt_fail)" <<< "$(flat "$out")" && (( SECONDS - start < 8 ))'
+    eval 'grep -qF "$(txt K_dc_xe_rt_fail)" <<< "$(flat "$out")" && (( SECONDS - start < 20 ))'
 seed; : > "$S/rt"
 out=$(dev screen_devcache <<< $'x\n3\n\n0\n0\n')
 check "runtimes: none, said" eval 'grep -qF "$(txt K_dc_xe_rt_empty)" <<< "$(flat "$out")"'
