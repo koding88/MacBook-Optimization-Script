@@ -333,7 +333,7 @@ out=$(app 'CF_APPS_DIR="$CASE_OUT/Apps"; QO_ID=(); qo_scan_inst
     CL_PICK=("${QO_IN[@]}"); /usr/bin/xattr -d com.apple.quarantine "$HOME/Downloads/app 3.dmg"
     qo_inst_recheck; echo "rc=$?"' <<< $'\n')
 check "quick optimize: only what was downloaded, or a macOS installer, more than 30 days ago" \
-    eq "$(grep '^plan ' <<< "$out" | sort)" "$(printf 'plan %s\n' "Install macOS Example.app" "app "{1..5}.dmg)"
+    eq "$(grep '^plan ' <<< "$out" | LC_ALL=C sort)" "$(printf 'plan %s\n' "Install macOS Example.app" "app "{1..5}.dmg)"
 check "quick optimize: each of them is named" \
     eq "$(grep -c -e '~/Downloads/app [1-5]\.dmg · ' -e 'Install macOS Example\.app · ' <<< "$out")" 6
 check "old installers: still lists all of them" has "$out" "screen 12"
