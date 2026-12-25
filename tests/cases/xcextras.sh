@@ -46,7 +46,7 @@ fake xcrun '
 case "$*" in
     "--find simctl") [[ -f "$S/simctl" ]] || { echo "xcrun: error: unable to find utility \"simctl\"" >&2; exit 72; }
                      echo /Applications/Xcode.app/Contents/Developer/usr/bin/simctl ;;
-    "simctl runtime list") [[ -f "$S/rt.sleep" ]] && exec sleep 20
+    "simctl runtime list") [[ -f "$S/rt.sleep" ]] && exec sleep 60
                           cat "$S/rt"; exit "$(cat "$S/rt.rc" 2>/dev/null || echo 0)" ;;
     *) exit 0 ;;
 esac'
@@ -216,7 +216,7 @@ seed; : > "$S/rt.sleep"
 start=$SECONDS
 out=$(dev 'DC_XE_RT_LIMIT=2; screen_devcache' <<< $'x\n3\n\n0\n0\n')
 check "runtimes: simctl that hangs is stopped at the limit, said" \
-    eval 'grep -qF "$(txt K_dc_xe_rt_fail)" <<< "$(flat "$out")" && (( SECONDS - start < 20 ))'
+    eval 'grep -qF "$(txt K_dc_xe_rt_fail)" <<< "$(flat "$out")" && (( SECONDS - start < 40 ))'
 seed; : > "$S/rt"
 out=$(dev screen_devcache <<< $'x\n3\n\n0\n0\n')
 check "runtimes: none, said" eval 'grep -qF "$(txt K_dc_xe_rt_empty)" <<< "$(flat "$out")"'
