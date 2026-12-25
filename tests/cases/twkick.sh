@@ -1,4 +1,5 @@
 # kind: read
+# alone: a stuck Dock and one that quits differ by seconds of clock time
 # The restart after a switch (tw_kick): a process that ends on killall is
 # left to launchd; one that ignores it (a stuck Dock) is killed after 5 s;
 # a PID killall -d lists that is no longer that process is never killed;
