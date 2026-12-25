@@ -53,9 +53,11 @@ run_case() {
 # its status into <name>.rc, which a case that is killed never writes.
 run_aside() {
     local rc t=$SECONDS
-    run_case "$1" > "$OUT/$1.txt"
+    # In a shell of its own: xargs starts no more cases once a process that it
+    # started is killed by a signal. A case killed so leaves no .rc.
+    /bin/bash -uc 'run_case "$1"' run_case "$1" > "$OUT/$1.txt"
     rc=$?
-    printf '%d\n' "$rc" > "$OUT/$1.rc"
+    (( rc > 128 )) || printf '%d\n' "$rc" > "$OUT/$1.rc"
     printf 'done %s (%d s)\n' "$1" "$(( SECONDS - t ))"
 }
 
