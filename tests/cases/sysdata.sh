@@ -1,4 +1,5 @@
 # kind: read
+# alone: once, beside other cases, a 4.2 MB folder measured 4.5 MB (not explained)
 # Cleanup › Disk usage › Outside your folders, on a fake diskutil and a
 # made-up system tree under CASE_OUT (SD_ROOT): the volumes of the container
 # that holds / (Data only as context, no total), each folder measured as
