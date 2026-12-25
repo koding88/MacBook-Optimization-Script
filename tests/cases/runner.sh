@@ -51,11 +51,16 @@ r 1 bad part skipped
 check "one at a time: the same end" eq "$(tail -4 <<< "$out")" "$want"
 check "one at a time: exit status 1" eq "$rc" 1
 
-# $$ is the process that runs the case: killed, it leaves no status behind.
-new gone <<< $'# kind: read\nkill -9 $$'
-r 2 gone part
+# $$ is the process that runs the case: killed, it leaves no status behind,
+# and the cases that wait behind it must still run (xargs starts no more once
+# a process of its own is killed). The biggest file starts first.
+new gone <<< $'# kind: read\n# more bytes than any late case, so it starts first\nkill -9 $$'
+for n in 1 2 3 4; do new "late$n" <<< $'# kind: read\ncheck "one" true'; done
+r 2 gone late1 late2 late3 late4
 check "a case that is gone: exit status 1" eq "$rc" 1
-check "a case that is gone: named as failed" eval 'grep -q "^failed: .*gone" <<< "$out"'
+check "a case that is gone: the ones behind it still run" has "4 passed, 1 failed, 0 skipped"
+check "a case that is gone: the only one named as failed" has "failed: gone"
+check "a case that is gone: its output says so" has "   FAIL gone did not run to its end"
 
 r 1 part
 check "no TEST_JOBS side effect: one case, exit status 0" eq "$rc" 0
