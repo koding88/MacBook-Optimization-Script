@@ -193,7 +193,10 @@ jobs:
           # Read cases side by side (tests/run.sh); write cases never are.
           JOBS: ${{ inputs.test_jobs || 'auto' }}
         run: |
-          [[ "$JOBS" == auto ]] && JOBS=$(sysctl -n hw.ncpu)
+          if [[ "$JOBS" == auto ]]; then
+            JOBS=$(sysctl -n hw.ncpu)
+            (( JOBS <= 9 )) || JOBS=9   # the most tests/run.sh takes
+          fi
           export TEST_JOBS="$JOBS"
           if [[ "$ONLY" == walk ]]; then
             if [[ "$FULL" == true ]]; then export WALK_LANGS="vi zh"; else export WALK_LANGS=en WALK_COLS=50; fi
