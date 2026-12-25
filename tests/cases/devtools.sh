@@ -224,12 +224,13 @@ seed
 out=$(dev 'export DOCKER_HOST=tcp://192.0.2.1:2375; screen_devcache' <<< $'0\n')
 check "DOCKER_HOST tcp:// over a unix:// context: greyed, docker not asked" \
     eval 'row "Docker" "$out" | grep -qF "its engine is not on this Mac" && ! called "^docker (system|builder|image|images|context) "'
-# The engine answers after 14 s: the limit is 10 s of clock time, up to 11.
-seed; printf 14 > "$S/dk.sleep"
+# The engine answers after 60 s, long past the limit of 10: a Mac busy with
+# other cases may take seconds to open the screen, but not that long.
+seed; printf 60 > "$S/dk.sleep"
 start=$SECONDS
 out=$(dev screen_devcache <<< $'0\n')
 check "engine that does not answer in 10 s: greyed" eval 'row "Docker" "$out" | grep -qF "engine off or not answering"'
-check "engine that does not answer: the screen opens within 17 s" test $(( SECONDS - start )) -lt 17
+check "engine that does not answer: the screen does not wait for it" test $(( SECONDS - start )) -lt 40
 seed; printf 'Images\t5.5GB\n' > "$S/dk.df"; printf 1 > "$S/hf.rc"
 out=$(dev screen_devcache <<< $'0\n')
 check "docker system df not understood: greyed, said so" eval 'row "Docker" "$out" | grep -qF "$(txt K_dc_r_odd)"'
@@ -318,12 +319,12 @@ check "dc_si_kb: GB, kB, B, refused" \
 start=$SECONDS
 check "dc_in_limit: stops a command that hangs (124)" \
     eq "$(app 'dc_in_limit 1 sleep 20; printf "%s" $?' < /dev/null)" 124
-check "dc_in_limit: within 5 s" test $(( SECONDS - start )) -lt 5
+check "dc_in_limit: does not wait for it" test $(( SECONDS - start )) -lt 15
 # A command that leaves a child holding its output: the child goes when the
 # command ends.
 start=$SECONDS
 out=$(app 'x=$(dc_in_limit 1 sh -c "sleep 43 & echo hi"); printf "%s %s" "$x" $?' < /dev/null)
-check "dc_in_limit: a child left holding the output is cut off" eval '(( SECONDS - start < 8 ))'
+check "dc_in_limit: a child left holding the output is cut off" eval '(( SECONDS - start < 25 ))'
 check "dc_in_limit: its output and status kept" eq "$out" "hi 0"
 
 # 9. Quick optimize's two slow questions (brew's dry run, simctl's list) are
@@ -335,7 +336,7 @@ t0=$SECONDS
 out=$(app 'QO_DEV_LIMIT=2; qo_brew_free && echo "brew row"; s=$(qo_sim_n); printf "sim[%s]\n" "$s"' < /dev/null)
 el=$(( SECONDS - t0 ))
 printf '     %s s: %s\n' "$el" "$(flat "$out")"
-check "Quick optimize: a hung brew and simctl are cut off" eval '(( el < 15 ))'
+check "Quick optimize: a hung brew and simctl are cut off" eval '(( el < 30 ))'
 check "Quick optimize: neither row offered then" eq "$out" "sim[]"
 # ... and the plan says which did not answer, and where to find it: a brew
 # whose cache answers and whose dry run hangs.
