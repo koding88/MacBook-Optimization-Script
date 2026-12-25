@@ -72,13 +72,16 @@ CI runs the same check on every commit of a pull request.
   3.2: write `${a[@]+"${a[@]}"}`.
 - `tests/run.sh`: the read-only cases run on your Mac (items that act as
   soon as they open are left out). Cases that change the Mac
-  (`# kind: write`) only run on CI.
+  (`# kind: write`) only run on CI. `TEST_JOBS=4 tests/run.sh` runs four
+  read cases at a time. A case that a busy Mac can fail (it measures time,
+  or the Mac itself) says so with a line `# alone: <why>`, and then runs with
+  nothing beside it, as write cases always do.
 - CI has two tiers. A pull request into `develop` runs every write case on
-  four runners and walks every screen in English at 50 columns (14–28
-  minutes in the runs before auto-cancel and side-by-side walks that did not
-  wait for a runner). A pull request into `main`, or a run started by hand
-  from Actions › ci, also walks every screen in all three languages at 78 and
-  50 columns (30–40 minutes in the two full runs before them). Only five
+  four runners and walks every screen in English at 50 columns. A pull
+  request into `main`, or a run started by hand from Actions › ci, also walks
+  every screen in all three languages at 78 and 50 columns. The first full
+  run with cases side by side took 43 minutes: 40 and 43 on the two Intel
+  runners, 20 and 22 on the others, 4 to 8 of them for those walks. Only five
   macOS jobs run at once, so a run may first wait for a runner.
   Changing a pull request's base to `main` starts no run: push a commit, or
   close and reopen it, so that the full run starts.
@@ -89,8 +92,9 @@ CI runs the same check on every commit of a pull request.
 - A pull request that only changes documentation (`*.md`, `docs/`, `assets/`,
   `LICENSE`, issue forms) runs no macOS job: the same checks pass on Ubuntu
   in about a minute.
-- A run started by hand can walk side by side: `walk_jobs` (1 to 4) says how
-  many walks run at once. Pull requests walk one at a time.
+- CI runs as many read cases at once as the runner has cores, and two walks
+  at once. A run started by hand can change both: `test_jobs` and
+  `walk_jobs`.
 - Follow the rules in [docs/repository-structure.md](docs/repository-structure.md):
   stock `/bin/bash` 3.2, no new dependencies, every change read back and
   undoable, sudo only through `auth_sudo` and `task_run`.
