@@ -38,7 +38,12 @@ on:
         description: Walks run side by side in the walk case (1 runs them one after another)
         type: choice
         options: ['1', '2', '3', '4']
-        default: '1'
+        default: '2'
+      test_jobs:
+        description: Read cases run side by side (auto is one per core of the runner)
+        type: choice
+        options: [auto, '1', '2', '3', '4', '6']
+        default: auto
 
 permissions:
   contents: read
@@ -181,11 +186,15 @@ jobs:
         env:
           CASES: ${{ inputs.cases || matrix.only }}
           ONLY: ${{ matrix.only }}
-          # Walks side by side (tests/cases/walk.sh): only in a run started
-          # by hand until runs on every runner show the 3-core runners keep
-          # up; pull requests walk one at a time.
-          WALK_JOBS: ${{ github.event_name == 'workflow_dispatch' && inputs.walk_jobs || '1' }}
+          # Two walks side by side (tests/cases/walk.sh) took 4-6 minutes on
+          # each runner, one after the other 8-14 (runs 51719441283 and
+          # 51605432073).
+          WALK_JOBS: ${{ inputs.walk_jobs || '2' }}
+          # Read cases side by side (tests/run.sh); write cases never are.
+          JOBS: ${{ inputs.test_jobs || 'auto' }}
         run: |
+          [[ "$JOBS" == auto ]] && JOBS=$(sysctl -n hw.ncpu)
+          export TEST_JOBS="$JOBS"
           if [[ "$ONLY" == walk ]]; then
             if [[ "$FULL" == true ]]; then export WALK_LANGS="vi zh"; else export WALK_LANGS=en WALK_COLS=50; fi
           elif [[ "$FULL" == true || -n "$CASES" ]]; then
