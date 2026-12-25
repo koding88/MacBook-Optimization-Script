@@ -1,4 +1,5 @@
 # kind: read
+# alone: it reads the real Mac on every screen, and has its own WALK_JOBS
 # Open every item of every group and go back, then About, History, Put
 # everything back and Quick optimize (their lists, not confirmed) and Update
 # (a checkout: it only names the git command), in each language of

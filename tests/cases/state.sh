@@ -1,4 +1,5 @@
 # kind: read
+# alone: a stale lock must be taken over within seconds of clock time
 # src/core/state.sh: several macopt processes write saved.tsv and
 # history.tsv at once (two windows, or uninstall.sh --restore-all while the
 # app is open). Each reads the whole file and writes it back, so without the
